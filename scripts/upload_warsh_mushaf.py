@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import argparse, json, os, re, shutil, sys
+import argparse, hashlib, json, os, re, shutil, sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -60,7 +60,7 @@ def prepare_pages(source: Path, output: Path, public_base: str) -> dict[str, Any
     manifest = {
         "riwayah": "warsh", "route": "al-azraq", "madd_al_badl": "tawassut",
         "totalPages": TOTAL_PAGES,
-        "mapping": "identity: source page number equals printed Quran page number; visually spot-checked against the existing 604-page ayah index",
+        "mapping": "provisional identity mapping based on source numbering; visually spot-checked page footers 1, 2, 42, 437, 604; complete verification required before production",
         "pages": manifest_pages,
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -80,12 +80,21 @@ def create_client():
         config=Config(signature_version="s3v4", retries={"max_attempts": 5, "mode": "standard"}, max_pool_connections=8),
     )
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 def upload_one(client, bucket: str, path: Path, key: str) -> dict[str, Any]:
     size = path.stat().st_size
+    digest = sha256_file(path)
     try:
         head = client.head_object(Bucket=bucket, Key=key)
-        if head.get("ContentLength") == size:
-            return {"key": key, "status": "skipped_existing", "sizeBytes": size}
+        metadata = head.get("Metadata", {})
+        if head.get("ContentLength") == size and metadata.get("sha256") == digest:
+            return {"key": key, "status": "skipped_existing", "sizeBytes": size, "sha256": digest}
     except ClientError as exc:
         code = str(exc.response.get("Error", {}).get("Code", ""))
         status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
@@ -94,12 +103,13 @@ def upload_one(client, bucket: str, path: Path, key: str) -> dict[str, Any]:
     client.upload_file(str(path), bucket, key, ExtraArgs={
         "ContentType": "image/jpeg" if path.suffix.lower() == ".jpg" else "application/json",
         "CacheControl": "public, max-age=31536000, immutable",
+        "Metadata": {"sha256": digest},
     })
     head = client.head_object(Bucket=bucket, Key=key)
     remote_size = int(head.get("ContentLength", -1))
     if remote_size != size:
         raise RuntimeError(f"Size verification failed for {key}: local={size}, remote={remote_size}")
-    return {"key": key, "status": "uploaded_verified", "sizeBytes": size}
+    return {"key": key, "status": "uploaded_verified", "sizeBytes": size, "sha256": digest}
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prepare and upload 604 original Warsh Mushaf JPEG pages to Cloudflare R2.")
