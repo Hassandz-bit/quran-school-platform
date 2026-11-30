@@ -33,6 +33,7 @@ export default function MushafPreviewButton({
   const [pageInput, setPageInput] = useState("1");
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const visitedPages = useRef(new Set<number>());
   const preloadedPages = useRef(new Set<number>());
 
@@ -157,11 +158,11 @@ export default function MushafPreviewButton({
                 <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
                   <BookOpen size={36} className="text-[#0B4738]" />
                   <p className="max-w-lg text-sm leading-6 text-gray-700">تعذر تحميل الصفحة {currentPage}. تحقق من الاتصال ثم أعد المحاولة.</p>
-                  <button type="button" onClick={() => { setImageError(false); setLoading(true); }}
+                  <button type="button" onClick={() => { setImageError(false); setLoading(true); setRetryNonce(value => value + 1); }}
                     className="rounded-lg bg-[#0B4738] px-4 py-2 text-sm font-bold text-white">إعادة المحاولة</button>
                 </div>
               ) : (
-                <img key={currentPage} src={pageImageUrl(currentPage)}
+                <img key={currentPage + "-" + retryNonce} src={pageImageUrl(currentPage)}
                   alt={"صفحة " + currentPage + " من مصحف ورش عن نافع بطريق الأزرق بتوسط البدل"}
                   loading="eager" decoding="async" fetchPriority="high"
                   onLoad={handleImageLoad} onError={handleImageError}
