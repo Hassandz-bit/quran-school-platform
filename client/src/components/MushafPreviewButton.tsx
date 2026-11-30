@@ -52,6 +52,10 @@ export default function MushafPreviewButton({
 
   const goToPage = (page: number) => {
     if (!Number.isInteger(page) || page < 1 || page > TOTAL_PAGES) return;
+    if (page === currentPage && !imageError) {
+      setPageInput(String(page));
+      return;
+    }
     setCurrentPage(page);
     setPageInput(String(page));
     setImageError(false);
