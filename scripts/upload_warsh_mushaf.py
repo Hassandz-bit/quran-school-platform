@@ -11,9 +11,9 @@ from dotenv import load_dotenv
 from PIL import Image
 
 TOTAL_PAGES = 604
-PUBLIC_BASE_DEFAULT = "https://pub-44d2db9552c9462aa7721ad5131b2e49.r2.dev"
-ACCOUNT_ID_DEFAULT = "dc416da03e634ac11b89971ac6ce9b62"
-BUCKET_DEFAULT = "quranos-mushaf2026"
+PUBLIC_BASE_DEFAULT = "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev"
+ACCOUNT_ID_DEFAULT = ""
+BUCKET_DEFAULT = "quranos-mushaf"
 PAGE_PATTERN = re.compile(r"page-(\d{5})\.jpg$", re.IGNORECASE)
 
 def fail(message: str) -> None:
