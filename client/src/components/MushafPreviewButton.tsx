@@ -18,7 +18,7 @@ const pageIndex = warshPages as {
 const TOTAL_PAGES = 604;
 const PUBLIC_BASE_URL = (
   import.meta.env.VITE_R2_PUBLIC_BASE_URL ||
-  "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev"
+  "https://pub-44d2db9552c9462aa7721ad5131b2e49.r2.dev"
 ).replace(/\/+$/, "");
 
 function pageImageUrl(page: number): string {
