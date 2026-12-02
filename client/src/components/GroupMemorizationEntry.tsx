@@ -338,15 +338,7 @@ export default function GroupMemorizationEntry({
             />
             <span className="text-xs text-gray-500">الحد الأعلى لسورة {selectedSurah.name}: {selectedSurah.ayahCount}</span>
           </label>
-          <div className="flex items-end">
-            <MushafPreviewButton
-              surahNumber={surahNumber}
-              surahName={selectedSurah.name}
-              ayahStart={ayahStart}
-              ayahEnd={ayahEnd}
-              disabled={controlsDisabled}
-            />
-          </div>
+
         </div>
       </section>
 
@@ -411,6 +403,16 @@ export default function GroupMemorizationEntry({
                         ))}
                       </div>
                     </fieldset>
+                    <MushafPreviewButton
+                      surahNumber={surahNumber}
+                      surahName={selectedSurah.name}
+                      ayahStart={ayahStart}
+                      ayahEnd={ayahEnd}
+                      rating={entry.rating}
+                      disabled={controlsDisabled}
+                      compact
+                      studentName={student.fullName}
+                    />
                     <label className="space-y-1.5">
                       <span className="text-xs font-semibold text-gray-600">عدد الأخطاء</span>
                       <Input
