@@ -4,7 +4,7 @@ This workflow prepares and uploads 604 original JPG pages to the existing bucket
 
 `https://pub-f4dd42c19b884b97bccf077342520153.r2.dev`
 
-It does not accept a bucket-name or public-URL override, so it cannot send this upload to the newer bucket by mistake.
+It does not accept a bucket-name or public-URL override, so it cannot send this upload to the newer bucket by mistake. Its S3 endpoint uses the account ID from the bucket URL: `https://dc416da03e634ac11b89971ac6ce9b62.r2.cloudflarestorage.com`.
 
 ## Keep credentials local
 
@@ -14,7 +14,7 @@ Install the optional uploader dependencies:
 python -m pip install -r requirements-r2.txt
 ```
 
-Copy `.env.example` to `.env` in the repository root. Put the Cloudflare account ID, R2 access key ID, and secret access key in `.env` only. Create an R2 API token with Object Read & Write permission scoped to `quranos-mushaf`. The account ID is used only to form the S3 endpoint; the bucket destination is fixed in the script.
+Copy `.env.example` to `.env` in the repository root. Put the R2 access key ID and secret access key in `.env` only. Create an R2 API token with Object Read & Write permission scoped to `quranos-mushaf`. The non-secret account ID and S3 endpoint are fixed in the script; the bucket destination is fixed as well.
 
 `.env` and other `.env.*` files are ignored by Git. Before uploading, confirm the ignore rule without displaying the file contents:
 

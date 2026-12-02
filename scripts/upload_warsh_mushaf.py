@@ -14,6 +14,7 @@ from PIL import Image
 
 TOTAL_PAGES = 604
 PUBLIC_BASE_URL = "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev"
+S3_ACCOUNT_ID = "dc416da03e634ac11b89971ac6ce9b62"
 BUCKET_NAME = "quranos-mushaf"
 PAGE_PATTERN = re.compile(r"page-(\d{5})\.jpg$", re.IGNORECASE)
 
@@ -84,15 +85,12 @@ def prepare_pages(source: Path, output: Path) -> dict[str, Any]:
     return manifest
 
 def create_client():
-    account_id = os.getenv("R2_ACCOUNT_ID", "").strip()
     access_key = os.getenv("R2_ACCESS_KEY_ID", "").strip()
     secret_key = os.getenv("R2_SECRET_ACCESS_KEY", "").strip()
-    if not all((account_id, access_key, secret_key)):
-        fail("Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in your local .env file.")
-    if not re.fullmatch(r"[0-9a-fA-F]{32}", account_id):
-        fail("R2_ACCOUNT_ID must be the 32-character Cloudflare account ID.")
+    if not all((access_key, secret_key)):
+        fail("Set R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in your local .env file.")
     return boto3.client(
-        "s3", endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
+        "s3", endpoint_url=f"https://{S3_ACCOUNT_ID}.r2.cloudflarestorage.com",
         aws_access_key_id=access_key, aws_secret_access_key=secret_key,
         region_name="auto",
         config=Config(signature_version="s3v4", retries={"max_attempts": 5, "mode": "standard"}, max_pool_connections=8),

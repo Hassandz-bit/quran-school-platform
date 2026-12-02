@@ -36,7 +36,8 @@ test("Warsh page index is structurally bounded and monotone", () => {
 test("uploader targets only the original R2 bucket and verifies copied and public files", () => {
   assert.match(uploader, /BUCKET_NAME = "quranos-mushaf"/);
   assert.match(uploader, /PUBLIC_BASE_URL = "https:\/\/pub-f4dd42c19b884b97bccf077342520153\.r2\.dev"/);
-  assert.doesNotMatch(uploader, /quranos-mushaf2026|R2_BUCKET_NAME|R2_PUBLIC_BASE_URL/);
+  assert.match(uploader, /S3_ACCOUNT_ID = "dc416da03e634ac11b89971ac6ce9b62"/);
+  assert.doesNotMatch(uploader, /quranos-mushaf2026|R2_BUCKET_NAME|R2_PUBLIC_BASE_URL|R2_ACCOUNT_ID/);
   assert.match(uploader, /sha256_file\(target\) != source_digest/);
   assert.match(uploader, /remote_sha != digest/);
   assert.match(uploader, /publicVerificationPassed/);
