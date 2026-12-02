@@ -17,13 +17,15 @@ const pageIndex = warshPages as {
 };
 const TOTAL_PAGES = pageIndex.totalPages;
 const PUBLIC_BASE_URL = "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev";
+const R2_OBJECT_PREFIX = encodeURIComponent("مصحف");
 
 function isPageNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= TOTAL_PAGES;
 }
 
 function pageImageUrl(page: number): string {
-  return PUBLIC_BASE_URL + "/pages/page-" + String(page).padStart(3, "0") + ".jpg";
+  const fileName = `Ahzeb_01-60-page-${String(page).padStart(5, "0")}.jpg`;
+  return `${PUBLIC_BASE_URL}/${R2_OBJECT_PREFIX}/${fileName}`;
 }
 
 export default function MushafPreviewButton({
