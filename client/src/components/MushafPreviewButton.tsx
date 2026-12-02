@@ -164,10 +164,8 @@ export default function MushafPreviewButton({
               ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
               : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
         }`}
-        aria-label={"معاينة المصحف" + (studentName ? " للطالب " + studentName : "") +
-          ": سورة " + surahName + " من الآية " + ayahStart + " إلى " + ayahEnd +
-          "، التقييم " + ratingLabel}>
-        <BookOpen size={compact ? 14 : 16} />{compact ? "معاينة باللون المحدد" : "معاينة المصحف"}
+        aria-label={`معاينة المصحف${studentName ? " للطالب " + studentName : ""}: سورة ${surahName} من الآية ${ayahStart} إلى ${ayahEnd}، التقييم ${ratingLabel}`}>
+        <BookOpen size={compact ? 14 : 16} />معاينة المصحف:
       </button>
       {open && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-2 sm:p-4" role="presentation"
