@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 import boto3
 from botocore.config import Config
@@ -16,6 +17,7 @@ TOTAL_PAGES = 604
 PUBLIC_BASE_URL = "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev"
 S3_ACCOUNT_ID = "dc416da03e634ac11b89971ac6ce9b62"
 BUCKET_NAME = "quranos-mushaf"
+R2_OBJECT_PREFIX = "مصحف"
 PAGE_PATTERN = re.compile(r"page-(\d{5})\.jpg$", re.IGNORECASE)
 
 def fail(message: str) -> None:
@@ -52,7 +54,7 @@ def prepare_pages(source: Path, output: Path) -> dict[str, Any]:
                 image.verify()
         except Exception as exc:
             fail(f"Invalid image {source_file}: {exc}")
-        target_name = f"page-{number:03d}.jpg"
+        target_name = f"Ahzeb_01-60-page-{number:05d}.jpg"
         target = pages_dir / target_name
         source_size = source_file.stat().st_size
         source_digest = sha256_file(source_file)
@@ -68,16 +70,17 @@ def prepare_pages(source: Path, output: Path) -> dict[str, Any]:
             or sha256_file(target) != source_digest
         ):
             fail(f"Copy integrity check failed for {target_name}")
+        page_key = f"{R2_OBJECT_PREFIX}/{target_name}"
         manifest_pages.append({
-            "page": number, "file": target_name, "key": f"pages/{target_name}",
-            "url": f"{PUBLIC_BASE_URL}/pages/{target_name}",
+            "page": number, "file": target_name, "key": page_key,
+            "url": f"{PUBLIC_BASE_URL}/{quote(page_key, safe='/')}",
             "sizeBytes": target.stat().st_size, "sha256": source_digest,
             "width": width, "height": height,
         })
     manifest = {
         "riwayah": "warsh", "route": "al-azraq", "madd_al_badl": "tawassut",
         "totalPages": TOTAL_PAGES,
-        "mapping": "provisional identity mapping based on source numbering; visually spot-checked page footers 1, 2, 42, 437, 604; complete verification required before production",
+        "mapping": "Provisional identity mapping from source filenames; ayah-to-page placement has not been verified against all printed page footers.",
         "pages": manifest_pages,
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -129,7 +132,7 @@ def upload_one(client, bucket: str, path: Path, key: str) -> dict[str, Any]:
     return {"key": key, "status": "uploaded_verified", "sizeBytes": size, "sha256": digest}
 
 def check_public_object(key: str, expected_size: int) -> dict[str, Any]:
-    url = f"{PUBLIC_BASE_URL}/{key}"
+    url = f"{PUBLIC_BASE_URL}/{quote(key, safe=chr(47))}"
     request = Request(url, method="HEAD")
     expected_type = "image/jpeg" if key.lower().endswith(".jpg") else "application/json"
     try:
