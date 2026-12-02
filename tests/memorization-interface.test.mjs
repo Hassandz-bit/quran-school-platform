@@ -183,9 +183,11 @@ test("does not render recitation accuracy fields in teacher or guardian interfac
     read("client/src/pages/ParentStudent.tsx"),
     read("client/src/components/StudentQuranCard.tsx"),
   ]);
-  for (const source of [page, group, parent, card]) {
+  for (const source of [page, group, card]) {
     assert.doesNotMatch(source, /دقة التسميع|مواضع التركيز|الكلمات التي تحتاج إلى تركيز/);
   }
+  assert.doesNotMatch(parent, /دقة التسميع|recitationAccuracyLabel|saveMemorization|updateMemorization/);
+  assert.match(parent, /مواضع التركيز/);
 });
 
 test("contains all 114 surahs and exact boundary examples", () => {
