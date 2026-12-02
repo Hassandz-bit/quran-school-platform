@@ -2,12 +2,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, X } from "lucide-react";
 import warshPages from "@/data/warsh-mushaf-pages.json";
 
+type AyahPolygon = [surahNumber: number, ayahNumber: number, path: string];
+type AyahPolygonIndex = { pages: Record<string, AyahPolygon[]> };
+
+let ayahPolygonPromise: Promise<AyahPolygonIndex> | null = null;
+
+function loadAyahPolygonIndex(): Promise<AyahPolygonIndex> {
+  ayahPolygonPromise ??= import("@/data/warsh-mushaf-ayah-polygons.json").then(
+    module => module.default as AyahPolygonIndex
+  );
+  return ayahPolygonPromise;
+}
+
 type Props = {
   surahNumber: number;
   surahName: string;
   ayahStart: number;
   ayahEnd: number;
+  rating: number;
   disabled?: boolean;
+  compact?: boolean;
+  studentName?: string;
 };
 
 const pageIndex = warshPages as {
@@ -29,7 +44,8 @@ function pageImageUrl(page: number): string {
 }
 
 export default function MushafPreviewButton({
-  surahNumber, surahName, ayahStart, ayahEnd, disabled = false,
+  surahNumber, surahName, ayahStart, ayahEnd, rating, disabled = false,
+  compact = false, studentName,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -37,6 +53,8 @@ export default function MushafPreviewButton({
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [ayahPolygonIndex, setAyahPolygonIndex] = useState<AyahPolygonIndex | null>(null);
+  const [ayahPolygonError, setAyahPolygonError] = useState(false);
   const visitedPages = useRef(new Set<number>());
   const preloadedPages = useRef(new Set<number>());
 
@@ -55,6 +73,20 @@ export default function MushafPreviewButton({
     Number.isInteger(ayahStart) && Number.isInteger(ayahEnd) &&
     ayahStart >= 1 && ayahEnd >= ayahStart && Boolean(pageRange);
 
+  const ratingColor = rating <= 2 ? "#ef4444" : rating === 3 ? "#f59e0b" : "#22c55e";
+  const ratingLabel = ({
+    1: "يعيد",
+    2: "متوسط الأداء",
+    3: "حسن",
+    4: "جيد",
+    5: "ممتاز",
+  } as Record<number, string>)[rating] ?? "غير محدد";
+  const currentPageAyahs = ayahPolygonIndex?.pages[String(currentPage).padStart(3, "0")] ?? [];
+  const selectedAyahPolygons = currentPageAyahs.filter(
+    ([polygonSurah, polygonAyah]) =>
+      polygonSurah === surahNumber && polygonAyah >= ayahStart && polygonAyah <= ayahEnd
+  );
+
   const goToPage = (page: number) => {
     if (!Number.isInteger(page) || page < 1 || page > TOTAL_PAGES) return;
     if (page === currentPage && !imageError) {
@@ -72,6 +104,15 @@ export default function MushafPreviewButton({
     goToPage(pageRange.first);
     setOpen(true);
   };
+
+  useEffect(() => {
+    if (!open || ayahPolygonIndex || ayahPolygonError) return;
+    let active = true;
+    loadAyahPolygonIndex()
+      .then(index => { if (active) setAyahPolygonIndex(index); })
+      .catch(() => { if (active) setAyahPolygonError(true); });
+    return () => { active = false; };
+  }, [open, ayahPolygonIndex, ayahPolygonError]);
 
   useEffect(() => {
     if (open) {
@@ -114,9 +155,19 @@ export default function MushafPreviewButton({
   return (
     <>
       <button type="button" disabled={disabled || !validRange} onClick={openPreview}
-        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#0B4738]/25 bg-[#E8F3EC] px-3 text-sm font-bold text-[#0B4738] hover:bg-[#DCEDE3] disabled:cursor-not-allowed disabled:opacity-50"
-        aria-label={"معاينة المصحف: " + surahName + " من الآية " + ayahStart + " إلى " + ayahEnd}>
-        <BookOpen size={16} />معاينة المصحف
+        className={`inline-flex items-center justify-center gap-2 rounded-lg border font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
+          compact ? "min-h-10 w-full px-2 text-xs" : "min-h-10 px-3 text-sm"
+        } ${
+          rating <= 2
+            ? "border-red-200 bg-red-50 text-red-800 hover:bg-red-100"
+            : rating === 3
+              ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+        }`}
+        aria-label={"معاينة المصحف" + (studentName ? " للطالب " + studentName : "") +
+          ": سورة " + surahName + " من الآية " + ayahStart + " إلى " + ayahEnd +
+          "، التقييم " + ratingLabel}>
+        <BookOpen size={compact ? 14 : 16} />{compact ? "معاينة باللون المحدد" : "معاينة المصحف"}
       </button>
       {open && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-2 sm:p-4" role="presentation"
@@ -133,8 +184,12 @@ export default function MushafPreviewButton({
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="إغلاق"><X size={20} /></button>
             </header>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 sm:px-4">
-              <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
-                <Highlighter size={17} />المقطع المحدد: سورة {surahName}، الآيات {ayahStart}–{ayahEnd}
+              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-amber-950">
+                <Highlighter size={17} />
+                <span>المقطع المحدد: سورة {surahName}، الآيات {ayahStart}–{ayahEnd}</span>
+                <span className="rounded-full border border-current px-2 py-0.5 text-xs" style={{ color: ratingColor }}>
+                  التقييم: {ratingLabel}
+                </span>
               </div>
               {pageRange && <span className="text-xs font-semibold text-amber-900">
                 صفحات المقطع: {pageRange.first === pageRange.last ? pageRange.first : pageRange.first + "–" + pageRange.last}
@@ -171,12 +226,39 @@ export default function MushafPreviewButton({
                     className="rounded-lg bg-[#0B4738] px-4 py-2 text-sm font-bold text-white">إعادة المحاولة</button>
                 </div>
               ) : (
-                <img key={currentPage + "-" + retryNonce} src={pageImageUrl(currentPage)}
-                  alt={"صفحة " + currentPage + " من مصحف ورش عن نافع بطريق الأزرق بتوسط البدل"}
-                  loading="eager" decoding="async" fetchPriority="high"
-                  onLoad={handleImageLoad} onError={handleImageError}
-                  className="mx-auto block h-auto max-h-full max-w-full object-contain shadow-md"
-                  style={{ width: "auto" }} />
+                <div className="relative mx-auto w-fit">
+                  <img key={currentPage + "-" + retryNonce} src={pageImageUrl(currentPage)}
+                    alt={"صفحة " + currentPage + " من مصحف ورش عن نافع بطريق الأزرق بتوسط البدل"}
+                    loading="eager" decoding="async" fetchPriority="high"
+                    onLoad={handleImageLoad} onError={handleImageError}
+                    className="mx-auto block h-auto max-h-full max-w-full object-contain shadow-md"
+                    style={{ width: "auto" }} />
+                  {selectedAyahPolygons.length > 0 && (
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute z-[1]"
+                      viewBox={currentPage <= 2 ? "0 0 235 235" : "0 0 345 550"}
+                      preserveAspectRatio="none"
+                      style={currentPage <= 2
+                        ? { left: "17.8%", top: "26.9%", width: "65.4%", height: "54.8%" }
+                        : { left: "3.2%", top: "3.1%", width: "93.5%", height: "91.7%" }}
+                    >
+                      {selectedAyahPolygons.map(([polygonSurah, polygonAyah, path]) => (
+                        <path
+                          key={polygonSurah + ":" + polygonAyah}
+                          d={path}
+                          fill={ratingColor}
+                          fillOpacity={0.22}
+                        />
+                      ))}
+                    </svg>
+                  )}
+                  {ayahPolygonError && (
+                    <p className="absolute bottom-2 left-2 z-10 rounded-lg bg-white/95 px-3 py-2 text-xs font-semibold text-red-700 shadow">
+                      تعذر تحميل بيانات تظليل الآيات؛ تُعرض الصفحة دون تظليل.
+                    </p>
+                  )}
+                </div>
               )}
             </div>
             <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-white px-3 py-2 text-[11px] text-gray-500 sm:px-4">
