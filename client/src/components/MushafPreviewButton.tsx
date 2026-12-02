@@ -15,11 +15,12 @@ const pageIndex = warshPages as {
   totalPages: number;
   pages: Record<string, Record<string, number>>;
 };
-const TOTAL_PAGES = 604;
-const PUBLIC_BASE_URL = (
-  import.meta.env.VITE_R2_PUBLIC_BASE_URL ||
-  "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev"
-).replace(/\/+$/, "");
+const TOTAL_PAGES = pageIndex.totalPages;
+const PUBLIC_BASE_URL = "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev";
+
+function isPageNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= TOTAL_PAGES;
+}
 
 function pageImageUrl(page: number): string {
   return PUBLIC_BASE_URL + "/pages/page-" + String(page).padStart(3, "0") + ".jpg";
@@ -42,7 +43,9 @@ export default function MushafPreviewButton({
     if (!surahPages) return null;
     const first = surahPages[String(ayahStart)];
     const last = surahPages[String(ayahEnd)];
-    return first && last ? { first, last } : null;
+    return isPageNumber(first) && isPageNumber(last) && first <= last
+      ? { first, last }
+      : null;
   }, [surahNumber, ayahStart, ayahEnd]);
 
   const validRange =
