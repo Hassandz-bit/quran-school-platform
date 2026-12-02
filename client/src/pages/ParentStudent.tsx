@@ -166,7 +166,8 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
   const completedReviews = records.filter(record =>
     (record.sessionType === "near_revision" || record.sessionType === "distant_revision") && record.recitationResult === "revised"
   ).length;
-  const average = records.length ? records.reduce((sum, record) => sum + record.rating, 0) / records.length : null;
+  const rated = records.filter(record => record.rating >= 1 && record.rating <= 5);
+  const average = rated.length ? rated.reduce((sum, record) => sum + record.rating, 0) / rated.length : null;
 
   return (
     <section className="space-y-4 rounded-2xl border border-[#D8E5DB] bg-[#F8FBF8] p-4 sm:p-5">
@@ -191,6 +192,18 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
           <p className="mt-1 text-xs leading-5 text-red-800">تظهر هنا المواضع التي سجلت تقييمًا منخفضًا (1 أو 2) في يومين مختلفين على الأقل.</p>
           {alertRanges.weak.length ? <ul className="mt-2 space-y-1 text-sm text-red-950">{alertRanges.weak.slice(0, 5).map(item => <li key={item}>• {item}</li>)}</ul> : <p className="mt-2 text-sm text-red-900">لا يوجد ضعف متكرر مثبت في السجلات المتاحة.</p>}
         </article>
+      </div>
+      <div className="space-y-2">
+        <h3 className="font-bold text-[#173B2D]">مقاطع مسجلة تحتاج إلى متابعة</h3>
+        {records.filter(r => (r.rating >= 1 && r.rating <= 2) || Boolean(r.focusWords)).sort((a,b) => a.rating - b.rating || b.date.localeCompare(a.date)).map(r => (
+          <article key={r.id} className="rounded-xl border bg-white p-3">
+            <p className="font-semibold">سورة {surahName(r.surahNumber)} · الآيات {r.ayahStart}–{r.ayahEnd}</p>
+            <p className="text-sm">{memorizationGradeLabel(r.rating)} · {formatDate(r.date)}</p>
+            {r.focusWords && <p className="text-sm">مواضع التركيز: {r.focusWords}</p>}
+            <MushafPreviewButton surahNumber={r.surahNumber} surahName={surahName(r.surahNumber)} ayahStart={r.ayahStart} ayahEnd={r.ayahEnd} rating={r.rating} />
+          </article>
+        ))}
+        <p className="text-xs text-[#718279]">هذه قائمة بالسجلات التاريخية المتاحة، وليست تشخيصًا حاليًا لكل مقطع.</p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-bold text-[#173B2D]">تفصيل المسار حسب الوحدة</h3>
@@ -293,7 +306,7 @@ export default function ParentStudent() {
   const [, setLocation] = useLocation();
   const studentId = params?.studentId ?? "";
   const [tab, setTab] = useState<"today" | "attendance" | "quran" | "finance">("today");
-  const [day, setDay] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  const [day, setDay] = useState(() => { const parts = new Intl.DateTimeFormat("en", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()); const part = (type: string) => parts.find(p => p.type === type)?.value ?? ""; return `${part("year")}-${part("month")}-${part("day")}`; });
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [unit, setUnit] = useState<"surah" | "juz" | "hizb">("surah");
@@ -301,6 +314,9 @@ export default function ParentStudent() {
   const requestVersion = useRef(0);
   const [children, setChildren] = useState<ParentStudent[]>([]);
   const [sessionFilter, setSessionFilter] = useState("");
+  const [attendanceFilter, setAttendanceFilter] = useState("");
+  const [attendanceMonth, setAttendanceMonth] = useState("");
+  const [ratingFilter, setRatingFilter] = useState("");
   const [student, setStudent] = useState<ParentStudent | null>(null);
   const [data, setData] = useState<ParentStudentAcademicData | null>(null);
   const [finance, setFinance] = useState<ParentStudentFinanceData | null>(null);
@@ -401,7 +417,9 @@ export default function ParentStudent() {
     );
   }
 
-  const filteredRecords = data.memorizationRecords.filter(r => (!sessionFilter || r.sessionType === sessionFilter) && (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
+  const filteredRecords = data.memorizationRecords.filter(r => (!sessionFilter || r.sessionType === sessionFilter) && (!ratingFilter || r.rating === Number(ratingFilter)) && (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
+
+  const filteredAttendance = data.attendanceRecords.filter(r => (!attendanceFilter || r.status === attendanceFilter) && (!attendanceMonth || r.date.startsWith(attendanceMonth + "-")));
 
   return (
     <div className="space-y-7">
@@ -464,12 +482,17 @@ export default function ParentStudent() {
           آخر تسجيل حضور: {formatDate(data.attendanceSummary.lastSessionDate)} · غياب بعذر: {data.attendanceSummary.excusedAbsenceCount}
         </p>
 
+        <div className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-2">
+          <label className="text-sm">الشهر <input type="month" value={attendanceMonth} onChange={e => setAttendanceMonth(e.target.value)} className="block w-full rounded border p-2" /></label>
+          <label className="text-sm">حالة الحضور <select className="block w-full rounded border p-2" value={attendanceFilter} onChange={e => setAttendanceFilter(e.target.value)}><option value="">الكل</option>{["present","absent","late","excused_absence"].map(status => <option key={status} value={status}>{attendanceLabel(status)}</option>)}</select></label>
+          <p className="text-xs sm:col-span-2">النتائج من آخر {data.attendanceRecords.length} سجل حضور متاح.</p>
+        </div>
         <div className="overflow-hidden rounded-2xl border border-[#DCE7DF] bg-white shadow-sm">
-          {data.attendanceRecords.length === 0 ? (
+          {filteredAttendance.length === 0 ? (
             <p className="p-6 text-center text-sm text-[#718279]">لا توجد سجلات حضور بعد.</p>
           ) : (
             <div className="divide-y divide-[#E7EEE9]">
-              {data.attendanceRecords.map(record => (
+              {filteredAttendance.map(record => (
                 <div key={record.id} className="flex items-center justify-between gap-3 p-4">
                   <div>
                     <p className="text-sm font-medium text-[#173B2D]">{formatDate(record.date)}</p>
@@ -510,6 +533,7 @@ export default function ParentStudent() {
           <label className="text-sm">النطاق <select className="block w-full rounded border p-2" value={unit} onChange={e => {setUnit(e.target.value as typeof unit); setUnitNumber("");}}><option value="surah">السورة</option><option value="juz">الجزء</option><option value="hizb">الحزب</option></select></label>
           <label className="text-sm">اختيار النطاق <select className="block w-full rounded border p-2" value={unitNumber} onChange={e => setUnitNumber(e.target.value)}><option value="">الكل</option>{unit === "surah" ? QURAN_SURAHS.map(s => <option key={s.number} value={s.number}>{s.name}</option>) : Array.from({length: unit === "juz" ? 30 : 60}, (_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
           <label className="text-sm">نوع المتابعة <select className="block w-full rounded border p-2" value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}><option value="">الكل</option>{["new_memorization","new_hifz","near_revision","distant_revision","assessment"].map(value => <option key={value} value={value}>{sessionLabel(value)}</option>)}</select></label>
+          <label className="text-sm">التقييم <select className="block w-full rounded border p-2" value={ratingFilter} onChange={e => setRatingFilter(e.target.value)}><option value="">الكل</option>{[5,4,3,2,1].map(rating => <option key={rating} value={rating}>{memorizationGradeLabel(rating)}</option>)}</select></label>
           <p className="text-xs text-[#607368] sm:col-span-2">الفلاتر تشمل السجلات المحمّلة فقط، وليست كامل الأرشيف بعد.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
