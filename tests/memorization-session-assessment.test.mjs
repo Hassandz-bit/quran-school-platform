@@ -55,5 +55,9 @@ test("guardian academic RPC returns only the same authorized student's assessmen
   assert.match(parentLib, /focusWords/);
   assert.match(parentPage, /recitationResultLabel/);
   assert.match(sessionTypeMigration, /\x27new_hifz\x27/);
-  assert.doesNotMatch(parentPage, /recitationAccuracyLabel|مواضع التركيز/);
+  assert.doesNotMatch(parentPage, /recitationAccuracyLabel/);
+  // Parent V2 deliberately displays existing guardian-authorized focus notes, read-only.
+  assert.match(parentPage, /focusWords/);
+  assert.match(parentPage, /مواضع التركيز/);
+  assert.doesNotMatch(parentPage, /saveMemorization|updateMemorization/);
 });
