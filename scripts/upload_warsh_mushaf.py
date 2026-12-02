@@ -24,7 +24,9 @@ def prepare_pages(source: Path, output: Path) -> dict[str, Any]:
     if not source.is_dir():
         fail(f"Source directory does not exist: {source}")
     matches: dict[int, Path] = {}
-    for path in list(source.rglob("*.jpg")) + list(source.rglob("*.JPG")):
+    for path in source.rglob("*"):
+        if not path.is_file() or path.suffix.lower() != ".jpg":
+            continue
         match = PAGE_PATTERN.search(path.name)
         if not match:
             continue
