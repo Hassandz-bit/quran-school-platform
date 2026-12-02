@@ -35,6 +35,9 @@ test("Warsh page index is structurally bounded and monotone", () => {
 
 test("uploader targets only the original R2 bucket and verifies copied and public files", () => {
   assert.match(uploader, /BUCKET_NAME = "quranos-mushaf"/);
+  assert.match(uploader, /R2_OBJECT_PREFIX = "مصحف"/);
+  assert.ok(uploader.includes('target_name = f"Ahzeb_01-60-page-{number:05d}.jpg"'));
+  assert.match(uploader, /quote\(page_key, safe=/);
   assert.match(uploader, /PUBLIC_BASE_URL = "https:\/\/pub-f4dd42c19b884b97bccf077342520153\.r2\.dev"/);
   assert.match(uploader, /S3_ACCOUNT_ID = "dc416da03e634ac11b89971ac6ce9b62"/);
   assert.doesNotMatch(uploader, /quranos-mushaf2026|R2_BUCKET_NAME|R2_PUBLIC_BASE_URL|R2_ACCOUNT_ID/);
@@ -47,7 +50,9 @@ test("uploader targets only the original R2 bucket and verifies copied and publi
 });
 
 test("mushaf preview maps indexed Quran pages to individual R2 JPEGs", () => {
-  assert.match(component, /page-.*padStart\(3, "0"\).*jpg/);
+  assert.match(component, /Ahzeb_01-60-page-/);
+  assert.match(component, /padStart\(5, "0"\)/);
+  assert.match(component, /encodeURIComponent\("مصحف"\)/);
   assert.match(component, /PUBLIC_BASE_URL = "https:\/\/pub-f4dd42c19b884b97bccf077342520153\.r2\.dev"/);
   assert.match(component, /TOTAL_PAGES = pageIndex\.totalPages/);
   assert.match(component, /<img/);
