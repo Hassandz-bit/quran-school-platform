@@ -38,3 +38,6 @@ supabase/.temp/
 
 # Export archives
 *.zip
+
+# Local R2 preparation output (contains the original Quran images)
+quranos-mushaf-ready/

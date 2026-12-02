@@ -1296,6 +1296,7 @@ export default function Memorization() {
                       surahName={selectedSurah.name}
                       ayahStart={draft.ayahStart}
                       ayahEnd={draft.ayahEnd}
+                      rating={draft.rating}
                     />
                   </div>
 

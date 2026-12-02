@@ -2377,4 +2377,11 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "غير مدفوعة من": "Unpaid out of",
   "وحدة مجدولة": "scheduled units",
   "خصم الإجازة:": "Leave deduction:",
+  "معاينة المصحف:": "Mushaf preview:",
+  "الصفحة السابقة": "Previous page",
+  "الانتقال إلى صفحة محددة": "Go to a specific page",
+  "الصفحة التالية": "Next page",
+  "صفحة": "Page",
+  "من مصحف ورش عن نافع بطريق الأزرق بتوسط البدل": "From the Warsh Mushaf narration of Nafi via the Azraq route, with intermediate madd al-badal.",
+  "604 صفحة مستقلة · تُحمّل الصفحة المطلوبة فقط مع تهيئة الصفحات المجاورة": "604 separate pages · only the requested page loads, with adjacent pages preloaded.",
 };
