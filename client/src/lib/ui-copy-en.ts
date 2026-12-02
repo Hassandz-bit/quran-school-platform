@@ -2384,4 +2384,9 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "صفحة": "Page",
   "من مصحف ورش عن نافع بطريق الأزرق بتوسط البدل": "From the Warsh Mushaf narration of Nafi via the Azraq route, with intermediate madd al-badal.",
   "604 صفحة مستقلة · تُحمّل الصفحة المطلوبة فقط مع تهيئة الصفحات المجاورة": "604 separate pages · only the requested page loads, with adjacent pages preloaded.",
+  "معاينة المصحف": "Mushaf preview",
+  "للطالب": "For student",
+  ": سورة": ": Surah",
+  "، التقييم": ", rating",
+  "معاينة باللون المحدد": "Preview with selected color",
 };
