@@ -52,7 +52,7 @@ test("uploader targets only the original R2 bucket and verifies copied and publi
 test("mushaf preview maps indexed Quran pages to individual R2 JPEGs", () => {
   assert.match(component, /Ahzeb_01-60-page-/);
   assert.match(component, /padStart\(5, "0"\)/);
-  assert.match(component, /encodeURIComponent\("مصحف"\)/);
+  assert.match(component, /R2_OBJECT_PREFIX = "%D9%85%D8%B5%D8%AD%D9%81"/);
   assert.match(component, /PUBLIC_BASE_URL = "https:\/\/pub-f4dd42c19b884b97bccf077342520153\.r2\.dev"/);
   assert.match(component, /TOTAL_PAGES = pageIndex\.totalPages/);
   assert.match(component, /<img/);
