@@ -73,7 +73,9 @@ export default function MushafPreviewButton({
     Number.isInteger(ayahStart) && Number.isInteger(ayahEnd) &&
     ayahStart >= 1 && ayahEnd >= ayahStart && Boolean(pageRange);
 
-  const ratingColor = rating <= 2 ? "#ef4444" : rating === 3 ? "#f59e0b" : "#22c55e";
+  // Preserve the legacy five-point scale; a sixth persisted grade requires a coordinated migration.
+  const ratingColor = ({ 1: "#DC2626", 2: "#EACC35", 3: "#86D68B", 4: "#16A34A", 5: "#14532D" } as Record<number, string>)[rating] ?? "#64748B";
+  const [showHighlight, setShowHighlight] = useState(true);
   const ratingLabel = ({
     1: "يعيد",
     2: "متوسط الأداء",
@@ -102,6 +104,7 @@ export default function MushafPreviewButton({
   const openPreview = () => {
     if (!pageRange) return;
     goToPage(pageRange.first);
+    setShowHighlight(true);
     setOpen(true);
   };
 
@@ -194,6 +197,7 @@ export default function MushafPreviewButton({
               </span>}
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-gray-200 bg-white px-3 py-2">
+              <button type="button" aria-pressed={showHighlight} onClick={() => setShowHighlight(v => !v)} className="rounded-lg border px-3 py-2 text-sm">{showHighlight ? "إخفاء التظليل" : "إظهار التظليل"}</button>
               <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1}
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-sm font-semibold disabled:opacity-40" aria-label="الصفحة السابقة">
                 <ChevronRight size={17} />السابق
@@ -231,7 +235,7 @@ export default function MushafPreviewButton({
                     onLoad={handleImageLoad} onError={handleImageError}
                     className="mx-auto block h-auto max-h-full max-w-full object-contain shadow-md"
                     style={{ width: "auto" }} />
-                  {selectedAyahPolygons.length > 0 && (
+                  {showHighlight && rating >= 1 && rating <= 5 && selectedAyahPolygons.length > 0 && (
                     <svg
                       aria-hidden="true"
                       className="pointer-events-none absolute z-[1]"
