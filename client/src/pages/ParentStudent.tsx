@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/currency";
+import MushafPreviewButton from "@/components/MushafPreviewButton";
 import { StudentAlertSummary } from "@/components/StudentAlertSummary";
 import {
   AlertTriangle,
@@ -96,7 +97,7 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
           if (!previous || record.date > previous) latestReviewed.set(key, record.date);
         }
       }
-      if (record.rating <= 2) {
+      if (record.rating >= 1 && record.rating <= 2) {
         for (let ayah = record.ayahStart; ayah <= record.ayahEnd; ayah += 1) {
           const key = `${record.surahNumber}:${ayah}`;
           const dates = weakDates.get(key) ?? new Set<string>();
@@ -297,6 +298,9 @@ export default function ParentStudent() {
   const [to, setTo] = useState("");
   const [unit, setUnit] = useState<"surah" | "juz" | "hizb">("surah");
   const [unitNumber, setUnitNumber] = useState("");
+  const requestVersion = useRef(0);
+  const [children, setChildren] = useState<ParentStudent[]>([]);
+  const [sessionFilter, setSessionFilter] = useState("");
   const [student, setStudent] = useState<ParentStudent | null>(null);
   const [data, setData] = useState<ParentStudentAcademicData | null>(null);
   const [finance, setFinance] = useState<ParentStudentFinanceData | null>(null);
@@ -304,6 +308,7 @@ export default function ParentStudent() {
   const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     if (!studentId) {
       setState("missing");
       return;
@@ -312,6 +317,8 @@ export default function ParentStudent() {
     setState("loading");
     try {
       const students = await listMyGuardianStudents();
+      if (version !== requestVersion.current) return;
+      setChildren(students);
       const currentStudent = students.find(item => item.studentId === studentId) ?? null;
       if (!currentStudent) {
         setStudent(null);
@@ -336,18 +343,20 @@ export default function ParentStudent() {
           currentStudent.studentId
         ),
       ]);
+      if (version !== requestVersion.current) return;
       setStudent(currentStudent);
       setData(academic);
       setFinance(financeData);
       setLearning(learningData);
       setState("ready");
     } catch {
-      setState("error");
+      if (version === requestVersion.current) setState("error");
     }
   }, [studentId]);
 
   useEffect(() => {
     void load();
+    return () => { requestVersion.current += 1; };
   }, [load]);
 
   const attendanceRate = useMemo(() => {
@@ -359,7 +368,7 @@ export default function ParentStudent() {
     );
   }, [data]);
 
-  if (state === "loading") {
+  if (state === "loading" || (state === "ready" && student?.studentId !== studentId)) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center" role="status">
         <span className="size-6 animate-spin rounded-full border-2 border-[#17663B]/30 border-t-[#17663B]" />
@@ -392,7 +401,7 @@ export default function ParentStudent() {
     );
   }
 
-  const filteredRecords = data.memorizationRecords.filter(r => (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
+  const filteredRecords = data.memorizationRecords.filter(r => (!sessionFilter || r.sessionType === sessionFilter) && (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
 
   return (
     <div className="space-y-7">
@@ -412,6 +421,7 @@ export default function ParentStudent() {
         <p className="mt-2 text-sm text-[#607368]">
           {student.branchName} · {student.className ?? "غير مسند إلى حلقة حاليًا"}
         </p>
+        {children.length > 1 && <label className="mt-3 block text-sm">اختيار الابن <select className="block w-full rounded-lg border bg-white p-2 sm:w-auto" value={studentId} onChange={e => setLocation(`/parent/students/${e.target.value}`)}>{children.map(child => <option key={`${child.schoolId}-${child.studentId}`} value={child.studentId}>{child.firstName} {child.lastName} · {child.schoolName}</option>)}</select></label>}
       </header>
 
       <nav aria-label="أقسام متابعة الابن" className="flex flex-wrap gap-2 rounded-2xl border border-[#DCE7DF] bg-white p-2">
@@ -430,12 +440,14 @@ export default function ParentStudent() {
         {data.memorizationRecords.filter(r => r.date === day).map(r => <article key={r.id} className="rounded-xl border p-3">
           <p className="font-semibold">{sessionLabel(r.sessionType)} · سورة {surahName(r.surahNumber)} · {r.ayahStart}–{r.ayahEnd}</p>
           <p className="text-sm">{recitationResultLabel(r.recitationResult)} · {memorizationGradeLabel(r.rating)}</p>
+          {r.focusWords && <p className="text-sm">مواضع التركيز: {r.focusWords}</p>}
+          <MushafPreviewButton surahNumber={r.surahNumber} surahName={surahName(r.surahNumber)} ayahStart={r.ayahStart} ayahEnd={r.ayahEnd} rating={r.rating} />
           {r.nextAssignment && <p className="text-sm">التكليف القادم: {r.nextAssignment}</p>}
         </article>)}
         {!data.memorizationRecords.some(r => r.date === day) && <p className="text-sm text-[#607368]">لا توجد متابعة مسجلة لهذا التاريخ ضمن السجلات المتاحة.</p>}
         <StudentAlertSummary attendance={data.attendanceRecords.filter(r => r.date === day)} memorization={data.memorizationRecords.filter(r => r.date === day)} />
       </section>}
-      {tab === "quran" && <ParentQuranProgress records={data.memorizationRecords} />}
+      {tab === "quran" && <><StudentAlertSummary attendance={data.attendanceRecords} memorization={data.memorizationRecords} /><ParentQuranProgress records={data.memorizationRecords} /></>}
 
       <section hidden={tab !== "attendance"} className="space-y-4">
         <div className="flex items-center gap-2">
@@ -497,6 +509,7 @@ export default function ParentStudent() {
           <label className="text-sm">إلى تاريخ <input className="block w-full rounded border p-2" type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
           <label className="text-sm">النطاق <select className="block w-full rounded border p-2" value={unit} onChange={e => {setUnit(e.target.value as typeof unit); setUnitNumber("");}}><option value="surah">السورة</option><option value="juz">الجزء</option><option value="hizb">الحزب</option></select></label>
           <label className="text-sm">اختيار النطاق <select className="block w-full rounded border p-2" value={unitNumber} onChange={e => setUnitNumber(e.target.value)}><option value="">الكل</option>{unit === "surah" ? QURAN_SURAHS.map(s => <option key={s.number} value={s.number}>{s.name}</option>) : Array.from({length: unit === "juz" ? 30 : 60}, (_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
+          <label className="text-sm">نوع المتابعة <select className="block w-full rounded border p-2" value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}><option value="">الكل</option>{["new_memorization","new_hifz","near_revision","distant_revision","assessment"].map(value => <option key={value} value={value}>{sessionLabel(value)}</option>)}</select></label>
           <p className="text-xs text-[#607368] sm:col-span-2">الفلاتر تشمل السجلات المحمّلة فقط، وليست كامل الأرشيف بعد.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
@@ -527,6 +540,8 @@ export default function ParentStudent() {
                   {record.errorsCount === 0 ? <CheckCircle2 size={14} className="text-[#17663B]" /> : <XCircle size={14} className="text-[#B83A3A]" />}
                   <span>الأخطاء: {record.errorsCount}</span>
                 </div>
+                {record.focusWords && <p className="mt-2 text-sm text-[#607368]">مواضع التركيز: {record.focusWords}</p>}
+                <div className="mt-3"><MushafPreviewButton surahNumber={record.surahNumber} surahName={surahName(record.surahNumber)} ayahStart={record.ayahStart} ayahEnd={record.ayahEnd} rating={record.rating} /></div>
                 {record.nextAssignment && (
                   <div className="mt-3 rounded-xl bg-[#F5F8F5] p-3 text-sm leading-6 text-[#455B50]">
                     <span className="font-semibold text-[#173B2D]">التكليف القادم: </span>
@@ -561,6 +576,7 @@ export default function ParentStudent() {
                   {item.targetKind === "new_memorization" ? "حفظ الجديد" : "مراجعة"} · سورة {surahName(item.surahNumber)}
                 </p>
                 <p className="mt-1 text-sm text-[#607368]">الآيات {item.ayahStart}–{item.ayahEnd}</p>
+                <div className="mt-2"><MushafPreviewButton surahNumber={item.surahNumber} surahName={surahName(item.surahNumber)} ayahStart={item.ayahStart} ayahEnd={item.ayahEnd} rating={0} /></div>
                 <p className="mt-2 text-xs text-[#718279]">موعد الإنجاز: {formatDate(item.dueOn)}</p>
                 <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
                   {item.completed ? (
