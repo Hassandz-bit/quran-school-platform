@@ -17,7 +17,7 @@ const pageIndex = warshPages as {
 };
 const TOTAL_PAGES = pageIndex.totalPages;
 const PUBLIC_BASE_URL = "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev";
-const R2_OBJECT_PREFIX = encodeURIComponent("مصحف");
+const R2_OBJECT_PREFIX = "%D9%85%D8%B5%D8%AD%D9%81";
 
 function isPageNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= TOTAL_PAGES;
