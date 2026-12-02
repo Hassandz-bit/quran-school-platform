@@ -291,6 +291,12 @@ export default function ParentStudent() {
   const [, params] = useRoute("/parent/students/:studentId");
   const [, setLocation] = useLocation();
   const studentId = params?.studentId ?? "";
+  const [tab, setTab] = useState<"today" | "attendance" | "quran" | "finance">("today");
+  const [day, setDay] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [unit, setUnit] = useState<"surah" | "juz" | "hizb">("surah");
+  const [unitNumber, setUnitNumber] = useState("");
   const [student, setStudent] = useState<ParentStudent | null>(null);
   const [data, setData] = useState<ParentStudentAcademicData | null>(null);
   const [finance, setFinance] = useState<ParentStudentFinanceData | null>(null);
@@ -386,6 +392,8 @@ export default function ParentStudent() {
     );
   }
 
+  const filteredRecords = data.memorizationRecords.filter(r => (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
+
   return (
     <div className="space-y-7">
       <header>
@@ -406,11 +414,30 @@ export default function ParentStudent() {
         </p>
       </header>
 
-      <StudentAlertSummary attendance={data.attendanceRecords} memorization={data.memorizationRecords} />
+      <nav aria-label="أقسام متابعة الابن" className="flex flex-wrap gap-2 rounded-2xl border border-[#DCE7DF] bg-white p-2">
+        {([{ id: "today", label: "محصلة اليوم" }, { id: "attendance", label: "الحضور والغيابات" }, { id: "quran", label: "الحفظ والمراجعة" }, { id: "finance", label: "المستحقات" }] as const).map(item => (
+          <Button key={item.id} type="button" variant={tab === item.id ? "default" : "ghost"} aria-pressed={tab === item.id} onClick={() => setTab(item.id)}>{item.label}</Button>
+        ))}
+        <Button type="button" variant="ghost" onClick={() => setLocation("/parent/notifications")}>الإشعارات</Button>
+      </nav>
+      {tab === "today" && <section className="space-y-4 rounded-2xl border border-[#DCE7DF] bg-white p-4">
+        <h2 className="text-lg font-bold text-[#173B2D]">محصلة اليوم</h2>
+        <label className="flex flex-wrap items-center gap-2 text-sm">تاريخ الحصة <input type="date" value={day} onChange={e => setDay(e.target.value)} className="rounded-lg border p-2" /></label>
+        <h3 className="font-bold">الحضور</h3>
+        {data.attendanceRecords.filter(r => r.date === day).map(r => <p key={r.id} className={attendanceTone(r.status)}>{attendanceLabel(r.status)}</p>)}
+        {!data.attendanceRecords.some(r => r.date === day) && <p className="text-sm text-[#607368]">لا يوجد تسجيل حضور لهذا التاريخ ضمن السجلات المتاحة.</p>}
+        <h3 className="font-bold">الحفظ والمراجعة والتكليفات</h3>
+        {data.memorizationRecords.filter(r => r.date === day).map(r => <article key={r.id} className="rounded-xl border p-3">
+          <p className="font-semibold">{sessionLabel(r.sessionType)} · سورة {surahName(r.surahNumber)} · {r.ayahStart}–{r.ayahEnd}</p>
+          <p className="text-sm">{recitationResultLabel(r.recitationResult)} · {memorizationGradeLabel(r.rating)}</p>
+          {r.nextAssignment && <p className="text-sm">التكليف القادم: {r.nextAssignment}</p>}
+        </article>)}
+        {!data.memorizationRecords.some(r => r.date === day) && <p className="text-sm text-[#607368]">لا توجد متابعة مسجلة لهذا التاريخ ضمن السجلات المتاحة.</p>}
+        <StudentAlertSummary attendance={data.attendanceRecords.filter(r => r.date === day)} memorization={data.memorizationRecords.filter(r => r.date === day)} />
+      </section>}
+      {tab === "quran" && <ParentQuranProgress records={data.memorizationRecords} />}
 
-      <ParentQuranProgress records={data.memorizationRecords} />
-
-      <section className="space-y-4">
+      <section hidden={tab !== "attendance"} className="space-y-4">
         <div className="flex items-center gap-2">
           <CalendarCheck2 size={20} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">الحضور</h2>
@@ -450,7 +477,7 @@ export default function ParentStudent() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section hidden={tab !== "quran"} className="space-y-4">
         <div className="flex items-center gap-2">
           <BookOpenCheck size={20} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">الحفظ والمراجعة</h2>
@@ -465,13 +492,20 @@ export default function ParentStudent() {
           <Stat label="آخر متابعة" value={formatDate(data.memorizationSummary.lastRecordDate)} />
         </div>
 
+        <div className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-2">
+          <label className="text-sm">من تاريخ <input className="block w-full rounded border p-2" type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+          <label className="text-sm">إلى تاريخ <input className="block w-full rounded border p-2" type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+          <label className="text-sm">النطاق <select className="block w-full rounded border p-2" value={unit} onChange={e => {setUnit(e.target.value as typeof unit); setUnitNumber("");}}><option value="surah">السورة</option><option value="juz">الجزء</option><option value="hizb">الحزب</option></select></label>
+          <label className="text-sm">اختيار النطاق <select className="block w-full rounded border p-2" value={unitNumber} onChange={e => setUnitNumber(e.target.value)}><option value="">الكل</option>{unit === "surah" ? QURAN_SURAHS.map(s => <option key={s.number} value={s.number}>{s.name}</option>) : Array.from({length: unit === "juz" ? 30 : 60}, (_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
+          <p className="text-xs text-[#607368] sm:col-span-2">الفلاتر تشمل السجلات المحمّلة فقط، وليست كامل الأرشيف بعد.</p>
+        </div>
         <div className="grid gap-3 md:grid-cols-2">
-          {data.memorizationRecords.length === 0 ? (
+          {filteredRecords.length === 0 ? (
             <div className="rounded-2xl border border-[#DCE7DF] bg-white p-6 text-center text-sm text-[#718279] md:col-span-2">
               لا توجد سجلات حفظ أو مراجعة بعد.
             </div>
           ) : (
-            data.memorizationRecords.map(record => (
+            filteredRecords.map(record => (
               <article key={record.id} className="rounded-2xl border border-[#DCE7DF] bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -505,7 +539,7 @@ export default function ParentStudent() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section hidden={tab !== "quran"} className="space-y-4">
         <div className="flex items-center gap-2">
           <BookOpenCheck size={20} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">التكليفات القادمة ومتابعة المواضع</h2>
@@ -543,7 +577,7 @@ export default function ParentStudent() {
         )}
       </section>
 
-      <section className="space-y-4">
+      <section hidden={tab !== "finance"} className="space-y-4">
         <div className="flex items-center gap-2">
           <CircleDollarSign size={21} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">المالية</h2>
