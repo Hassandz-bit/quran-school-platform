@@ -1,6 +1,7 @@
 # Warsh Mushaf images on Cloudflare R2
 
 This workflow prepares and uploads 604 original JPG pages to the existing bucket `quranos-mushaf`. The uploader is intentionally locked to that bucket and its public URL:
+The uploaded files live under the existing `مصحف/` prefix as `Ahzeb_01-60-page-00001.jpg` through `Ahzeb_01-60-page-00604.jpg`. The web preview now reads those exact object keys. The generated `manifest.json` is stored at the bucket root and indexes the object paths; it does not claim that the separate ayah-to-page index has been verified.
 
 `https://pub-f4dd42c19b884b97bccf077342520153.r2.dev`
 
