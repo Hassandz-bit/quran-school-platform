@@ -9,7 +9,7 @@ let ayahPolygonPromise: Promise<AyahPolygonIndex> | null = null;
 
 function loadAyahPolygonIndex(): Promise<AyahPolygonIndex> {
   ayahPolygonPromise ??= import("@/data/warsh-mushaf-ayah-polygons.json").then(
-    module => module.default as AyahPolygonIndex
+    module => module.default as unknown as AyahPolygonIndex
   );
   return ayahPolygonPromise;
 }
