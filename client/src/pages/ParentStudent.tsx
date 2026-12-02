@@ -81,6 +81,7 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
     const latestMemorized = new Map<string, string>();
     const latestReviewed = new Map<string, string>();
     const weakDates = new Map<string, Set<string>>();
+    const recoveredDates = new Map<string, string>();
     for (const record of records) {
       const isNew = record.sessionType === "new_memorization" || record.sessionType === "new_hifz";
       if (isNew && record.recitationResult === "memorized") {
@@ -95,6 +96,12 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
           const key = `${record.surahNumber}:${ayah}`;
           const previous = latestReviewed.get(key);
           if (!previous || record.date > previous) latestReviewed.set(key, record.date);
+        }
+      }
+      if (record.rating >= 3 && record.rating <= 5 && (record.recitationResult === "memorized" || record.recitationResult === "revised")) {
+        for (let ayah = record.ayahStart; ayah <= record.ayahEnd; ayah += 1) {
+          const key = `${record.surahNumber}:${ayah}`;
+          if (record.date > (recoveredDates.get(key) ?? "")) recoveredDates.set(key, record.date);
         }
       }
       if (record.rating >= 1 && record.rating <= 2) {
@@ -117,7 +124,7 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
       const lastEvidence = reviewedDate && reviewedDate > memorizedDate ? reviewedDate : memorizedDate;
       if (today - toDay(lastEvidence) >= 14 * 24 * 60 * 60 * 1000) due.add(key);
     }
-    const weak = new Set([...weakDates].filter(([, dates]) => dates.size >= 2).map(([key]) => key));
+    const weak = new Set([...weakDates].filter(([key, dates]) => [...dates].filter(date => date >= (recoveredDates.get(key) ?? "")).length >= 2).map(([key]) => key));
     return { memorizedAyat: latestMemorized.size, due, weak };
   }, [records]);
 
@@ -155,9 +162,15 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
       }
       return [...bySurah].map(([surahNumber, ayat]) => {
         const sorted = [...ayat].sort((a, b) => a - b);
-        const first = sorted[0];
-        const last = sorted[sorted.length - 1];
-        return `سورة ${surahName(surahNumber)} · الآيات ${first === last ? first : `${first}–${last}`}`;
+        const ranges: string[] = [];
+        let first = sorted[0], last = first;
+        for (const ayah of sorted.slice(1)) {
+          if (ayah === last + 1) { last = ayah; continue; }
+          ranges.push(first === last ? String(first) : `${first}–${last}`);
+          first = last = ayah;
+        }
+        ranges.push(first === last ? String(first) : `${first}–${last}`);
+        return `سورة ${surahName(surahNumber)} · الآيات ${ranges.join("، ")}`;
       });
     };
     return { due: formatRanges(analysis.due), weak: formatRanges(analysis.weak) };
