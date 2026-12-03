@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const migration = await readFile("supabase/20261203120000_guardian_parent_archive_and_school_track.sql", "utf8");
+const migration = await readFile("supabase/20261203081615_guardian_parent_archive_and_school_track.sql", "utf8");
 
 test("archive and school track RPCs are scoped to an active guardian and expose no direct table policy", () => {
   const names = [
