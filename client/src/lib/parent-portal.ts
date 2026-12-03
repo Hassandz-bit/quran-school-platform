@@ -151,7 +151,8 @@ export async function listMyGuardianStudents(
 export async function fetchParentStudentAcademic(
   schoolId: string,
   studentId: string,
-  client: SupabaseClient = getSupabaseClient()
+  client: SupabaseClient = getSupabaseClient(),
+  limits: { attendance?: number; memorization?: number } = {}
 ): Promise<ParentStudentAcademicData> {
   const [attendanceSummaryResult, attendanceResult, memorizationSummaryResult, memorizationResult] =
     await Promise.all([
@@ -162,7 +163,7 @@ export async function fetchParentStudentAcademic(
       client.rpc("list_my_guardian_student_attendance", {
         target_school_id: schoolId,
         target_student_id: studentId,
-        target_limit: 30,
+        target_limit: limits.attendance ?? 30,
       }),
       client.rpc("get_my_guardian_student_memorization_summary", {
         target_school_id: schoolId,
@@ -171,7 +172,7 @@ export async function fetchParentStudentAcademic(
       client.rpc("list_my_guardian_student_memorization", {
         target_school_id: schoolId,
         target_student_id: studentId,
-        target_limit: 20,
+        target_limit: limits.memorization ?? 20,
       }),
     ]);
 
