@@ -2,6 +2,20 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "تقارير واتساب": "WhatsApp reports",
+  "تجهيز رسائل الحصة": "Prepare session messages",
+  "تُستخدم السجلات المحفوظة فقط. راجع المستلم والرسالة قبل فتح واتساب؛ الإرسال يتم يدويًا من التطبيق.": "Only saved records are used. Review the recipient and message before opening WhatsApp; send manually in the app.",
+  "تعذر تجهيز الرسائل. تحقق من الاتصال والصلاحيات.": "Could not prepare messages. Check connectivity and permissions.",
+  "الأرقام المتاحة:": "Available numbers:",
+  "تم فتح المسودات:": "Drafts opened:",
+  "اختيار المستلم": "Choose recipient",
+  "اختر ولي الأمر": "Select guardian",
+  "ملخص الحلقة العام": "General class summary",
+  "(رقم غير متاح)": "(Number unavailable)",
+  "إضافة الملاحظات بعد مراجعتها": "Include notes after reviewing them",
+  "راجعت محتوى الرسالة والمستلم": "I reviewed the message and recipient",
+  "فتح واتساب": "Open WhatsApp",
+  "فتح المسودة لا يعني إرسال الرسالة أو تسليمها.": "Opening a draft does not mean the message was sent or delivered.",
   "أقسام بوابة ولي الأمر": "Parent portal sections",
   "طي الشريط الجانبي": "Collapse sidebar",
   "توسيع الشريط الجانبي": "Expand sidebar",
