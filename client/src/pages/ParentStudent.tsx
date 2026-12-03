@@ -206,6 +206,25 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
           {alertRanges.weak.length ? <ul className="mt-2 space-y-1 text-sm text-red-950">{alertRanges.weak.slice(0, 5).map(item => <li key={item}>• {item}</li>)}</ul> : <p className="mt-2 text-sm text-red-900">لا يوجد ضعف متكرر مثبت في السجلات المتاحة.</p>}
         </article>
       </div>
+      <div className="space-y-3">
+        <h3 className="font-bold text-[#173B2D]">خريطة التقييم القرآني</h3>
+        <p className="text-xs text-[#718279]">ألوان السجلات المتاحة فقط، وليست تقييمًا لكل آيات الجزء أو الحزب.</p>
+        <div className="flex flex-wrap gap-2">{MEMORIZATION_RATING_OPTIONS.map(option => <span key={option.value} className="inline-flex items-center gap-1 text-xs"><span className="size-3 rounded" style={{backgroundColor:getMemorizationRatingColor(option.value)}} />{option.label}</span>)}</div>
+        {(["juz","hizb"] as const).map(unit => <div key={unit} className="space-y-2">
+          <h4 className="text-sm font-semibold">{unit === "juz" ? "الأجزاء" : "الأحزاب"}</h4>
+          <div className="grid grid-cols-6 gap-1 sm:grid-cols-10">
+            {Array.from({length:unit === "juz" ? 30 : 60},(_,index) => {
+              const number = index+1;
+              const matching = records.filter(r => r.rating >= 1 && r.rating <= 5 && getQuranDivisionsForRange(unit,r.surahNumber,r.ayahStart,r.ayahEnd).includes(number)).sort((a,b)=>b.date.localeCompare(a.date));
+              const latest = matching[0];
+              return <details key={number} className="relative rounded border bg-white p-1 text-center">
+                <summary className="cursor-pointer list-none rounded p-2 text-xs font-bold" style={{borderBottom:"4px solid "+getMemorizationRatingColor(latest?.rating ?? 0)}}>{number}</summary>
+                <div className="relative z-10 space-y-1 text-xs"><p>{latest ? memorizationGradeLabel(latest.rating) : "غير محدد"}</p>{latest && <><p>سورة {surahName(latest.surahNumber)} · {latest.ayahStart}–{latest.ayahEnd}</p><MushafPreviewButton compact surahNumber={latest.surahNumber} surahName={surahName(latest.surahNumber)} ayahStart={latest.ayahStart} ayahEnd={latest.ayahEnd} rating={latest.rating}/></>}</div>
+              </details>;
+            })}
+          </div>
+        </div>)}
+      </div>
       <div className="space-y-2">
         <h3 className="font-bold text-[#173B2D]">مقاطع مسجلة تحتاج إلى متابعة</h3>
         {records.filter(r => (r.rating >= 1 && r.rating <= 3) || Boolean(r.focusWords)).sort((a,b) => a.rating - b.rating || b.date.localeCompare(a.date)).map(r => (
