@@ -2,6 +2,10 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "الأجزاء": "Juz sections",
+  "الأحزاب": "Hizb sections",
+  "تظهر هنا المواضع التي سجلت تقييمًا منخفضًا (1 إلى 3) في يومين مختلفين على الأقل.": "Passages rated low (1 to 3) on at least two different days appear here.",
+  "خريطة التقييم القرآني": "Quran assessment map",
   "أقسام متابعة الابن": "Child progress sections",
   "محصلة اليوم": "Daily summary",
   "الحضور والغيابات": "Attendance and absences",
