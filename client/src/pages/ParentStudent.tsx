@@ -380,7 +380,9 @@ export default function ParentStudent() {
       const [academic, financeData, learningData] = await Promise.all([
         fetchParentStudentAcademic(
           currentStudent.schoolId,
-          currentStudent.studentId
+          currentStudent.studentId,
+          undefined,
+          { attendance: 100, memorization: 100 }
         ),
         fetchParentStudentFinance(
           currentStudent.schoolId,
