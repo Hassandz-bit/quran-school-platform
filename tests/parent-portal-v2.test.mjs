@@ -2,11 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const page = readFileSync(new URL("../client/src/pages/ParentStudent.tsx", import.meta.url), "utf8");
+const shell = readFileSync(new URL("../client/src/components/ParentShell.tsx", import.meta.url), "utf8");
 const mushaf = readFileSync(new URL("../client/src/components/MushafPreviewButton.tsx", import.meta.url), "utf8");
-test("parent portal exposes daily, attendance, Quran, finance and notification navigation", () => {
-  for (const label of ["محصلة اليوم", "الحضور والغيابات", "الحفظ والمراجعة", "المستحقات", "الإشعارات"]) assert.ok(page.includes(label));
-  assert.match(page, /aria-pressed/);
-  assert.match(page, /\/parent\/notifications/);
+test("parent portal keeps child sections in a collapsible shell navigation", () => {
+  for (const label of ["محصلة اليوم", "الحضور والغيابات", "الحفظ والمراجعة", "المسار الدراسي", "المستحقات"]) assert.ok(shell.includes(label));
+  assert.match(shell, /<header className="sticky top-0[^"]*h-16/);
+  assert.match(shell, /fixed bottom-0 top-16/);
+  assert.match(shell, /aria-controls="parent-desktop-nav"/);
+  assert.match(shell, /aria-expanded=\{expanded\}/);
+  assert.match(shell, /md:mr-64/);
+  assert.match(shell, /md:mr-20/);
+  assert.match(shell, /grid-cols-4/);
+  assert.match(shell, /toggleExpanded/);
+  assert.match(shell, /drawerOpen/);
+  assert.match(shell, /\/parent\/notifications/);
+  assert.match(page, /useParentNavigation/);
 });
 test("parent Quran view reuses Warsh preview and does not edit grades", () => {
   assert.match(page, /<MushafPreviewButton/);
