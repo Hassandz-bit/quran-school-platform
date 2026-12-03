@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
 import { Button } from "@/components/ui/button";
-import { QURAN_SURAHS } from "@/lib/memorization";
+import { QURAN_SURAHS, MEMORIZATION_RATING_OPTIONS, getMemorizationRatingColor, getMemorizationRatingLabel, normalizeMemorizationRating } from "@/lib/memorization";
 import { getQuranDivisionsForRange } from "@/lib/quran-divisions";
 import {
   fetchParentStudentAcademic,
@@ -98,13 +98,13 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
           if (!previous || record.date > previous) latestReviewed.set(key, record.date);
         }
       }
-      if (record.rating >= 3 && record.rating <= 5 && (record.recitationResult === "memorized" || record.recitationResult === "revised")) {
+      if (record.rating >= 4 && record.rating <= 5 && (record.recitationResult === "memorized" || record.recitationResult === "revised")) {
         for (let ayah = record.ayahStart; ayah <= record.ayahEnd; ayah += 1) {
           const key = `${record.surahNumber}:${ayah}`;
           if (record.date > (recoveredDates.get(key) ?? "")) recoveredDates.set(key, record.date);
         }
       }
-      if (record.rating >= 1 && record.rating <= 2) {
+      if (record.rating >= 1 && record.rating <= 3) {
         for (let ayah = record.ayahStart; ayah <= record.ayahEnd; ayah += 1) {
           const key = `${record.surahNumber}:${ayah}`;
           const dates = weakDates.get(key) ?? new Set<string>();
@@ -202,13 +202,13 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
         </article>
         <article className="rounded-xl border border-red-200 bg-red-50 p-3">
           <h3 className="font-bold text-red-900">مواضع تكرر فيها ضعف التقييم</h3>
-          <p className="mt-1 text-xs leading-5 text-red-800">تظهر هنا المواضع التي سجلت تقييمًا منخفضًا (1 أو 2) في يومين مختلفين على الأقل.</p>
+          <p className="mt-1 text-xs leading-5 text-red-800">تظهر هنا المواضع التي سجلت تقييمًا منخفضًا (1 إلى 3) في يومين مختلفين على الأقل.</p>
           {alertRanges.weak.length ? <ul className="mt-2 space-y-1 text-sm text-red-950">{alertRanges.weak.slice(0, 5).map(item => <li key={item}>• {item}</li>)}</ul> : <p className="mt-2 text-sm text-red-900">لا يوجد ضعف متكرر مثبت في السجلات المتاحة.</p>}
         </article>
       </div>
       <div className="space-y-2">
         <h3 className="font-bold text-[#173B2D]">مقاطع مسجلة تحتاج إلى متابعة</h3>
-        {records.filter(r => (r.rating >= 1 && r.rating <= 2) || Boolean(r.focusWords)).sort((a,b) => a.rating - b.rating || b.date.localeCompare(a.date)).map(r => (
+        {records.filter(r => (r.rating >= 1 && r.rating <= 3) || Boolean(r.focusWords)).sort((a,b) => a.rating - b.rating || b.date.localeCompare(a.date)).map(r => (
           <article key={r.id} className="rounded-xl border bg-white p-3">
             <p className="font-semibold">سورة {surahName(r.surahNumber)} · الآيات {r.ayahStart}–{r.ayahEnd}</p>
             <p className="text-sm">{memorizationGradeLabel(r.rating)} · {formatDate(r.date)}</p>
@@ -245,7 +245,7 @@ function recitationResultLabel(value: string | null): string {
 }
 
 function memorizationGradeLabel(value: number): string {
-  return ({ 5: "ممتاز", 4: "جيد", 3: "حسن", 2: "متوسط الأداء", 1: "يعيد" }[value] ?? "غير محدد");
+  return getMemorizationRatingLabel(value);
 }
 
 function surahName(number: number): string {
@@ -430,7 +430,7 @@ export default function ParentStudent() {
     );
   }
 
-  const filteredRecords = data.memorizationRecords.filter(r => (!sessionFilter || r.sessionType === sessionFilter) && (!ratingFilter || r.rating === Number(ratingFilter)) && (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
+  const filteredRecords = data.memorizationRecords.filter(r => (!sessionFilter || r.sessionType === sessionFilter) && (!ratingFilter || normalizeMemorizationRating(r.rating) === Number(ratingFilter)) && (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
 
   const filteredAttendance = data.attendanceRecords.filter(r => (!attendanceFilter || r.status === attendanceFilter) && (!attendanceMonth || r.date.startsWith(attendanceMonth + "-")));
 
@@ -546,7 +546,7 @@ export default function ParentStudent() {
           <label className="text-sm">النطاق <select className="block w-full rounded border p-2" value={unit} onChange={e => {setUnit(e.target.value as typeof unit); setUnitNumber("");}}><option value="surah">السورة</option><option value="juz">الجزء</option><option value="hizb">الحزب</option></select></label>
           <label className="text-sm">اختيار النطاق <select className="block w-full rounded border p-2" value={unitNumber} onChange={e => setUnitNumber(e.target.value)}><option value="">الكل</option>{unit === "surah" ? QURAN_SURAHS.map(s => <option key={s.number} value={s.number}>{s.name}</option>) : Array.from({length: unit === "juz" ? 30 : 60}, (_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
           <label className="text-sm">نوع المتابعة <select className="block w-full rounded border p-2" value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}><option value="">الكل</option>{["new_memorization","new_hifz","near_revision","distant_revision","assessment"].map(value => <option key={value} value={value}>{sessionLabel(value)}</option>)}</select></label>
-          <label className="text-sm">التقييم <select className="block w-full rounded border p-2" value={ratingFilter} onChange={e => setRatingFilter(e.target.value)}><option value="">الكل</option>{[5,4,3,2,1].map(rating => <option key={rating} value={rating}>{memorizationGradeLabel(rating)}</option>)}</select></label>
+          <label className="text-sm">التقييم <select className="block w-full rounded border p-2" value={ratingFilter} onChange={e => setRatingFilter(e.target.value)}><option value="">الكل</option>{MEMORIZATION_RATING_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           <p className="text-xs text-[#607368] sm:col-span-2">الفلاتر تشمل السجلات المحمّلة فقط، وليست كامل الأرشيف بعد.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
@@ -566,7 +566,7 @@ export default function ParentStudent() {
                     <p className="mt-1 text-xs text-[#718279]">{formatDate(record.date)}</p>
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
                       <span className="rounded-full bg-[#E8F3EC] px-2.5 py-1 font-bold text-[#17663B]">{recitationResultLabel(record.recitationResult)}</span>
-                      <span className="rounded-full bg-[#EAF3FA] px-2.5 py-1 font-bold text-[#256D95]">{memorizationGradeLabel(record.rating)}</span>
+                      <span className="rounded-full border px-2.5 py-1 font-bold" style={{ borderColor: getMemorizationRatingColor(record.rating) }}><span aria-hidden="true" className="me-1 inline-block size-2 rounded-full" style={{backgroundColor: getMemorizationRatingColor(record.rating)}} />{memorizationGradeLabel(record.rating)}</span>
                     </div>
                   </div>
                   <span className="flex items-center gap-1 rounded-full bg-[#FFF7E7] px-2.5 py-1 text-xs font-bold text-[#8A6A2E]">
