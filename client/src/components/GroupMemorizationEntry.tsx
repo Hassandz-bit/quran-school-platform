@@ -15,6 +15,7 @@ import {
 import {
   MEMORIZATION_SESSION_TYPES,
   MEMORIZATION_RATING_OPTIONS,
+  normalizeMemorizationRating,
   getDefaultMemorizationResult,
   QURAN_SURAHS,
   getMemorizationErrorMessage,
@@ -81,7 +82,7 @@ export default function GroupMemorizationEntry({
   const [entries, setEntries] = useState<GroupEntry[]>(() => students.map(student => ({
     studentId: student.id,
     selected: true,
-    rating: 3,
+    rating: 2,
     errorsCount: 0,
     recitationResult: "memorized",
     recitationAccuracy: "no_errors",
@@ -226,7 +227,7 @@ export default function GroupMemorizationEntry({
     setEntries(students.map(student => ({
       studentId: student.id,
       selected: true,
-      rating: 3,
+      rating: 2,
       errorsCount: 0,
       recitationResult: getDefaultMemorizationResult(sessionType),
       recitationAccuracy: "no_errors",
@@ -393,10 +394,10 @@ export default function GroupMemorizationEntry({
                           <button
                             key={option.value}
                             type="button"
-                            aria-pressed={entry.rating === option.value}
+                            aria-pressed={normalizeMemorizationRating(entry.rating) === option.value}
                             disabled={controlsDisabled}
                             onClick={() => updateEntry(student.id, { rating: option.value })}
-                            className={entry.rating === option.value ? "min-h-10 rounded-lg border border-[#C8A26A] bg-[#C8A26A] px-2 text-xs font-bold text-[#0B4738]" : "min-h-10 rounded-lg border border-gray-200 bg-white px-2 text-xs font-bold text-gray-600"}
+                            className={normalizeMemorizationRating(entry.rating) === option.value ? "min-h-10 rounded-lg border border-[#C8A26A] bg-[#C8A26A] px-2 text-xs font-bold text-[#0B4738]" : "min-h-10 rounded-lg border border-gray-200 bg-white px-2 text-xs font-bold text-gray-600"}
                           >
                             {option.label}
                           </button>
