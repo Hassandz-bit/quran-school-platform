@@ -45,6 +45,7 @@ import {
 import {
   MEMORIZATION_SESSION_TYPES,
   MEMORIZATION_RATING_OPTIONS,
+  normalizeMemorizationRating,
   getDefaultMemorizationResult,
   getMemorizationRatingLabel,
   getMemorizationResultLabel,
@@ -1330,10 +1331,10 @@ export default function Memorization() {
                       <button
                         key={option.value}
                         type="button"
-                        aria-pressed={draft.rating === option.value}
+                        aria-pressed={normalizeMemorizationRating(draft.rating) === option.value}
                         onClick={() => updateDraft({ rating: option.value })}
                         className={`flex min-h-12 flex-col items-center justify-center rounded-xl border px-2 text-sm font-bold transition active:scale-[0.98] ${
-                          draft.rating === option.value
+                          normalizeMemorizationRating(draft.rating) === option.value
                             ? option.value <= 2
                               ? "border-red-300 bg-red-50 text-red-800"
                               : option.value === 3
