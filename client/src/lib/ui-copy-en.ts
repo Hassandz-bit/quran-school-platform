@@ -2,6 +2,12 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "أقسام بوابة ولي الأمر": "Parent portal sections",
+  "طي الشريط الجانبي": "Collapse sidebar",
+  "توسيع الشريط الجانبي": "Expand sidebar",
+  "فتح قائمة بوابة ولي الأمر": "Open parent portal menu",
+  "إغلاق قائمة بوابة ولي الأمر": "Close parent portal menu",
+  "قائمة بوابة ولي الأمر": "Parent portal menu",
   "المسار الدراسي": "School journey",
   "السنة الدراسية الحالية": "Current school year",
   "المعدلات الفصلية": "Term averages",
