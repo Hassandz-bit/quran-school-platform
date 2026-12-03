@@ -5,14 +5,11 @@ import { StudentAlertSummary } from "@/components/StudentAlertSummary";
 import {
   AlertTriangle,
   ArrowRight,
-  Bell,
   BookOpenCheck,
   CalendarCheck2,
   CheckCircle2,
   CircleDollarSign,
   Clock3,
-  GraduationCap,
-  LayoutDashboard,
   ReceiptText,
   RefreshCw,
   Star,
@@ -20,6 +17,7 @@ import {
 } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
 import { Button } from "@/components/ui/button";
+import { useParentNavigation } from "@/components/ParentNavigationContext";
 import { QURAN_SURAHS, MEMORIZATION_RATING_OPTIONS, getMemorizationRatingColor, getMemorizationRatingLabel, normalizeMemorizationRating } from "@/lib/memorization";
 import { getQuranDivisionsForRange } from "@/lib/quran-divisions";
 import {
@@ -345,7 +343,7 @@ export default function ParentStudent() {
   const [, params] = useRoute("/parent/students/:studentId");
   const [, setLocation] = useLocation();
   const studentId = params?.studentId ?? "";
-  const [tab, setTab] = useState<"today" | "attendance" | "quran" | "school" | "finance">("today");
+  const { section: tab } = useParentNavigation();
   const [day, setDay] = useState(() => { const parts = new Intl.DateTimeFormat("en", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()); const part = (type: string) => parts.find(p => p.type === type)?.value ?? ""; return `${part("year")}-${part("month")}-${part("day")}`; });
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -524,27 +522,7 @@ export default function ParentStudent() {
         {children.length > 1 && <label className="mt-3 block text-sm">اختيار الابن <select className="block w-full rounded-lg border bg-white p-2 sm:w-auto" value={studentId} onChange={e => setLocation(`/parent/students/${e.target.value}`)}>{children.map(child => <option key={`${child.schoolId}-${child.studentId}`} value={child.studentId}>{child.firstName} {child.lastName} · {child.schoolName}</option>)}</select></label>}
       </header>
 
-      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6">
-        <nav aria-label="أقسام متابعة الابن" className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-[#DCE7DF] bg-white p-1.5 shadow-sm sm:p-2">
-          <p className="hidden px-3 pb-2 pt-1 text-xs font-semibold text-[#607368] sm:block">متابعة الابن</p>
-          {([
-            { id: "today", label: "محصلة اليوم", icon: LayoutDashboard },
-            { id: "attendance", label: "الحضور والغيابات", icon: CalendarCheck2 },
-            { id: "quran", label: "الحفظ والمراجعة", icon: BookOpenCheck },
-            { id: "school", label: "المسار الدراسي", icon: GraduationCap },
-            { id: "finance", label: "المستحقات", icon: CircleDollarSign },
-          ] as const).map(item => (
-            <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => setTab(item.id)} className={`flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-[11px] font-semibold leading-tight transition-colors sm:flex-row sm:gap-3 sm:px-3 sm:py-3 sm:text-start sm:text-sm ${tab === item.id ? "bg-[#0B4738] text-white" : "text-[#40564B] hover:bg-[#EEF5F0]"}`}>
-              <item.icon size={18} className="shrink-0" aria-hidden="true" />
-              <span>{item.label}</span>
-            </button>
-          ))}
-          <div className="my-2 border-t border-[#E7EEE9]" />
-          <button type="button" onClick={() => setLocation("/parent/notifications")} className="flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-[11px] font-semibold leading-tight text-[#40564B] hover:bg-[#EEF5F0] sm:flex-row sm:gap-3 sm:px-3 sm:py-3 sm:text-start sm:text-sm">
-            <Bell size={18} className="shrink-0" aria-hidden="true" /><span>الإشعارات</span>
-          </button>
-        </nav>
-        <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-6">
       {tab === "today" && <section className="space-y-4 rounded-2xl border border-[#DCE7DF] bg-white p-4">
         <h2 className="text-lg font-bold text-[#173B2D]">محصلة اليوم</h2>
         <label className="flex flex-wrap items-center gap-2 text-sm">تاريخ الحصة <input type="date" value={day} onChange={e => setDay(e.target.value)} className="rounded-lg border p-2" /></label>
@@ -842,7 +820,6 @@ export default function ParentStudent() {
           )}
         </div>
       </section>
-        </div>
       </div>
     </div>
   );
