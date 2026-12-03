@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, X } from "lucide-react";
+import { getMemorizationRatingColor, getMemorizationRatingLabel } from "@/lib/memorization";
 import warshPages from "@/data/warsh-mushaf-pages.json";
 
 type AyahPolygon = [surahNumber: number, ayahNumber: number, path: string];
@@ -73,16 +74,9 @@ export default function MushafPreviewButton({
     Number.isInteger(ayahStart) && Number.isInteger(ayahEnd) &&
     ayahStart >= 1 && ayahEnd >= ayahStart && Boolean(pageRange);
 
-  // Preserve the legacy five-point scale; a sixth persisted grade requires a coordinated migration.
-  const ratingColor = ({ 1: "#DC2626", 2: "#EACC35", 3: "#86D68B", 4: "#16A34A", 5: "#14532D" } as Record<number, string>)[rating] ?? "#64748B";
+  const ratingColor = getMemorizationRatingColor(rating);
   const [showHighlight, setShowHighlight] = useState(true);
-  const ratingLabel = ({
-    1: "يعيد",
-    2: "متوسط الأداء",
-    3: "حسن",
-    4: "جيد",
-    5: "ممتاز",
-  } as Record<number, string>)[rating] ?? "غير محدد";
+  const ratingLabel = getMemorizationRatingLabel(rating);
   const currentPageAyahs = ayahPolygonIndex?.pages[String(currentPage).padStart(3, "0")] ?? [];
   const selectedAyahPolygons = currentPageAyahs.filter(
     ([polygonSurah, polygonAyah]) =>
@@ -161,9 +155,9 @@ export default function MushafPreviewButton({
         className={`inline-flex items-center justify-center gap-2 rounded-lg border font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
           compact ? "min-h-10 w-full px-2 text-xs" : "min-h-10 px-3 text-sm"
         } ${
-          rating <= 2
+          rating === 1
             ? "border-red-200 bg-red-50 text-red-800 hover:bg-red-100"
-            : rating === 3
+            : rating === 2 || rating === 3
               ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
               : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
         }`}
