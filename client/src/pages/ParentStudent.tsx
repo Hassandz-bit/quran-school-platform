@@ -21,14 +21,19 @@ import { QURAN_SURAHS, MEMORIZATION_RATING_OPTIONS, getMemorizationRatingColor, 
 import { getQuranDivisionsForRange } from "@/lib/quran-divisions";
 import {
   fetchParentStudentAcademic,
+  fetchParentArchivePage,
+  fetchParentSchoolTrack,
   fetchParentStudentFinance,
   fetchParentStudentLearningFollowUp,
   listMyGuardianStudents,
   type ParentStudent,
   type ParentStudentAcademicData,
   type ParentStudentFinanceData,
-  type ParentLearningFollowUp,
+  type ParentSchoolTrack,
+  type ParentAttendanceRecord,
   type ParentMemorizationRecord,
+  PARENT_ARCHIVE_PAGE_SIZE,
+  type ParentLearningFollowUp,
 } from "@/lib/parent-portal";
 
 function formatDate(value: string | null): string {
@@ -337,7 +342,7 @@ export default function ParentStudent() {
   const [, params] = useRoute("/parent/students/:studentId");
   const [, setLocation] = useLocation();
   const studentId = params?.studentId ?? "";
-  const [tab, setTab] = useState<"today" | "attendance" | "quran" | "finance">("today");
+  const [tab, setTab] = useState<"today" | "attendance" | "quran" | "school" | "finance">("today");
   const [day, setDay] = useState(() => { const parts = new Intl.DateTimeFormat("en", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()); const part = (type: string) => parts.find(p => p.type === type)?.value ?? ""; return `${part("year")}-${part("month")}-${part("day")}`; });
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -353,6 +358,10 @@ export default function ParentStudent() {
   const [data, setData] = useState<ParentStudentAcademicData | null>(null);
   const [finance, setFinance] = useState<ParentStudentFinanceData | null>(null);
   const [learning, setLearning] = useState<ParentLearningFollowUp | null>(null);
+  const [schoolTrack, setSchoolTrack] = useState<ParentSchoolTrack | null>(null);
+  const [archiveMore, setArchiveMore] = useState({ attendance: false, memorization: false });
+  const [archiveBusy, setArchiveBusy] = useState<"attendance" | "memorization" | null>(null);
+  const [archiveError, setArchiveError] = useState("");
   const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
 
   const load = useCallback(async () => {
@@ -373,16 +382,17 @@ export default function ParentStudent() {
         setData(null);
         setFinance(null);
         setLearning(null);
+        setSchoolTrack(null);
         setState("missing");
         return;
       }
 
-      const [academic, financeData, learningData] = await Promise.all([
+      const [academic, financeData, learningData, trackData] = await Promise.all([
         fetchParentStudentAcademic(
           currentStudent.schoolId,
           currentStudent.studentId,
           undefined,
-          { attendance: 100, memorization: 100 }
+          { attendance: PARENT_ARCHIVE_PAGE_SIZE, memorization: PARENT_ARCHIVE_PAGE_SIZE, archive: true }
         ),
         fetchParentStudentFinance(
           currentStudent.schoolId,
@@ -392,12 +402,19 @@ export default function ParentStudent() {
           currentStudent.schoolId,
           currentStudent.studentId
         ),
+        fetchParentSchoolTrack(currentStudent.schoolId, currentStudent.studentId).catch(() => null),
       ]);
       if (version !== requestVersion.current) return;
       setStudent(currentStudent);
       setData(academic);
       setFinance(financeData);
       setLearning(learningData);
+      setSchoolTrack(trackData);
+      setArchiveMore({
+        attendance: academic.attendanceRecords.length === PARENT_ARCHIVE_PAGE_SIZE,
+        memorization: academic.memorizationRecords.length === PARENT_ARCHIVE_PAGE_SIZE,
+      });
+      setArchiveError("");
       setState("ready");
     } catch {
       if (version === requestVersion.current) setState("error");
@@ -408,6 +425,34 @@ export default function ParentStudent() {
     void load();
     return () => { requestVersion.current += 1; };
   }, [load]);
+
+  const loadMore = async (kind: "attendance" | "memorization") => {
+    if (!student || !data || archiveBusy) return;
+    const records = kind === "attendance" ? data.attendanceRecords : data.memorizationRecords;
+    const last = records[records.length - 1];
+    if (!last) return;
+    const version = requestVersion.current;
+    setArchiveBusy(kind);
+    setArchiveError("");
+    try {
+      const page = await fetchParentArchivePage(kind, student.schoolId, student.studentId, { date: last.date, id: last.id });
+      if (version !== requestVersion.current) return;
+      setData(current => {
+        if (!current) return current;
+        if (kind === "attendance") {
+          const known = new Set(current.attendanceRecords.map(record => record.id));
+          return { ...current, attendanceRecords: [...current.attendanceRecords, ...(page as ParentAttendanceRecord[]).filter(record => !known.has(record.id))] };
+        }
+        const known = new Set(current.memorizationRecords.map(record => record.id));
+        return { ...current, memorizationRecords: [...current.memorizationRecords, ...(page as ParentMemorizationRecord[]).filter(record => !known.has(record.id))] };
+      });
+      setArchiveMore(current => ({ ...current, [kind]: page.length === PARENT_ARCHIVE_PAGE_SIZE }));
+    } catch {
+      if (version === requestVersion.current) setArchiveError("تعذر تحميل بقية الأرشيف. حاول مرة أخرى.");
+    } finally {
+      if (version === requestVersion.current) setArchiveBusy(null);
+    }
+  };
 
   const attendanceRate = useMemo(() => {
     if (!data || data.attendanceSummary.totalRecords === 0) return 0;
@@ -477,7 +522,7 @@ export default function ParentStudent() {
       </header>
 
       <nav aria-label="أقسام متابعة الابن" className="flex flex-wrap gap-2 rounded-2xl border border-[#DCE7DF] bg-white p-2">
-        {([{ id: "today", label: "محصلة اليوم" }, { id: "attendance", label: "الحضور والغيابات" }, { id: "quran", label: "الحفظ والمراجعة" }, { id: "finance", label: "المستحقات" }] as const).map(item => (
+        {([{ id: "today", label: "محصلة اليوم" }, { id: "attendance", label: "الحضور والغيابات" }, { id: "quran", label: "الحفظ والمراجعة" }, { id: "school", label: "المسار الدراسي" }, { id: "finance", label: "المستحقات" }] as const).map(item => (
           <Button key={item.id} type="button" variant={tab === item.id ? "default" : "ghost"} aria-pressed={tab === item.id} onClick={() => setTab(item.id)}>{item.label}</Button>
         ))}
         <Button type="button" variant="ghost" onClick={() => setLocation("/parent/notifications")}>الإشعارات</Button>
@@ -519,7 +564,7 @@ export default function ParentStudent() {
         <div className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-2">
           <label className="text-sm">الشهر <input type="month" value={attendanceMonth} onChange={e => setAttendanceMonth(e.target.value)} className="block w-full rounded border p-2" /></label>
           <label className="text-sm">حالة الحضور <select className="block w-full rounded border p-2" value={attendanceFilter} onChange={e => setAttendanceFilter(e.target.value)}><option value="">الكل</option>{["present","absent","late","excused_absence"].map(status => <option key={status} value={status}>{attendanceLabel(status)}</option>)}</select></label>
-          <p className="text-xs sm:col-span-2">النتائج من آخر {data.attendanceRecords.length} سجل حضور متاح.</p>
+          <p className="text-xs sm:col-span-2">المرشحات تشمل {data.attendanceRecords.length} سجلًا محملًا. حمّل المزيد للوصول إلى السجلات الأقدم.</p>
         </div>
         <div className="overflow-hidden rounded-2xl border border-[#DCE7DF] bg-white shadow-sm">
           {filteredAttendance.length === 0 ? (
@@ -544,6 +589,8 @@ export default function ParentStudent() {
             </div>
           )}
         </div>
+        {archiveMore.attendance && <Button type="button" variant="outline" disabled={archiveBusy !== null} onClick={() => void loadMore("attendance")}>{archiveBusy === "attendance" ? "جارٍ التحميل..." : "تحميل سجلات حضور أقدم"}</Button>}
+        {archiveError && tab === "attendance" && <p role="alert" className="text-sm text-red-700">{archiveError}</p>}
       </section>
 
       <section hidden={tab !== "quran"} className="space-y-4">
@@ -568,7 +615,7 @@ export default function ParentStudent() {
           <label className="text-sm">اختيار النطاق <select className="block w-full rounded border p-2" value={unitNumber} onChange={e => setUnitNumber(e.target.value)}><option value="">الكل</option>{unit === "surah" ? QURAN_SURAHS.map(s => <option key={s.number} value={s.number}>{s.name}</option>) : Array.from({length: unit === "juz" ? 30 : 60}, (_, i) => <option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
           <label className="text-sm">نوع المتابعة <select className="block w-full rounded border p-2" value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}><option value="">الكل</option>{["new_memorization","new_hifz","near_revision","distant_revision","assessment"].map(value => <option key={value} value={value}>{sessionLabel(value)}</option>)}</select></label>
           <label className="text-sm">التقييم <select className="block w-full rounded border p-2" value={ratingFilter} onChange={e => setRatingFilter(e.target.value)}><option value="">الكل</option>{MEMORIZATION_RATING_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-          <p className="text-xs text-[#607368] sm:col-span-2">الفلاتر تشمل السجلات المحمّلة فقط، وليست كامل الأرشيف بعد.</p>
+          <p className="text-xs text-[#607368] sm:col-span-2">المرشحات تشمل {data.memorizationRecords.length} سجلًا محملًا. حمّل المزيد للوصول إلى السجلات الأقدم.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {filteredRecords.length === 0 ? (
@@ -610,6 +657,8 @@ export default function ParentStudent() {
             ))
           )}
         </div>
+        {archiveMore.memorization && <Button type="button" variant="outline" disabled={archiveBusy !== null} onClick={() => void loadMore("memorization")}>{archiveBusy === "memorization" ? "جارٍ التحميل..." : "تحميل سجلات حفظ ومراجعة أقدم"}</Button>}
+        {archiveError && tab === "quran" && <p role="alert" className="text-sm text-red-700">{archiveError}</p>}
       </section>
 
       <section hidden={tab !== "quran"} className="space-y-4">
@@ -650,6 +699,28 @@ export default function ParentStudent() {
           </div>
         )}
       </section>
+
+      {schoolTrack ? <section hidden={tab !== "school"} className="space-y-4">
+        <h2 className="text-lg font-bold text-[#173B2D]">المسار الدراسي</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Stat label="المرحلة الدراسية" value={({ primary: "ابتدائي", middle: "متوسط", secondary: "ثانوي", university: "جامعي" } as Record<string, string>)[schoolTrack.educationLevel ?? ""] ?? "غير محددة"} />
+          <Stat label="السنة الدراسية الحالية" value={schoolTrack.educationYear ?? "غير محددة"} />
+        </div>
+        <h3 className="font-bold text-[#173B2D]">المعدلات الفصلية</h3>
+        {schoolTrack.terms.length === 0 ? (
+          <p className="rounded-2xl border border-[#DCE7DF] bg-white p-6 text-sm text-[#607368]">لا توجد معدلات فصلية مسجلة لهذا الطالب.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {schoolTrack.terms.map(term => (
+              <article key={`${term.academicYear}-${term.term}`} className="rounded-2xl border border-[#DCE7DF] bg-white p-4 shadow-sm">
+                <p className="text-sm font-bold text-[#173B2D]">{term.academicYear} · {term.term}</p>
+                <p className="mt-2 text-2xl font-bold text-[#17663B]">{term.score}/{term.maxScore}</p>
+                <p className="mt-1 text-xs text-[#607368]">تاريخ التقييم: {formatDate(term.assessmentDate)}</p>
+              </article>
+            ))}
+          </div>
+        )}
+      </section> : tab === "school" && <section role="alert" className="rounded-2xl border border-red-200 bg-white p-6 text-sm text-red-700">تعذر تحميل المسار الدراسي حاليًا. <Button type="button" variant="outline" onClick={() => void load()}>إعادة المحاولة</Button></section>}
 
       <section hidden={tab !== "finance"} className="space-y-4">
         <div className="flex items-center gap-2">

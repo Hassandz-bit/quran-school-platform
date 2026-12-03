@@ -15,6 +15,7 @@ import {
 import {
   MEMORIZATION_SESSION_TYPES,
   MEMORIZATION_RATING_OPTIONS,
+  getMemorizationRatingColor,
   normalizeMemorizationRating,
   getDefaultMemorizationResult,
   QURAN_SURAHS,
@@ -397,7 +398,8 @@ export default function GroupMemorizationEntry({
                             aria-pressed={normalizeMemorizationRating(entry.rating) === option.value}
                             disabled={controlsDisabled}
                             onClick={() => updateEntry(student.id, { rating: option.value })}
-                            className={normalizeMemorizationRating(entry.rating) === option.value ? "min-h-10 rounded-lg border border-[#C8A26A] bg-[#C8A26A] px-2 text-xs font-bold text-[#0B4738]" : "min-h-10 rounded-lg border border-gray-200 bg-white px-2 text-xs font-bold text-gray-600"}
+                            className={normalizeMemorizationRating(entry.rating) === option.value ? "min-h-10 rounded-lg border px-2 text-xs font-bold" : "min-h-10 rounded-lg border border-gray-200 bg-white px-2 text-xs font-bold text-gray-600"}
+                            style={normalizeMemorizationRating(entry.rating) === option.value ? { backgroundColor: getMemorizationRatingColor(option.value), borderColor: getMemorizationRatingColor(option.value), color: option.value === 2 ? "#173B2D" : "#FFFFFF" } : undefined}
                           >
                             {option.label}
                           </button>

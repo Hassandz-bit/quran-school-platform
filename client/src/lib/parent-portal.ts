@@ -60,6 +60,14 @@ export type ParentStudentAcademicData = {
   memorizationRecords: ParentMemorizationRecord[];
 };
 
+export type ParentSchoolTrack = {
+  educationLevel: string | null;
+  educationYear: number | null;
+  terms: Array<{ academicYear: string; term: string; score: number; maxScore: number; assessmentDate: string }>;
+};
+
+export const PARENT_ARCHIVE_PAGE_SIZE = 50;
+
 export type ParentLearningTarget = {
   id: string;
   targetKind: "new_memorization" | "revision";
@@ -152,7 +160,7 @@ export async function fetchParentStudentAcademic(
   schoolId: string,
   studentId: string,
   client: SupabaseClient = getSupabaseClient(),
-  limits: { attendance?: number; memorization?: number } = {}
+  limits: { attendance?: number; memorization?: number; archive?: boolean } = {}
 ): Promise<ParentStudentAcademicData> {
   const [attendanceSummaryResult, attendanceResult, memorizationSummaryResult, memorizationResult] =
     await Promise.all([
@@ -160,7 +168,7 @@ export async function fetchParentStudentAcademic(
         target_school_id: schoolId,
         target_student_id: studentId,
       }),
-      client.rpc("list_my_guardian_student_attendance", {
+      client.rpc(limits.archive ? "list_my_guardian_student_attendance_archive" : "list_my_guardian_student_attendance", {
         target_school_id: schoolId,
         target_student_id: studentId,
         target_limit: limits.attendance ?? 30,
@@ -169,7 +177,7 @@ export async function fetchParentStudentAcademic(
         target_school_id: schoolId,
         target_student_id: studentId,
       }),
-      client.rpc("list_my_guardian_student_memorization", {
+      client.rpc(limits.archive ? "list_my_guardian_student_memorization_archive" : "list_my_guardian_student_memorization", {
         target_school_id: schoolId,
         target_student_id: studentId,
         target_limit: limits.memorization ?? 20,
@@ -232,6 +240,78 @@ export async function fetchParentStudentAcademic(
       focusWords: row.focus_words ?? null,
       nextAssignment: row.next_assignment ?? null,
     })),
+  };
+}
+
+export async function fetchParentArchivePage(
+  kind: "attendance" | "memorization",
+  schoolId: string,
+  studentId: string,
+  cursor: { date: string; id: string },
+  client: SupabaseClient = getSupabaseClient()
+): Promise<ParentAttendanceRecord[] | ParentMemorizationRecord[]> {
+  const { data, error } = await client.rpc(
+    kind === "attendance"
+      ? "list_my_guardian_student_attendance_archive"
+      : "list_my_guardian_student_memorization_archive",
+    {
+      target_school_id: schoolId,
+      target_student_id: studentId,
+      target_limit: PARENT_ARCHIVE_PAGE_SIZE,
+      target_before_date: cursor.date,
+      target_before_id: cursor.id,
+    }
+  );
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : [];
+  if (kind === "attendance") {
+    return rows.map(row => ({
+      id: row.attendance_record_id,
+      date: row.session_date,
+      status: row.attendance_status,
+      arrivalTime: row.arrival_time ?? null,
+    }));
+  }
+  return rows.map(row => ({
+    id: row.memorization_record_id,
+    date: row.record_date,
+    sessionType: row.session_type,
+    surahNumber: asNumber(row.surah_number),
+    ayahStart: asNumber(row.ayah_start),
+    ayahEnd: asNumber(row.ayah_end),
+    rating: asNumber(row.rating),
+    errorsCount: asNumber(row.errors_count),
+    recitationResult: row.recitation_result ?? null,
+    recitationAccuracy: row.recitation_accuracy ?? null,
+    focusWords: row.focus_words ?? null,
+    nextAssignment: row.next_assignment ?? null,
+  }));
+}
+
+export async function fetchParentSchoolTrack(
+  schoolId: string,
+  studentId: string,
+  client: SupabaseClient = getSupabaseClient()
+): Promise<ParentSchoolTrack> {
+  const { data, error } = await client.rpc("get_my_guardian_student_school_track", {
+    target_school_id: schoolId,
+    target_student_id: studentId,
+  });
+  if (error) throw error;
+  const value = (data ?? {}) as Record<string, unknown>;
+  return {
+    educationLevel: typeof value.education_level === "string" ? value.education_level : null,
+    educationYear: asNullableNumber(value.education_year),
+    terms: (Array.isArray(value.terms) ? value.terms : []).map(item => {
+      const row = item as Record<string, unknown>;
+      return {
+        academicYear: String(row.academic_year ?? ""),
+        term: String(row.term ?? ""),
+        score: asNumber(row.score),
+        maxScore: asNumber(row.max_score),
+        assessmentDate: String(row.assessment_date ?? ""),
+      };
+    }),
   };
 }
 

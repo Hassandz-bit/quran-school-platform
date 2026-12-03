@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, test, vi } from "vitest";
 import {
+  fetchParentArchivePage,
+  fetchParentSchoolTrack,
   fetchParentStudentAcademic,
   fetchParentStudentLearningFollowUp,
   listMyGuardianStudents,
@@ -16,6 +18,47 @@ function buildClient(responses: Record<string, { data: unknown; error: unknown }
 }
 
 describe("Guardian parent academic RPC client", () => {
+  test("continues the guardian archive with an exact child and cursor", async () => {
+    const { client, rpc } = buildClient({
+      list_my_guardian_student_attendance_archive: {
+        data: [{ attendance_record_id: "attendance-old", session_date: "2026-07-01", attendance_status: "absent", arrival_time: null }],
+        error: null,
+      },
+      list_my_guardian_student_memorization_archive: {
+        data: [{ memorization_record_id: "memorization-old", record_date: "2026-07-01", session_type: "near_revision", surah_number: 1, ayah_start: 1, ayah_end: 7, rating: 4, errors_count: 0, recitation_result: "revised", recitation_accuracy: "no_errors", focus_words: null, next_assignment: null }],
+        error: null,
+      },
+    });
+    const cursor = { date: "2026-08-01", id: "record-50" };
+    const attendance = await fetchParentArchivePage("attendance", "school-a", "student-a", cursor, client);
+    const memorization = await fetchParentArchivePage("memorization", "school-a", "student-a", cursor, client);
+    expect(attendance).toEqual([{ id: "attendance-old", date: "2026-07-01", status: "absent", arrivalTime: null }]);
+    expect(memorization[0]).toMatchObject({ id: "memorization-old", date: "2026-07-01", rating: 4 });
+    for (const [name, args] of rpc.mock.calls) {
+      expect(name).toMatch(/_archive$/);
+      expect(args).toEqual({ target_school_id: "school-a", target_student_id: "student-a", target_limit: 50, target_before_date: cursor.date, target_before_id: cursor.id });
+    }
+  });
+
+  test("maps school term averages without exposing staff notes", async () => {
+    const { client, rpc } = buildClient({
+      get_my_guardian_student_school_track: {
+        data: { education_level: "middle", education_year: 2, terms: [{ academic_year: "2026/2027", term: "الفصل الأول", score: 16.5, max_score: 20, assessment_date: "2026-12-01", notes: "private" }] },
+        error: null,
+      },
+    });
+    expect(await fetchParentSchoolTrack("school-a", "student-a", client)).toEqual({
+      educationLevel: "middle", educationYear: 2,
+      terms: [{ academicYear: "2026/2027", term: "الفصل الأول", score: 16.5, maxScore: 20, assessmentDate: "2026-12-01" }],
+    });
+    expect(rpc).toHaveBeenCalledWith("get_my_guardian_student_school_track", { target_school_id: "school-a", target_student_id: "student-a" });
+  });
+
+  test("does not replace a denied archive page with an empty list", async () => {
+    const denied = { code: "42501", message: "student access denied" };
+    const { client } = buildClient({ list_my_guardian_student_attendance_archive: { data: null, error: denied } });
+    await expect(fetchParentArchivePage("attendance", "school-a", "student-not-linked", { date: "2026-08-01", id: "record-50" }, client)).rejects.toEqual(denied);
+  });
   test("maps only students returned by the dedicated guardian directory RPC", async () => {
     const { client, rpc } = buildClient({
       list_my_guardian_students: {
