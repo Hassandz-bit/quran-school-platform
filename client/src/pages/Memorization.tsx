@@ -45,6 +45,7 @@ import {
 import {
   MEMORIZATION_SESSION_TYPES,
   MEMORIZATION_RATING_OPTIONS,
+  normalizeMemorizationRating,
   getDefaultMemorizationResult,
   getMemorizationRatingLabel,
   getMemorizationResultLabel,
@@ -1330,15 +1331,17 @@ export default function Memorization() {
                       <button
                         key={option.value}
                         type="button"
-                        aria-pressed={draft.rating === option.value}
+                        aria-pressed={normalizeMemorizationRating(draft.rating) === option.value}
                         onClick={() => updateDraft({ rating: option.value })}
                         className={`flex min-h-12 flex-col items-center justify-center rounded-xl border px-2 text-sm font-bold transition active:scale-[0.98] ${
-                          draft.rating === option.value
-                            ? option.value <= 2
+                          normalizeMemorizationRating(draft.rating) === option.value
+                            ? option.value === 1
                               ? "border-red-300 bg-red-50 text-red-800"
-                              : option.value === 3
+                              : option.value === 2
                                 ? "border-amber-300 bg-amber-50 text-amber-800"
-                                : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                : option.value === 5
+                                  ? "border-green-900 bg-green-900 text-white"
+                                  : "border-emerald-300 bg-emerald-50 text-emerald-800"
                             : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
                         }`}
                       >

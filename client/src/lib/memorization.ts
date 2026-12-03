@@ -34,13 +34,21 @@ export type MemorizationAccuracy =
 export const MEMORIZATION_RATING_OPTIONS = [
   { value: 5, label: "ممتاز" },
   { value: 4, label: "جيد" },
-  { value: 3, label: "حسن" },
-  { value: 2, label: "متوسط الأداء" },
+  { value: 2, label: "متوسط" },
   { value: 1, label: "يعيد" },
 ] as const;
 
+// Historical value 3 remains stored unchanged, but belongs to the average display category.
+export function normalizeMemorizationRating(rating: number): number {
+  return rating === 3 ? 2 : rating;
+}
+
+export function getMemorizationRatingColor(rating: number): string {
+  return ({ 5: "#14532D", 4: "#16A34A", 2: "#EACC35", 1: "#DC2626" } as Record<number, string>)[normalizeMemorizationRating(rating)] ?? "#64748B";
+}
+
 export function getMemorizationRatingLabel(rating: number): string {
-  return MEMORIZATION_RATING_OPTIONS.find(option => option.value === rating)?.label ?? "غير محدد";
+  return MEMORIZATION_RATING_OPTIONS.find(option => option.value === normalizeMemorizationRating(rating))?.label ?? "غير محدد";
 }
 
 export function getMemorizationResultLabel(result: MemorizationSessionResult | null): string {
@@ -838,7 +846,7 @@ export function createMemorizationDraft(
     surahNumber: 1,
     ayahStart: 1,
     ayahEnd: 1,
-    rating: 3,
+    rating: 2,
     errorsCount: 0,
     recitationResult: "memorized",
     recitationAccuracy: "no_errors",

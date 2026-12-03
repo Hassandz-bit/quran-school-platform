@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, X } from "lucide-react";
+import { getMemorizationRatingColor, getMemorizationRatingLabel } from "@/lib/memorization";
 import warshPages from "@/data/warsh-mushaf-pages.json";
 
 type AyahPolygon = [surahNumber: number, ayahNumber: number, path: string];
@@ -73,14 +74,9 @@ export default function MushafPreviewButton({
     Number.isInteger(ayahStart) && Number.isInteger(ayahEnd) &&
     ayahStart >= 1 && ayahEnd >= ayahStart && Boolean(pageRange);
 
-  const ratingColor = rating <= 2 ? "#ef4444" : rating === 3 ? "#f59e0b" : "#22c55e";
-  const ratingLabel = ({
-    1: "يعيد",
-    2: "متوسط الأداء",
-    3: "حسن",
-    4: "جيد",
-    5: "ممتاز",
-  } as Record<number, string>)[rating] ?? "غير محدد";
+  const ratingColor = getMemorizationRatingColor(rating);
+  const [showHighlight, setShowHighlight] = useState(true);
+  const ratingLabel = getMemorizationRatingLabel(rating);
   const currentPageAyahs = ayahPolygonIndex?.pages[String(currentPage).padStart(3, "0")] ?? [];
   const selectedAyahPolygons = currentPageAyahs.filter(
     ([polygonSurah, polygonAyah]) =>
@@ -102,6 +98,7 @@ export default function MushafPreviewButton({
   const openPreview = () => {
     if (!pageRange) return;
     goToPage(pageRange.first);
+    setShowHighlight(true);
     setOpen(true);
   };
 
@@ -158,9 +155,9 @@ export default function MushafPreviewButton({
         className={`inline-flex items-center justify-center gap-2 rounded-lg border font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
           compact ? "min-h-10 w-full px-2 text-xs" : "min-h-10 px-3 text-sm"
         } ${
-          rating <= 2
+          rating === 1
             ? "border-red-200 bg-red-50 text-red-800 hover:bg-red-100"
-            : rating === 3
+            : rating === 2 || rating === 3
               ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
               : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
         }`}
@@ -194,6 +191,7 @@ export default function MushafPreviewButton({
               </span>}
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-gray-200 bg-white px-3 py-2">
+              <button type="button" aria-pressed={showHighlight} onClick={() => setShowHighlight(v => !v)} className="rounded-lg border px-3 py-2 text-sm">{showHighlight ? "إخفاء التظليل" : "إظهار التظليل"}</button>
               <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1}
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-sm font-semibold disabled:opacity-40" aria-label="الصفحة السابقة">
                 <ChevronRight size={17} />السابق
@@ -231,7 +229,7 @@ export default function MushafPreviewButton({
                     onLoad={handleImageLoad} onError={handleImageError}
                     className="mx-auto block h-auto max-h-full max-w-full object-contain shadow-md"
                     style={{ width: "auto" }} />
-                  {selectedAyahPolygons.length > 0 && (
+                  {showHighlight && rating >= 1 && rating <= 5 && selectedAyahPolygons.length > 0 && (
                     <svg
                       aria-hidden="true"
                       className="pointer-events-none absolute z-[1]"

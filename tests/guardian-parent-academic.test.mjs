@@ -51,9 +51,9 @@ test("Parent data client uses RPCs instead of direct core table reads", () => {
   assert.doesNotMatch(parentLib, /\.from\(\s*["'](students|attendance_sessions|attendance_records|memorization_records)["']\s*\)/);
   assert.match(parentLib, /rpc\("list_my_guardian_students"\)/);
   assert.match(parentLib, /rpc\("get_my_guardian_student_attendance_summary"/);
-  assert.match(parentLib, /rpc\("list_my_guardian_student_attendance"/);
+  assert.match(parentLib, /list_my_guardian_student_attendance_archive/);
   assert.match(parentLib, /rpc\("get_my_guardian_student_memorization_summary"/);
-  assert.match(parentLib, /rpc\("list_my_guardian_student_memorization"/);
+  assert.match(parentLib, /list_my_guardian_student_memorization_archive/);
 });
 
 test("Parent portal stays outside the administrative AppShell", () => {
