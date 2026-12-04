@@ -5,7 +5,7 @@ import PreferencesDialog from "@/components/PreferencesDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { fetchUnreadNotificationCount } from "@/lib/notifications";
-import { listMyGuardianStudents, type ParentStudent } from "@/lib/parent-portal";
+import { fetchMyGuardianSchoolLogo, listMyGuardianStudents, type ParentStudent } from "@/lib/parent-portal";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
 import SchoolIdentity from "./SchoolIdentity";
 import { ParentNavigationContext, type ParentSection } from "./ParentNavigationContext";
@@ -46,12 +46,16 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [linkedStudents, setLinkedStudents] = useState<ParentStudent[]>([]);
+  const [guardianSchoolLogo, setGuardianSchoolLogo] = useState<{ schoolId: string; path: string | null } | null>(null);
   const currentStudentId = studentFromPath(location);
   const selectedStudentId = currentStudentId || lastStudentId;
   const selectedStudent = linkedStudents.find(item => item.studentId === selectedStudentId);
   const visibleSchool = selectedStudent ?? (linkedStudents.length && linkedStudents.every(item => item.schoolId === linkedStudents[0].schoolId) ? linkedStudents[0] : null);
   const schoolName = visibleSchool?.schoolName;
-  const schoolLogoUrl = school && visibleSchool?.schoolId === school.id ? getInstitutionLogoUrl(school.logo_path) : null;
+  const schoolLogoPath = school && visibleSchool?.schoolId === school.id
+    ? school.logo_path
+    : guardianSchoolLogo && guardianSchoolLogo.schoolId === visibleSchool?.schoolId ? guardianSchoolLogo.path : null;
+  const schoolLogoUrl = getInstitutionLogoUrl(schoolLogoPath);
   const CollapseIcon = direction === "rtl" ? PanelRightClose : PanelLeftClose;
   const ExpandIcon = direction === "rtl" ? PanelRightOpen : PanelLeftOpen;
 
@@ -63,11 +67,22 @@ export default function ParentShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    setLinkedStudents([]);
     void listMyGuardianStudents().then(students => {
       if (active) setLinkedStudents(students);
     }).catch(() => { if (active) setLinkedStudents([]); });
     return () => { active = false; };
   }, [user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    setGuardianSchoolLogo(null);
+    if (!visibleSchool || visibleSchool.schoolId === school?.id) return () => { active = false; };
+    void fetchMyGuardianSchoolLogo(visibleSchool.schoolId)
+      .then(path => { if (active) setGuardianSchoolLogo({ schoolId: visibleSchool.schoolId, path }); })
+      .catch(() => { if (active) setGuardianSchoolLogo(null); });
+    return () => { active = false; };
+  }, [user?.id, visibleSchool?.schoolId, school?.id]);
 
   useEffect(() => {
     let active = true;
