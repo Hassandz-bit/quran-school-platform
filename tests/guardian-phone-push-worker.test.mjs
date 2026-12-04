@@ -19,3 +19,18 @@ test('push payload cannot navigate outside guardian portal and text is bounded',
  const n=await notify({url:'https://evil.test/parent',body:'x'.repeat(5000)});
  assert.equal(n.data.url,'/parent');assert.equal(n.body.length,240);
 });
+
+test('malformed and missing payloads display a neutral notification without collapsing unrelated alerts',async()=>{
+ for(const payload of [null,[],42,'unexpected',{}]) {
+  const n=await notify(payload);
+  assert.equal(n.title,'إشعار من المدرسة');
+  assert.equal(n.data.url,'/parent');
+  assert.equal(n.tag,undefined);
+ }
+});
+test('parent route prefix lookalikes are rejected and explicit tags are preserved',async()=>{
+ const n=await notify({url:'/parent-admin',tag:'phone-123'});
+ assert.equal(n.data.url,'/parent');assert.equal(n.tag,'phone-123');
+ const valid=await notify({url:'/parent/students/123?tab=learning'});
+ assert.equal(valid.data.url,'/parent/students/123?tab=learning');
+});
