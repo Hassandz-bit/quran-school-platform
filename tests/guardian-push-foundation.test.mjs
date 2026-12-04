@@ -66,3 +66,12 @@ test("service worker displays bounded push content and only opens parent routes"
   assert.match(worker, /return "\/parent"/);
   assert.match(worker, /boundedPushText/);
 });
+
+test("guardian push checks VAPID key ownership and renews obsolete browser subscriptions", async () => {
+  const helper = await read("client/src/lib/guardian-push.ts");
+  assert.match(helper, /subscription\.options\.applicationServerKey/);
+  assert.match(helper, /bytes\.length === 65 && bytes\[0\] === 4/);
+  assert.match(helper, /if \(subscription && !matchesVapidKey\(subscription, publicKey\)\)/);
+  assert.match(helper, /subscription\.unsubscribe\(\)/);
+  assert.match(helper, /subscription = null;/);
+});
