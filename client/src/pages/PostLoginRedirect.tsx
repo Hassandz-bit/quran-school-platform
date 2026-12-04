@@ -43,6 +43,7 @@ export default function PostLoginRedirect() {
   const [parentCheck, setParentCheck] = useState<"idle" | "checking" | "none" | "error">("idle");
   const [portalChoices, setPortalChoices] = useState<Array<{ path: string; label: string }>>([]);
   const [portalSelectionError, setPortalSelectionError] = useState("");
+  const [rejectingPortal, setRejectingPortal] = useState(false);
   const requestedPortal = typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).get("portal")
     : null;
@@ -86,18 +87,19 @@ export default function PostLoginRedirect() {
                 ? "/parent"
                 : null;
           if (requestedPath) {
-            if (choices.some(choice => choice.path === requestedPath)) {
+            if (choices.some(choice => choice.path === requestedPath) &&
+              (requestedPortal !== "teacher" || activeRoleCodes.includes("teacher"))) {
               setLocation(requestedPath);
             } else {
-              setPortalSelectionError(
-                requestedPortal === "guardian"
-                  ? "هذا الحساب لا يرتبط بوليّ أمر نشط. اختر بوابة أخرى متاحة أو استخدم حساب ولي الأمر الصحيح."
-                  : requestedPortal === "teacher"
-                    ? "هذا الحساب لا يملك دور المعلم النشط. اختر بوابة أخرى متاحة أو تحقق من إسناد دور المعلم للحساب."
-                    : "هذا الحساب لا يملك صلاحية إدارة المدرسة. اختر بوابة أخرى متاحة أو تحقق من صلاحيات الحساب."
-              );
-              setPortalChoices(choices);
-              setParentCheck("none");
+              setRejectingPortal(true);
+              void signOut().then(({ error }) => {
+                if (cancelled) return;
+                if (error) {
+                  setRejectingPortal(false);
+                  setPortalSelectionError("تعذر إغلاق جلسة الحساب غير المطابق. اضغط تسجيل الخروج.");
+                  setParentCheck("none");
+                } else setLocation(`/login?portal=${requestedPortal}&error=portal`);
+              });
             }
           } else if (choices.length === 1) {
             setLocation(choices[0].path);
@@ -108,7 +110,14 @@ export default function PostLoginRedirect() {
         })
         .catch(() => {
           if (cancelled) return;
-          if (availableRoutes.length === 1) {
+          if (requestedPortal) {
+            setRejectingPortal(true);
+            void signOut().then(({ error }) => {
+              if (cancelled) return;
+              if (error) { setRejectingPortal(false); setPortalSelectionError("تعذر التحقق وإغلاق الجلسة. اضغط تسجيل الخروج."); setParentCheck("none"); }
+              else setLocation(`/login?portal=${requestedPortal}&error=verification`);
+            });
+          } else if (availableRoutes.length === 1) {
             setLocation(availableRoutes[0].path);
           } else {
             setPortalChoices(availableRoutes);
@@ -162,8 +171,16 @@ export default function PostLoginRedirect() {
 
         const students = await listMyGuardianStudents();
         if (cancelled) return;
-        if (students.length > 0) {
+        if (students.length > 0 && (!requestedPortal || requestedPortal === "guardian")) {
           setLocation("/parent");
+          return;
+        }
+        if (requestedPortal) {
+          setRejectingPortal(true);
+          const { error } = await signOut();
+          if (cancelled) return;
+          if (error) { setRejectingPortal(false); setPortalSelectionError("تعذر إغلاق جلسة الحساب غير المطابق. اضغط تسجيل الخروج."); setParentCheck("none"); return; }
+          setLocation(`/login?portal=${requestedPortal}&error=portal`);
           return;
         }
         if (!school && !authorizationError) {
@@ -177,7 +194,7 @@ export default function PostLoginRedirect() {
     })();
 
     return () => { cancelled = true; };
-  }, [authorizationError, authorizationLoading, availableRoutes, loading, requestedPortal, school, session, setLocation]);
+  }, [authorizationError, authorizationLoading, availableRoutes, activeRoleCodes, loading, requestedPortal, school, session, setLocation, signOut]);
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -196,7 +213,7 @@ export default function PostLoginRedirect() {
     }
   };
 
-  if (loading || authorizationLoading || parentCheck === "checking") {
+  if (loading || authorizationLoading || parentCheck === "checking" || rejectingPortal) {
     return <LoadingState message="جارٍ تجهيز وجهة الدخول المناسبة..." />;
   }
 

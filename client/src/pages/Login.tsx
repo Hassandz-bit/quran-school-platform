@@ -14,11 +14,18 @@ import { useLocation } from "wouter";
 const Login: React.FC = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [selectedPortal, setSelectedPortal] = useState<"admin" | "teacher" | "guardian">("teacher");
+  const [selectedPortal, setSelectedPortal] = useState<"admin" | "teacher" | "guardian">(() => {
+    const portal = new URLSearchParams(window.location.search).get("portal");
+    return portal === "admin" || portal === "guardian" ? portal : "teacher";
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
   const [canInstall, setCanInstall] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState(() => {
+    const error = new URLSearchParams(window.location.search).get("error");
+    return error === "portal" ? "هذا الحساب لا يملك صلاحية البوابة المختارة. اختر حسابًا مطابقًا."
+      : error === "verification" ? "تعذر التحقق من صلاحية البوابة. حاول مجددًا." : "";
+  });
   const [, setLocation] = useLocation();
   const { signInWithPassword } = useAuth();
   const { locale: language, direction, setLocale } = useLocale();
