@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, Minus, Pencil, RotateCcw, X } from "lucide-react";
 import { getMemorizationRatingColor, getMemorizationRatingLabel } from "@/lib/memorization";
 import warshPages from "@/data/warsh-mushaf-pages.json";
-import { AlignedWarshPage } from "@/components/AlignedWarshPage";
 
 type Props = {
   surahNumber: number;
@@ -13,7 +12,13 @@ type Props = {
   disabled?: boolean;
   compact?: boolean;
   studentName?: string;
+  annotationScope?: string;
+  notes?: string;
+  onNotesChange?: (value: string) => void;
 };
+
+type Point = [number, number];
+type Stroke = { tool: "pen" | "line" | "marker"; color: string; points: Point[] };
 
 const pageIndex = warshPages as {
   riwayah: string;
@@ -23,6 +28,7 @@ const pageIndex = warshPages as {
 const TOTAL_PAGES = pageIndex.totalPages;
 const PUBLIC_BASE_URL = "https://pub-f4dd42c19b884b97bccf077342520153.r2.dev";
 const R2_OBJECT_PREFIX = "%D9%85%D8%B5%D8%AD%D9%81";
+const COLORS = ["#0B4738", "#2563eb", "#dc2626", "#d97706", "#7c3aed"];
 
 function isPageNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= TOTAL_PAGES;
@@ -35,7 +41,7 @@ function pageImageUrl(page: number): string {
 
 export default function MushafPreviewButton({
   surahNumber, surahName, ayahStart, ayahEnd, rating, disabled = false,
-  compact = false, studentName,
+  compact = false, studentName, annotationScope, notes, onNotesChange,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -43,9 +49,15 @@ export default function MushafPreviewButton({
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [edition, setEdition] = useState<"aligned" | "color">("aligned");
+  const [tool, setTool] = useState<Stroke["tool"]>("pen");
+  const [color, setColor] = useState(COLORS[0]);
+  const [strokesByPage, setStrokesByPage] = useState<Record<number, Stroke[]>>({});
+  const [activeStroke, setActiveStroke] = useState<Stroke | null>(null);
+  const activeStrokeRef = useRef<Stroke | null>(null);
+  const drawingPointer = useRef<number | null>(null);
   const visitedPages = useRef(new Set<number>());
   const preloadedPages = useRef(new Set<number>());
+  const canAnnotate = Boolean(onNotesChange);
 
   const pageRange = useMemo(() => {
     const surahPages = pageIndex.pages[String(surahNumber)];
@@ -61,16 +73,18 @@ export default function MushafPreviewButton({
     Number.isInteger(surahNumber) && surahNumber >= 1 && surahNumber <= 114 &&
     Number.isInteger(ayahStart) && Number.isInteger(ayahEnd) &&
     ayahStart >= 1 && ayahEnd >= ayahStart && Boolean(pageRange);
-
   const ratingColor = getMemorizationRatingColor(rating);
-  const [showHighlight, setShowHighlight] = useState(true);
   const ratingLabel = getMemorizationRatingLabel(rating);
+
   const goToPage = (page: number) => {
     if (!Number.isInteger(page) || page < 1 || page > TOTAL_PAGES) return;
     if (page === currentPage && !imageError) {
       setPageInput(String(page));
       return;
     }
+    drawingPointer.current = null;
+    activeStrokeRef.current = null;
+    setActiveStroke(null);
     setCurrentPage(page);
     setPageInput(String(page));
     setImageError(false);
@@ -79,30 +93,42 @@ export default function MushafPreviewButton({
 
   const openPreview = () => {
     if (!pageRange) return;
+    setStrokesByPage({});
+    activeStrokeRef.current = null;
+    drawingPointer.current = null;
+    setActiveStroke(null);
     goToPage(pageRange.first);
-    setShowHighlight(true);
     setOpen(true);
   };
 
   useEffect(() => {
-    if (open) {
-      setLoading(true);
-      setImageError(false);
-    }
+    setOpen(false);
+    setStrokesByPage({});
+  }, [annotationScope, surahNumber, ayahStart, ayahEnd]);
+
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    setImageError(false);
   }, [currentPage, open]);
 
   useEffect(() => {
-    if (!open || edition !== "color") return;
-    const neighbors = [currentPage - 1, currentPage + 1]
-      .filter(page => page >= 1 && page <= TOTAL_PAGES);
-    for (const page of neighbors) {
-      if (preloadedPages.current.has(page) || visitedPages.current.has(page)) continue;
+    if (!open) return;
+    for (const page of [currentPage - 1, currentPage + 1]) {
+      if (page < 1 || page > TOTAL_PAGES || preloadedPages.current.has(page) || visitedPages.current.has(page)) continue;
       preloadedPages.current.add(page);
       const image = new Image();
       image.decoding = "async";
       image.src = pageImageUrl(page);
     }
-  }, [currentPage, open, edition]);
+  }, [currentPage, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [open]);
 
   const handleImageLoad = () => {
     visitedPages.current.add(currentPage);
@@ -122,100 +148,132 @@ export default function MushafPreviewButton({
     if (page >= 1 && page <= TOTAL_PAGES) goToPage(page);
   };
 
-  return (
-    <>
-      <button type="button" disabled={disabled || !validRange} onClick={openPreview}
-        className={`inline-flex items-center justify-center gap-2 rounded-lg border font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
-          compact ? "min-h-10 w-full px-2 text-xs" : "min-h-10 px-3 text-sm"
-        } ${
-          rating === 1
-            ? "border-red-200 bg-red-50 text-red-800 hover:bg-red-100"
-            : rating === 2 || rating === 3
-              ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-        }`}
-        aria-label={`معاينة المصحف${studentName ? " للطالب " + studentName : ""}: سورة ${surahName} من الآية ${ayahStart} إلى ${ayahEnd}، التقييم ${ratingLabel}`}>
-        <BookOpen size={compact ? 14 : 16} />معاينة المصحف:
-      </button>
-      {open && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-2 sm:p-4" role="presentation"
-          onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="warsh-mushaf-preview-title"
-            className="flex h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" dir="rtl">
-            <header className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 p-3 sm:p-4">
-              <div>
-                <h2 id="warsh-mushaf-preview-title" className="flex items-center gap-2 text-lg font-bold text-[#0B4738]">
-                  <BookOpen size={20} />{edition === "aligned" ? "مصحف ورش عن نافع — مجمع الملك فهد" : "مصحف ورش عن نافع — طريق الأزرق بتوسط البدل"}
-                </h2>
-                <p className="mt-1 text-xs text-gray-500">{edition === "aligned" ? "طبعة مجمع الملك فهد — تظليل الآيات على صفحاتها المطابقة" : "مصحف التجويد الملون — دون تظليل إضافي لعدم توفر إحداثيات مطابقة لهذه الطبعة"}</p>
-              </div>
-              <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="إغلاق"><X size={20} /></button>
-            </header>
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 sm:px-4">
-              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-amber-950">
-                <Highlighter size={17} />
-                <span>المقطع المحدد: سورة {surahName}، الآيات {ayahStart}–{ayahEnd}</span>
-                <span className="rounded-full border border-current px-2 py-0.5 text-xs" style={{ color: ratingColor }}>
-                  التقييم: {ratingLabel}
-                </span>
-              </div>
-              {pageRange && <span className="text-xs font-semibold text-amber-900">
-                صفحات المقطع: {pageRange.first === pageRange.last ? pageRange.first : pageRange.first + "–" + pageRange.last}
-              </span>}
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-gray-200 bg-white px-3 py-2">
-              <button type="button" aria-pressed={edition === "aligned"} onClick={() => setEdition("aligned")} className="rounded-lg border px-3 py-2 text-sm">مصحف ورش مع التظليل</button>
-              <button type="button" aria-pressed={edition === "color"} onClick={() => setEdition("color")} className="rounded-lg border px-3 py-2 text-sm">المصحف الملون</button>
-              <button type="button" disabled={edition !== "aligned"} aria-pressed={showHighlight} onClick={() => setShowHighlight(v => !v)} className="rounded-lg border px-3 py-2 text-sm">{showHighlight ? "إخفاء التظليل" : "إظهار التظليل"}</button>
-              <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-sm font-semibold disabled:opacity-40" aria-label="الصفحة السابقة">
-                <ChevronRight size={17} />السابق
-              </button>
-              <label className="flex items-center gap-2 text-sm">
-                <span className="font-semibold text-gray-700">الصفحة</span>
-                <input type="number" min={1} max={TOTAL_PAGES} value={pageInput}
-                  onChange={event => handlePageInput(event.target.value)}
-                  onBlur={() => setPageInput(String(currentPage))}
-                  onKeyDown={event => { if (event.key === "Enter") (event.currentTarget as HTMLInputElement).blur(); }}
-                  className="h-9 w-20 rounded-md border border-gray-300 px-2 text-center" aria-label="الانتقال إلى صفحة محددة" />
-                <span className="text-gray-500">من {TOTAL_PAGES}</span>
-              </label>
-              <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= TOTAL_PAGES}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-sm font-semibold disabled:opacity-40" aria-label="الصفحة التالية">
-                التالي<ChevronLeft size={17} />
-              </button>
-            </div>
-            <div className="relative min-h-0 flex-1 overflow-auto bg-gray-100 p-2 sm:p-3">
-              {edition === "color" && loading && <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/90 text-sm text-gray-600">
-                <Loader2 className="animate-spin" size={28} />جارٍ تحميل الصفحة {currentPage}...
-              </div>}
-              {edition === "aligned" ? (
-                <AlignedWarshPage key={currentPage} page={currentPage} surah={surahNumber} start={ayahStart} end={ayahEnd} color={ratingColor} highlight={showHighlight && rating >= 1 && rating <= 5} />
-              ) : imageError ? (
-                <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
-                  <BookOpen size={36} className="text-[#0B4738]" />
-                  <p className="max-w-lg text-sm leading-6 text-gray-700">تعذر تحميل الصفحة {currentPage}. تحقق من الاتصال ثم أعد المحاولة.</p>
-                  <button type="button" onClick={() => { setImageError(false); setLoading(true); setRetryNonce(value => value + 1); }}
-                    className="rounded-lg bg-[#0B4738] px-4 py-2 text-sm font-bold text-white">إعادة المحاولة</button>
-                </div>
-              ) : (
-                <div className="relative mx-auto w-fit">
-                  <img key={currentPage + "-" + retryNonce} src={pageImageUrl(currentPage)}
-                    alt={"صفحة " + currentPage + " من مصحف ورش عن نافع بطريق الأزرق بتوسط البدل"}
-                    loading="eager" decoding="async" fetchPriority="high"
-                    onLoad={handleImageLoad} onError={handleImageError}
-                    className="mx-auto block h-auto max-h-full max-w-full object-contain shadow-md"
-                    style={{ width: "auto" }} />
-                </div>
-              )}
-            </div>
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-white px-3 py-2 text-[11px] text-gray-500 sm:px-4">
-              <span>الصفحة {currentPage} من {TOTAL_PAGES} · الصفحات التي شوهدت تُستفاد من تخزين المتصفح المؤقت</span>
-              <span>{edition === "aligned" ? "رواية ورش عن نافع — مجمع الملك فهد" : "رواية ورش عن نافع — طريق الأزرق — توسط البدل"}</span>
-            </footer>
-          </section>
+  // Drawing coordinates are relative to the displayed colored page.
+  const pointerPoint = (event: PointerEvent<SVGSVGElement>): Point => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return [Math.max(0, Math.min(1000, (event.clientX - bounds.left) / bounds.width * 1000)),
+      Math.max(0, Math.min(1000, (event.clientY - bounds.top) / bounds.height * 1000))];
+  };
+  const beginStroke = (event: PointerEvent<SVGSVGElement>) => {
+    if (drawingPointer.current !== null) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drawingPointer.current = event.pointerId;
+    activeStrokeRef.current = { tool, color, points: [pointerPoint(event)] };
+    setActiveStroke(activeStrokeRef.current);
+  };
+  const moveStroke = (event: PointerEvent<SVGSVGElement>) => {
+    if (drawingPointer.current !== event.pointerId) return;
+    const point = pointerPoint(event);
+    const previous = activeStrokeRef.current;
+    if (!previous) return;
+    activeStrokeRef.current = { ...previous, points: previous.tool === "line" ? [previous.points[0], point] : [...previous.points, point] };
+    setActiveStroke(activeStrokeRef.current);
+  };
+  const finishStroke = (event: PointerEvent<SVGSVGElement>) => {
+    if (drawingPointer.current !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    drawingPointer.current = null;
+    const completed = activeStrokeRef.current;
+    activeStrokeRef.current = null;
+    if (completed) setStrokesByPage(current => ({ ...current, [currentPage]: [...(current[currentPage] ?? []), completed] }));
+    setActiveStroke(null);
+  };
+  const addNoteTag = (tag: string) => {
+    if (!onNotesChange) return;
+    const next = [notes?.trim(), tag].filter(Boolean).join(" · ");
+    if (next.length <= 1000) onNotesChange(next);
+  };
+  const renderStroke = (stroke: Stroke, index: number) => {
+    const points = stroke.points.length === 1 ? [...stroke.points, stroke.points[0]] : stroke.points;
+    return <polyline key={index} points={points.map(point => point.join(",")).join(" ")}
+      fill="none" stroke={stroke.color} strokeWidth={stroke.tool === "marker" ? 34 : 5}
+      opacity={stroke.tool === "marker" ? 0.3 : 0.95} strokeLinecap="round" strokeLinejoin="round" />;
+  };
+
+  return <>
+    <button type="button" disabled={disabled || !validRange} onClick={openPreview}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg border font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
+        compact ? "min-h-10 w-full px-2 text-xs" : "min-h-10 px-3 text-sm"
+      } ${rating === 1 ? "border-red-200 bg-red-50 text-red-800 hover:bg-red-100" :
+        rating === 2 || rating === 3 ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100" :
+          "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"}`}
+      aria-label={`معاينة المصحف${studentName ? " للطالب " + studentName : ""}: سورة ${surahName} من الآية ${ayahStart} إلى ${ayahEnd}، التقييم ${ratingLabel}`}>
+      <BookOpen size={compact ? 14 : 16} />معاينة المصحف
+    </button>
+    {open && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#071b17]/85 p-1 sm:p-2" role="presentation"
+      onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="warsh-mushaf-preview-title"
+        className="flex h-[98dvh] w-[99vw] flex-col overflow-hidden rounded-2xl border border-white/20 bg-[#f8f6ee] shadow-2xl" dir="rtl">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-emerald-900/10 bg-[#0B4738] px-4 py-2.5 text-white">
+          <div>
+            <h2 id="warsh-mushaf-preview-title" className="flex items-center gap-2 text-base font-bold sm:text-lg"><BookOpen size={20} />مصحف ورش الملون · بتوسط البدل</h2>
+            <p className="text-xs text-emerald-100">سورة {surahName}، الآيات {ayahStart}–{ayahEnd}{studentName ? ` · ${studentName}` : ""}</p>
+          </div>
+          <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 hover:bg-white/15" aria-label="إغلاق"><X size={21} /></button>
+        </header>
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+          <span className="rounded-full border px-2 py-1 font-bold" style={{ color: ratingColor, borderColor: ratingColor }}>التقييم: {ratingLabel}</span>
+          {pageRange && <span className="text-xs text-amber-950">صفحات المقطع: {pageRange.first === pageRange.last ? pageRange.first : `${pageRange.first}–${pageRange.last}`}</span>}
+          <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border bg-white px-3 font-semibold disabled:opacity-40" aria-label="الصفحة السابقة"><ChevronRight size={16} />السابق</button>
+          <label className="flex items-center gap-2 font-semibold">صفحة
+            <input type="number" min={1} max={TOTAL_PAGES} value={pageInput} onChange={event => handlePageInput(event.target.value)}
+              onBlur={() => setPageInput(String(currentPage))}
+              onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+              className="h-9 w-20 rounded-lg border px-2 text-center" aria-label="الانتقال إلى صفحة محددة" />من {TOTAL_PAGES}
+          </label>
+          <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= TOTAL_PAGES}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border bg-white px-3 font-semibold disabled:opacity-40" aria-label="الصفحة التالية">التالي<ChevronLeft size={16} /></button>
         </div>
-      )}
-    </>
-  );
+        <div className={`grid min-h-0 flex-1 gap-2 overflow-auto p-2 lg:overflow-hidden lg:p-3 ${canAnnotate ? "lg:grid-cols-[minmax(175px,1fr)_minmax(0,3fr)_minmax(175px,1fr)]" : "grid-cols-1"}`}>
+          {canAnnotate && <aside className="order-2 flex min-h-40 flex-col rounded-xl border border-emerald-900/10 bg-white p-3 lg:order-1 lg:min-h-0" aria-label="حاشية الملاحظات اليمنى">
+            <h3 className="font-bold text-[#0B4738]">ملاحظات التسميع</h3>
+            <p className="mb-3 text-xs text-gray-500">تُضاف إلى سجل الطالب عند حفظ الجلسة.</p>
+            <textarea value={notes ?? ""} onChange={event => onNotesChange?.(event.target.value)} maxLength={1000}
+              placeholder="مواضع الخطأ، الأداء، وما يحتاج إلى مراجعة…"
+              className="min-h-36 flex-1 resize-none rounded-lg border border-emerald-900/15 bg-[#fbfaf6] p-3 text-sm leading-7 outline-none focus:border-emerald-700" aria-label="ملاحظات المعلم في المصحف" />
+            <span className="mt-2 text-left text-xs text-gray-500">{(notes ?? "").length}/1000</span>
+          </aside>}
+          <main className="relative order-1 flex min-h-[50vh] items-center justify-center overflow-auto rounded-xl border border-amber-900/10 bg-[#e9e4d7] p-2 lg:order-2 lg:min-h-0" aria-label="صفحة المصحف الملون">
+            {loading && <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-white/90 text-sm text-gray-600"><Loader2 className="animate-spin" size={28} />جارٍ تحميل الصفحة {currentPage}...</div>}
+            {imageError ? <div className="flex flex-col items-center gap-3 p-6 text-center" role="alert">
+              <BookOpen size={36} className="text-[#0B4738]" />
+              <p className="text-sm">تعذر تحميل الصفحة {currentPage}. تحقق من الاتصال ثم أعد المحاولة.</p>
+              <button type="button" onClick={() => { setImageError(false); setLoading(true); setRetryNonce(value => value + 1); }} className="rounded-lg bg-[#0B4738] px-4 py-2 text-sm font-bold text-white">إعادة المحاولة</button>
+            </div> : <div className="relative mx-auto w-fit shrink-0">
+              <img key={currentPage + "-" + retryNonce} src={pageImageUrl(currentPage)}
+                alt={`صفحة ${currentPage} من مصحف ورش عن نافع الملون بتوسط البدل`}
+                loading="eager" decoding="async" fetchPriority="high" onLoad={handleImageLoad} onError={handleImageError}
+                className="mx-auto block h-auto max-w-full object-contain shadow-lg lg:max-h-[75dvh]" />
+              {canAnnotate && !loading && <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="لوحة الكتابة على المصحف"
+                className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
+                onPointerDown={beginStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke}>
+                {(strokesByPage[currentPage] ?? []).map(renderStroke)}
+                {activeStroke && renderStroke(activeStroke, -1)}
+              </svg>}
+            </div>}
+          </main>
+          {canAnnotate && <aside className="order-3 flex min-h-40 flex-col gap-3 rounded-xl border border-emerald-900/10 bg-white p-3 lg:min-h-0" aria-label="حاشية أدوات المعلم اليسرى">
+            <div><h3 className="font-bold text-[#0B4738]">أدوات المعلم</h3><p className="text-xs text-gray-500">ارسم فوق الصفحة بالقلم أو باللمس.</p></div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([ ["pen", "قلم", Pencil], ["line", "خط", Minus], ["marker", "تحديد", Highlighter] ] as const).map(([value, label, Icon]) =>
+                <button key={value} type="button" aria-pressed={tool === value} onClick={() => setTool(value)}
+                  className={`flex min-h-12 flex-col items-center justify-center rounded-lg border text-xs font-bold ${tool === value ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "text-gray-600"}`}><Icon size={17} />{label}</button>)}
+            </div>
+            <div><p className="mb-2 text-xs font-bold text-gray-600">لون القلم</p><div className="flex flex-wrap gap-2">{COLORS.map(value =>
+              <button key={value} type="button" onClick={() => setColor(value)} aria-label={`لون ${value}`} aria-pressed={color === value}
+                className={`h-8 w-8 rounded-full border-2 ${color === value ? "ring-2 ring-emerald-700 ring-offset-2" : "border-white"}`} style={{ backgroundColor: value }} />)}</div></div>
+            <button type="button" onClick={() => setStrokesByPage(current => ({ ...current, [currentPage]: (current[currentPage] ?? []).slice(0, -1) }))}
+              disabled={!strokesByPage[currentPage]?.length} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border text-sm disabled:opacity-40"><RotateCcw size={16} />تراجع عن آخر رسم</button>
+            <div className="border-t pt-3"><p className="mb-2 text-xs font-bold text-gray-600">إضافة سريعة للملاحظات</p><div className="flex flex-wrap gap-1.5">{["يحتاج مراجعة", "خطأ في التجويد", "إعادة التسميع"].map(tag =>
+              <button key={tag} type="button" onClick={() => addNoteTag(tag)} className="rounded-full border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-950">+ {tag}</button>)}</div></div>
+            <p className="mt-auto rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-900">الرسوم على الصفحة مؤقتة لهذه المعاينة؛ الملاحظات المكتوبة تُحفظ عند حفظ السجل.</p>
+          </aside>}
+        </div>
+        <footer className="flex shrink-0 flex-wrap justify-between gap-1 border-t border-emerald-900/10 bg-white px-4 py-2 text-xs text-gray-500">
+          <span>الصفحة {currentPage} من {TOTAL_PAGES}</span><span>مصحف التجويد الملون · ورش عن نافع · طريق الأزرق · توسط البدل</span>
+        </footer>
+      </section>
+    </div>}
+  </>;
 }

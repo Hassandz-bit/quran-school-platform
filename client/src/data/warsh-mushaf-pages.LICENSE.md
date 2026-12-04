@@ -31,17 +31,8 @@ The selected ayah range is mapped to a page using the MIT-licensed Warsh page in
 
 This temporary source is not the Dar al-Ma'rifah edition. It may be replaced later without changing the page-index interface.
 
-## Matched artwork and highlighting (December 2026)
-
-The highlighting view uses King Fahd Complex Warsh SVG pages from
-[Quranpedia](https://github.com/AhmedAbuelenin/quran-svg-with-aya-clickable-layer),
-pinned to revision `5fbcb1d4d92b5a2972ab51472fe991b6066bb6e2`. The artwork,
-viewport, and ayah paths come from the **same SVG response**. Quranpedia's own
-coordinate contribution is CC0-1.0; the original artwork retains the Complex's
-terms, documented in the upstream NOTICE.md. Pages are requested individually
-from jsDelivr, not bundled into the app.
-
-The separate R2 tajweed JPEGs remain available in the colored-mushaf view.
-They must not receive KFQC coordinates or percentage-based approximations.
+The in-platform preview uses the colored Warsh JPEGs from the project's R2
+bucket in every portal. Teacher freehand marks use pointer positions on the
+displayed JPEG only. They are temporary and are not ayah-coordinate highlights.
 Accurate highlighting on those JPEGs still requires annotations for that exact
 edition. The previous static polygon file is no longer used by the preview.

@@ -60,6 +60,7 @@ test("mushaf preview maps indexed Quran pages to individual R2 JPEGs", () => {
   assert.doesNotMatch(component, /get-item\/2790112/);
   assert.match(component, /بتوسط البدل/);
   assert.match(component, /onError=\{handleImageError\}/);
+  assert.doesNotMatch(component, /AlignedWarshPage|edition|مجمع الملك فهد/);
 });
 
 test("mushaf preview supports page navigation, jump, and neighbor preloading", () => {
@@ -76,4 +77,8 @@ test("individual and group memorization keep the shared mushaf preview", () => {
   assert.match(group, /MushafPreviewButton/);
   assert.match(component, /ayahStart/);
   assert.match(component, /ayahEnd/);
+  assert.match(individual, /notes=\{draft\.notes\}/);
+  assert.match(group, /notes=\{entry\.notes\}/);
+  assert.match(component, /onNotesChange/);
+  assert.match(component, /onPointerDown=\{beginStroke\}/);
 });

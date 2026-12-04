@@ -412,9 +412,12 @@ export default function GroupMemorizationEntry({
                       ayahStart={ayahStart}
                       ayahEnd={ayahEnd}
                       rating={entry.rating}
+                      notes={entry.notes}
+                      onNotesChange={notes => updateEntry(student.id, { notes })}
                       disabled={controlsDisabled}
                       compact
                       studentName={student.fullName}
+                      annotationScope={`${student.id}:${recordDate}`}
                     />
                     <label className="space-y-1.5">
                       <span className="text-xs font-semibold text-gray-600">عدد الأخطاء</span>
