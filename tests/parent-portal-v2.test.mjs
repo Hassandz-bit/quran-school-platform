@@ -22,8 +22,8 @@ test("parent Quran view reuses Warsh preview and does not edit grades", () => {
   assert.match(page, /<MushafPreviewButton/);
   assert.match(page, /focusWords/);
   assert.doesNotMatch(page, /saveMemorization|updateMemorization/);
-  assert.match(mushaf, /showHighlight/);
-  assert.match(mushaf, /rating >= 1 && rating <= 5/);
+  assert.match(mushaf, /pageImageUrl\(currentPage\)/);
+  assert.doesNotMatch(mushaf, /AlignedWarshPage|مجمع الملك فهد/);
 });
 test("sibling selection retains guardian-scoped loading and ignores obsolete requests", () => {
   assert.match(page, /listMyGuardianStudents\(/);
