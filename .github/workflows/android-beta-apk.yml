@@ -1,0 +1,45 @@
+name: Android beta APK
+on:
+  push:
+    branches: [feat/android-capacitor]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.4.1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: pnpm install --frozen-lockfile
+      - name: Build web assets
+        env:
+          VITE_SUPABASE_URL: https://dexquxtymmoyfzehjicf.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_1rXba7Pv5jhXKA5rrveayA_mnmj09W0
+        run: pnpm exec vite build
+      - run: npm ci --prefix mobile
+      - run: npm run android:init --prefix mobile
+      - name: Build installable beta
+        run: |
+          cd mobile/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../quranos-android-beta.apk
+      - name: Publish first beta APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view android-beta >/dev/null 2>&1; then
+            gh release create android-beta quranos-android-beta.apk --target "$GITHUB_SHA" --prerelease --title 'QuranOS Android beta' --notes 'Experimental Android APK. Phone notifications currently work through PWA installation. This beta has not been verified on a physical Android device.'
+          fi
