@@ -117,6 +117,11 @@ const Login: React.FC = () => {
       install: "تثبيت QuranOS على الهاتف",
       installing: "جارٍ فتح التثبيت...",
       installHint: "يفتح كتطبيق مستقل من الشاشة الرئيسية.",
+      installOptions: "اختر طريقة تثبيت المنصة",
+      pwaOption: "تثبيت PWA",
+      pwaManual: "على أندرويد: قائمة المتصفح ← تثبيت التطبيق. على آيفون: مشاركة ← إضافة إلى الشاشة الرئيسية.",
+      apkOption: "تنزيل APK لأندرويد",
+      apkHint: "نسخة أندرويد تجريبية. لتلقي إشعارات الهاتف، استخدم تثبيت PWA حاليًا.",
     },
     en: {
       descriptor: "Quran School Management System",
@@ -133,6 +138,11 @@ const Login: React.FC = () => {
       install: "Install QuranOS on this phone",
       installing: "Opening installer...",
       installHint: "Launch QuranOS as a standalone app from your home screen.",
+      installOptions: "Choose how to install",
+      pwaOption: "Install PWA",
+      pwaManual: "Android: browser menu → Install app. iPhone: Share → Add to Home Screen.",
+      apkOption: "Download Android APK",
+      apkHint: "Android beta. For phone notifications, use the PWA installation for now.",
     },
   };
 
@@ -340,19 +350,19 @@ const Login: React.FC = () => {
             </Button>
           </form>
 
-          {canInstall && (
-            <div className="mt-5 border-t border-gray-100 pt-5 text-center">
-              <button
-                type="button"
-                onClick={() => void handleInstall()}
-                disabled={isInstalling}
-                className="w-full rounded-xl border border-[#0F5132]/20 bg-[#F7F5EF] px-4 py-3 text-sm font-bold text-[#0F5132] transition hover:bg-[#F1EDE2] disabled:cursor-wait disabled:opacity-60"
-              >
-                {isInstalling ? t.installing : t.install}
+          <div className="mt-5 space-y-3 border-t border-gray-100 pt-5 text-center">
+            <h2 className="text-sm font-bold text-[#0F5132]">{t.installOptions}</h2>
+            {canInstall ? (
+              <button type="button" onClick={() => void handleInstall()} disabled={isInstalling}
+                className="w-full rounded-xl border border-[#0F5132]/20 bg-[#F7F5EF] px-4 py-3 text-sm font-bold text-[#0F5132] transition hover:bg-[#F1EDE2] disabled:opacity-60">
+                {isInstalling ? t.installing : t.pwaOption}
               </button>
-              <p className="mt-2 text-xs text-gray-500">{t.installHint}</p>
-            </div>
-          )}
+            ) : <p className="rounded-xl bg-[#F7F5EF] p-3 text-xs leading-6 text-[#294C3B]">{t.pwaManual}</p>}
+            <a href="/downloads/quranos-android-beta.apk"
+              className="block w-full rounded-xl bg-[#0F5132] px-4 py-3 text-sm font-bold text-white hover:bg-[#0B4738]"
+              aria-label={t.apkOption}>{t.apkOption}</a>
+            <p className="text-xs leading-5 text-gray-500">{t.apkHint}</p>
+          </div>
         </div>
       </div>
     </div>
