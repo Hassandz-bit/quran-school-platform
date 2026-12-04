@@ -62,7 +62,7 @@ test("service worker displays bounded push content and only opens parent routes"
   assert.match(worker, /self\.registration\.showNotification/);
   assert.match(worker, /self\.addEventListener\("notificationclick"/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
-  assert.match(worker, /!url\.pathname\.startsWith\("\/parent"\)/);
+  assert.match(worker, /!url\.pathname\.startsWith\("\/parent\/"\)/);
   assert.match(worker, /return "\/parent"/);
   assert.match(worker, /boundedPushText/);
 });
