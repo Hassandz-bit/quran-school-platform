@@ -17,11 +17,12 @@ test("primary QuranOS surfaces use the approved mark and descriptor", async () =
   assert.match(login, /تنظيم • تعليم • متابعة • إتقان/);
   assert.doesNotMatch(login, /منصة المدرسة القرآنية الذكية/);
 
-  assert.match(shell, /src=\{logoUrl \?\? "\/pwa-icon-192\.svg"\}/);
+  assert.match(shell, /<SchoolIdentity name=\{schoolName \?\? fallbackSchoolName\} logoUrl=\{logoUrl\}/);
   assert.match(shell, /Quran/);
   assert.match(shell, /text-\[#DAAF37\]/);
 
   assert.match(parentShell, /src="\/pwa-icon-192\.svg"/);
+  assert.match(parentShell, /<SchoolIdentity name=\{schoolName\} logoUrl=\{schoolLogoUrl\}/);
   assert.match(locale, /"brand\.school": "منظومة إدارة المدارس القرآنية"/);
   assert.match(locale, /"brand\.school": "Quran School Management System"/);
 });

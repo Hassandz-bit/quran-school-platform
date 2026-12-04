@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import OfficialReceiptDialog from "@/components/OfficialReceiptDialog";
+import SchoolIdentity from "@/components/SchoolIdentity";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { formatDzd } from "@/lib/finance";
@@ -42,15 +43,6 @@ const emptyAccess: OfficialReceiptAccess = {
 export default function Receipts() {
   const { school } = useAuth();
   const { locale, direction } = useLocale();
-  const receiptBranding = school
-    ? {
-        logoUrl: getInstitutionLogoUrl(school.logo_path),
-        address: school.address,
-        contactPhone: school.contact_phone,
-        contactEmail: school.contact_email,
-        websiteUrl: school.website_url,
-      }
-    : null;
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [access, setAccess] = useState<OfficialReceiptAccess>(emptyAccess);
   const [receipts, setReceipts] = useState<OfficialReceiptListItem[]>([]);
@@ -64,6 +56,15 @@ export default function Receipts() {
   const [issuingPaymentId, setIssuingPaymentId] = useState<string | null>(null);
   const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<OfficialReceipt | null>(null);
+  const receiptBranding = school && activeReceipt?.schoolId === school.id
+    ? {
+        logoUrl: getInstitutionLogoUrl(school.logo_path),
+        address: school.address,
+        contactPhone: school.contact_phone,
+        contactEmail: school.contact_email,
+        websiteUrl: school.website_url,
+      }
+    : null;
 
   const copy = locale === "ar"
     ? {
@@ -302,9 +303,12 @@ export default function Receipts() {
 
   return (
     <div className="space-y-6" dir={direction}>
-      <header>
-        <h1 className="text-2xl font-black text-[#173B2D]">{copy.title}</h1>
-        <p className="mt-1 text-sm leading-6 text-gray-600">{copy.subtitle}</p>
+      <header className="flex flex-col gap-4 rounded-2xl border border-[#D8E6DA] bg-gradient-to-br from-[#F3F9F3] to-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-black text-[#173B2D]">{copy.title}</h1>
+          <p className="mt-1 text-sm leading-6 text-gray-600">{copy.subtitle}</p>
+        </div>
+        {school && <SchoolIdentity name={school.name} logoUrl={getInstitutionLogoUrl(school.logo_path)} className="rounded-xl border border-[#D8E6DA] bg-white/80 p-2 sm:max-w-xs" />}
       </header>
 
       <div className="grid gap-4 xl:grid-cols-2">

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
+import SchoolIdentity from "./SchoolIdentity";
 import {
   getInstitutionLogoUrl,
   hasInstitutionSettingsPermission,
@@ -139,16 +140,17 @@ export default function InstitutionSettingsPanel() {
   if (!canManage || !school) return null;
 
   return (
-    <section className="rounded-xl border border-gray-200 p-4">
-      <div className="flex items-center gap-2">
-        <Building2 size={18} className="text-[#17663B]" aria-hidden="true" />
-        <h3 className="font-bold">{t("institution.title")}</h3>
+    <section className="overflow-hidden rounded-2xl border border-[#D7E6D9] bg-white shadow-sm">
+      <div className="bg-gradient-to-br from-[#0B4738] via-[#15543E] to-[#236F4D] px-5 py-6 text-white sm:px-7">
+        <p className="mb-3 flex items-center gap-2 text-xs font-bold text-[#EBD59C]"><Building2 size={16} aria-hidden="true" />{t("institution.title")}</p>
+        <SchoolIdentity name={name.trim() || school.name} logoUrl={displayedLogoUrl} size="lg" light className="max-w-full" />
+        <p className="mt-3 text-xs text-white/75">{t("institution.previewHint")}</p>
       </div>
-      <p className="mt-2 text-sm leading-6 text-gray-600">
+      <p className="px-5 pt-5 text-sm leading-6 text-gray-600 sm:px-7">
         {t("institution.description")}
       </p>
 
-      <form className="mt-4 space-y-4" onSubmit={event => void handleSubmit(event)}>
+      <form className="mt-4 space-y-5 px-5 pb-6 sm:px-7" onSubmit={event => void handleSubmit(event)}>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1.5 text-sm font-semibold sm:col-span-2" htmlFor="institution-name">
             {t("institution.name")}
@@ -210,11 +212,11 @@ export default function InstitutionSettingsPanel() {
           </label>
         </div>
 
-        <div className="rounded-xl border border-dashed border-gray-300 p-3">
+        <div className="rounded-2xl border border-dashed border-[#AAC9B5] bg-[#F7FAF6] p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#F0F6F1] text-[#17663B]">
+            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#D7E6D9] bg-white text-[#17663B] shadow-sm">
               {displayedLogoUrl ? (
-                <img src={displayedLogoUrl} alt={t("institution.logoAlt")} className="size-full object-contain" />
+                <img src={displayedLogoUrl} alt={t("institution.logoAlt")} className="size-full object-contain p-1" />
               ) : (
                 <ImagePlus size={25} aria-hidden="true" />
               )}
