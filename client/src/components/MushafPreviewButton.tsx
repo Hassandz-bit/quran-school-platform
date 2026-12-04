@@ -2,18 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, X } from "lucide-react";
 import { getMemorizationRatingColor, getMemorizationRatingLabel } from "@/lib/memorization";
 import warshPages from "@/data/warsh-mushaf-pages.json";
-
-type AyahPolygon = [surahNumber: number, ayahNumber: number, path: string];
-type AyahPolygonIndex = { pages: Record<string, AyahPolygon[]> };
-
-let ayahPolygonPromise: Promise<AyahPolygonIndex> | null = null;
-
-function loadAyahPolygonIndex(): Promise<AyahPolygonIndex> {
-  ayahPolygonPromise ??= import("@/data/warsh-mushaf-ayah-polygons.json").then(
-    module => module.default as unknown as AyahPolygonIndex
-  );
-  return ayahPolygonPromise;
-}
+import { AlignedWarshPage } from "@/components/AlignedWarshPage";
 
 type Props = {
   surahNumber: number;
@@ -54,8 +43,7 @@ export default function MushafPreviewButton({
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [ayahPolygonIndex, setAyahPolygonIndex] = useState<AyahPolygonIndex | null>(null);
-  const [ayahPolygonError, setAyahPolygonError] = useState(false);
+  const [edition, setEdition] = useState<"aligned" | "color">("aligned");
   const visitedPages = useRef(new Set<number>());
   const preloadedPages = useRef(new Set<number>());
 
@@ -77,12 +65,6 @@ export default function MushafPreviewButton({
   const ratingColor = getMemorizationRatingColor(rating);
   const [showHighlight, setShowHighlight] = useState(true);
   const ratingLabel = getMemorizationRatingLabel(rating);
-  const currentPageAyahs = ayahPolygonIndex?.pages[String(currentPage).padStart(3, "0")] ?? [];
-  const selectedAyahPolygons = currentPageAyahs.filter(
-    ([polygonSurah, polygonAyah]) =>
-      polygonSurah === surahNumber && polygonAyah >= ayahStart && polygonAyah <= ayahEnd
-  );
-
   const goToPage = (page: number) => {
     if (!Number.isInteger(page) || page < 1 || page > TOTAL_PAGES) return;
     if (page === currentPage && !imageError) {
@@ -103,15 +85,6 @@ export default function MushafPreviewButton({
   };
 
   useEffect(() => {
-    if (!open || ayahPolygonIndex || ayahPolygonError) return;
-    let active = true;
-    loadAyahPolygonIndex()
-      .then(index => { if (active) setAyahPolygonIndex(index); })
-      .catch(() => { if (active) setAyahPolygonError(true); });
-    return () => { active = false; };
-  }, [open, ayahPolygonIndex, ayahPolygonError]);
-
-  useEffect(() => {
     if (open) {
       setLoading(true);
       setImageError(false);
@@ -119,7 +92,7 @@ export default function MushafPreviewButton({
   }, [currentPage, open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || edition !== "color") return;
     const neighbors = [currentPage - 1, currentPage + 1]
       .filter(page => page >= 1 && page <= TOTAL_PAGES);
     for (const page of neighbors) {
@@ -129,7 +102,7 @@ export default function MushafPreviewButton({
       image.decoding = "async";
       image.src = pageImageUrl(page);
     }
-  }, [currentPage, open]);
+  }, [currentPage, open, edition]);
 
   const handleImageLoad = () => {
     visitedPages.current.add(currentPage);
@@ -172,9 +145,9 @@ export default function MushafPreviewButton({
             <header className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 p-3 sm:p-4">
               <div>
                 <h2 id="warsh-mushaf-preview-title" className="flex items-center gap-2 text-lg font-bold text-[#0B4738]">
-                  <BookOpen size={20} />مصحف ورش عن نافع — طريق الأزرق بتوسط البدل
+                  <BookOpen size={20} />{edition === "aligned" ? "مصحف ورش عن نافع — مجمع الملك فهد" : "مصحف ورش عن نافع — طريق الأزرق بتوسط البدل"}
                 </h2>
-                <p className="mt-1 text-xs text-gray-500">604 صفحة مستقلة · تُحمّل الصفحة المطلوبة فقط مع تهيئة الصفحات المجاورة</p>
+                <p className="mt-1 text-xs text-gray-500">{edition === "aligned" ? "طبعة مجمع الملك فهد — تظليل الآيات على صفحاتها المطابقة" : "مصحف التجويد الملون — دون تظليل إضافي لعدم توفر إحداثيات مطابقة لهذه الطبعة"}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="إغلاق"><X size={20} /></button>
             </header>
@@ -191,7 +164,9 @@ export default function MushafPreviewButton({
               </span>}
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-gray-200 bg-white px-3 py-2">
-              <button type="button" aria-pressed={showHighlight} onClick={() => setShowHighlight(v => !v)} className="rounded-lg border px-3 py-2 text-sm">{showHighlight ? "إخفاء التظليل" : "إظهار التظليل"}</button>
+              <button type="button" aria-pressed={edition === "aligned"} onClick={() => setEdition("aligned")} className="rounded-lg border px-3 py-2 text-sm">مصحف ورش مع التظليل</button>
+              <button type="button" aria-pressed={edition === "color"} onClick={() => setEdition("color")} className="rounded-lg border px-3 py-2 text-sm">المصحف الملون</button>
+              <button type="button" disabled={edition !== "aligned"} aria-pressed={showHighlight} onClick={() => setShowHighlight(v => !v)} className="rounded-lg border px-3 py-2 text-sm">{showHighlight ? "إخفاء التظليل" : "إظهار التظليل"}</button>
               <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1}
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-sm font-semibold disabled:opacity-40" aria-label="الصفحة السابقة">
                 <ChevronRight size={17} />السابق
@@ -211,10 +186,12 @@ export default function MushafPreviewButton({
               </button>
             </div>
             <div className="relative min-h-0 flex-1 overflow-auto bg-gray-100 p-2 sm:p-3">
-              {loading && <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/90 text-sm text-gray-600">
+              {edition === "color" && loading && <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/90 text-sm text-gray-600">
                 <Loader2 className="animate-spin" size={28} />جارٍ تحميل الصفحة {currentPage}...
               </div>}
-              {imageError ? (
+              {edition === "aligned" ? (
+                <AlignedWarshPage key={currentPage} page={currentPage} surah={surahNumber} start={ayahStart} end={ayahEnd} color={ratingColor} highlight={showHighlight && rating >= 1 && rating <= 5} />
+              ) : imageError ? (
                 <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
                   <BookOpen size={36} className="text-[#0B4738]" />
                   <p className="max-w-lg text-sm leading-6 text-gray-700">تعذر تحميل الصفحة {currentPage}. تحقق من الاتصال ثم أعد المحاولة.</p>
@@ -229,37 +206,12 @@ export default function MushafPreviewButton({
                     onLoad={handleImageLoad} onError={handleImageError}
                     className="mx-auto block h-auto max-h-full max-w-full object-contain shadow-md"
                     style={{ width: "auto" }} />
-                  {showHighlight && rating >= 1 && rating <= 5 && selectedAyahPolygons.length > 0 && (
-                    <svg
-                      aria-hidden="true"
-                      className="pointer-events-none absolute z-[1]"
-                      viewBox={currentPage <= 2 ? "0 0 235 235" : "0 0 345 550"}
-                      preserveAspectRatio="none"
-                      style={currentPage <= 2
-                        ? { left: "17.8%", top: "26.9%", width: "65.4%", height: "54.8%" }
-                        : { left: "3.2%", top: "3.1%", width: "93.5%", height: "91.7%" }}
-                    >
-                      {selectedAyahPolygons.map(([polygonSurah, polygonAyah, path]) => (
-                        <path
-                          key={polygonSurah + ":" + polygonAyah}
-                          d={path}
-                          fill={ratingColor}
-                          fillOpacity={0.22}
-                        />
-                      ))}
-                    </svg>
-                  )}
-                  {ayahPolygonError && (
-                    <p className="absolute bottom-2 left-2 z-10 rounded-lg bg-white/95 px-3 py-2 text-xs font-semibold text-red-700 shadow">
-                      تعذر تحميل بيانات تظليل الآيات؛ تُعرض الصفحة دون تظليل.
-                    </p>
-                  )}
                 </div>
               )}
             </div>
             <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-white px-3 py-2 text-[11px] text-gray-500 sm:px-4">
               <span>الصفحة {currentPage} من {TOTAL_PAGES} · الصفحات التي شوهدت تُستفاد من تخزين المتصفح المؤقت</span>
-              <span>رواية ورش عن نافع — طريق الأزرق — توسط البدل</span>
+              <span>{edition === "aligned" ? "رواية ورش عن نافع — مجمع الملك فهد" : "رواية ورش عن نافع — طريق الأزرق — توسط البدل"}</span>
             </footer>
           </section>
         </div>
