@@ -8,6 +8,7 @@ export const GUARDIAN_PUSH_PUBLIC_VAPID_KEY = String(
 ).trim();
 
 export type GuardianPushStatus =
+  | "unconfigured"
   | "unsupported"
   | "denied"
   | "available"
@@ -33,8 +34,7 @@ function supportsGuardianPush(): boolean {
     typeof window !== "undefined" &&
     "serviceWorker" in navigator &&
     "PushManager" in window &&
-    "Notification" in window &&
-    hasConfiguredVapidKey()
+    "Notification" in window
   );
 }
 
@@ -94,6 +94,8 @@ async function isSubscriptionOwnedByCurrentGuardian(
 export async function getGuardianPushStatus(): Promise<GuardianPushStatus> {
   if (!supportsGuardianPush()) return "unsupported";
   if (Notification.permission === "denied") return "denied";
+  const settings = await getGuardianPhoneSettings();
+  if (!settings.publicKey && !hasConfiguredVapidKey()) return "unconfigured";
 
   const registration = await navigator.serviceWorker.ready;
   const subscription = await registration.pushManager.getSubscription();
@@ -114,6 +116,9 @@ export async function enableGuardianPush(): Promise<GuardianPushStatus> {
   }
   if (permission !== "granted") return "denied";
 
+  const settings = await getGuardianPhoneSettings();
+  const publicKey = settings.publicKey || GUARDIAN_PUSH_PUBLIC_VAPID_KEY;
+  if (!publicKey) return "unconfigured";
   const registration = await navigator.serviceWorker.ready;
   let subscription = await registration.pushManager.getSubscription();
 
@@ -121,7 +126,7 @@ export async function enableGuardianPush(): Promise<GuardianPushStatus> {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: base64UrlToArrayBuffer(
-        GUARDIAN_PUSH_PUBLIC_VAPID_KEY
+        publicKey
       ),
     });
   }
@@ -151,4 +156,32 @@ export async function disableGuardianPush(): Promise<GuardianPushStatus> {
 
   await subscription.unsubscribe();
   return "available";
+}
+
+export type GuardianPhoneSettings = {
+  publicKey?: string;
+  attendance: boolean;
+  learning: boolean;
+  messages: boolean;
+  sound: boolean;
+  details: boolean;
+};
+export async function getGuardianPhoneSettings(): Promise<GuardianPhoneSettings> {
+  const { data, error } = await getSupabaseClient().rpc("get_guardian_phone_push_settings");
+  if (error || !data) throw error ?? new Error("push_settings_unavailable");
+  return data as GuardianPhoneSettings;
+}
+export async function saveGuardianPhoneSettings(settings: GuardianPhoneSettings): Promise<void> {
+  const { publicKey, ...preferences } = settings;
+  const { error } = await getSupabaseClient().rpc("save_guardian_phone_push_settings", { settings: preferences });
+  if (error) throw error;
+}
+export async function testGuardianPhoneNotification(settings: GuardianPhoneSettings): Promise<void> {
+  if (Notification.permission !== "granted") throw new Error("push_permission_required");
+  const registration = await navigator.serviceWorker.ready;
+  await registration.showNotification("إشعار تجريبي من المدرسة", {
+    body: "هذه تجربة لظهور الإشعار وصوت الهاتف، وليست تنبيهًا عن طالب.",
+    icon: "/pwa-icon-192.svg", tag: "quranos-phone-test", silent: !settings.sound,
+    data: { url: "/parent" },
+  });
 }

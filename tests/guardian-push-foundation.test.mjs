@@ -52,7 +52,7 @@ test("guardian push permission is requested only from the explicit enable functi
   assert.match(helper, /isSubscriptionOwnedByCurrentGuardian/);
   assert.doesNotMatch(helper, /from\("guardian_push_subscriptions"\)/);
   assert.match(parentHome, /onClick=\{\(\) => void handleEnablePush\(\)\}/);
-  assert.match(parentHome, /تفعيل تنبيهات الغياب/);
+  assert.match(parentHome, /تفعيل إشعارات الهاتف/);
 });
 
 test("service worker displays bounded push content and only opens parent routes", async () => {

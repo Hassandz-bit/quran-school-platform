@@ -132,6 +132,9 @@ self.addEventListener("push", event => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
+      silent: payload.silent === true,
+      dir: "rtl",
+      lang: "ar",
       icon: "/pwa-icon-192.svg",
       tag,
       data: { url },
