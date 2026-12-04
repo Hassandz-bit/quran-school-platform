@@ -1298,6 +1298,10 @@ export default function Memorization() {
                       ayahStart={draft.ayahStart}
                       ayahEnd={draft.ayahEnd}
                       rating={draft.rating}
+                      studentName={selectedStudent?.fullName}
+                      annotationScope={`${selectedStudentId}:${recordDate}`}
+                      notes={draft.notes}
+                      onNotesChange={notes => updateDraft({ notes })}
                     />
                   </div>
 
