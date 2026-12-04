@@ -358,7 +358,7 @@ const Login: React.FC = () => {
                 {isInstalling ? t.installing : t.pwaOption}
               </button>
             ) : <p className="rounded-xl bg-[#F7F5EF] p-3 text-xs leading-6 text-[#294C3B]">{t.pwaManual}</p>}
-            <a href="https://github.com/Hassandz-bit/quran-school-platform/releases/download/android-beta/quranos-android-beta.apk"
+            <a href="/downloads/quranos-android-beta.apk"
               className="block w-full rounded-xl bg-[#0F5132] px-4 py-3 text-sm font-bold text-white hover:bg-[#0B4738]"
               aria-label={t.apkOption}>{t.apkOption}</a>
             <p className="text-xs leading-5 text-gray-500">{t.apkHint}</p>
