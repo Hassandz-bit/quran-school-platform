@@ -1,3 +1,4 @@
+import WhatsAppSessionReports from "@/components/WhatsAppSessionReports";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -849,6 +850,9 @@ export default function Attendance() {
               ))}
             </section>
 
+            {canManageSelectedClass && school?.id && branchId && classId && sessionDate && selectedClass && !dirty && !saving && !needsOfflineSync && !rosterLoading && !rosterError && !offlineSnapshotAt && (
+              <WhatsAppSessionReports key={`${school.id}:${branchId}:${classId}:${sessionDate}:${rosterReload}`} schoolId={school.id} branchId={branchId} classId={classId} date={sessionDate} schoolName={school.name} className={selectedClass.name} />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-bold text-[#2C3E50]">
