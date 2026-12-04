@@ -1,3 +1,4 @@
+import GuardianPhonePushSettings from "@/components/GuardianPhonePushSettings";
 import { useCallback, useEffect, useState } from "react";
 import {
   BellOff,
@@ -31,11 +32,15 @@ function relationshipLabel(value: string): string {
 }
 
 function pushStatusCopy(status: GuardianPushStatus | "checking") {
+  if (status === "unconfigured") return {
+    title: "خدمة إشعارات الهاتف قيد التجهيز",
+    description: "أعد فتح هذه الصفحة بعد قليل لإكمال التفعيل.",
+  };
   if (status === "enabled") {
     return {
-      title: "تنبيهات الغياب مفعّلة على هذا الجهاز",
+      title: "إشعارات الهاتف مفعّلة على هذا الجهاز",
       description:
-        "سيصبح هذا الجهاز جاهزًا لاستقبال تنبيهات الحضور عند تفعيل الإرسال من المدرسة.",
+        "تصلك تنبيهات المدرسة حسب اختياراتك أدناه. الصوت والظهور يخضعان أيضًا لإعدادات الهاتف.",
     };
   }
   if (status === "denied") {
@@ -49,7 +54,7 @@ function pushStatusCopy(status: GuardianPushStatus | "checking") {
     return {
       title: "هذا المتصفح لا يدعم Push",
       description:
-        "استخدم تطبيق QuranOS المثبّت أو متصفحًا حديثًا يدعم إشعارات الويب.",
+        "استخدم متصفحًا حديثًا. على آيفون أضف المنصة إلى الشاشة الرئيسية وافتحها منها، ثم فعّل الإشعارات.",
     };
   }
   if (status === "checking") {
@@ -59,9 +64,9 @@ function pushStatusCopy(status: GuardianPushStatus | "checking") {
     };
   }
   return {
-    title: "تنبيهات غياب الأبناء",
+    title: "إشعارات الأبناء على الهاتف",
     description:
-      "فعّل الإشعارات على هذا الجهاز حتى يصبح جاهزًا لتنبيهك عند اعتماد غياب أحد الأبناء.",
+      "فعّل الإشعارات لتصلك متابعة الغياب والحفظ والرسائل على هاتفك.",
   };
 }
 
@@ -100,7 +105,7 @@ export default function ParentHome() {
         if (!cancelled) setPushStatus(status);
       })
       .catch(() => {
-        if (!cancelled) setPushStatus("available");
+        if (!cancelled) setPushStatus("unconfigured");
       });
 
     return () => {
@@ -206,7 +211,7 @@ export default function ParentHome() {
                 className="shrink-0 gap-2 bg-[#0B4738] text-white hover:bg-[#08382d]"
               >
                 <BellRing size={17} />
-                {pushBusy ? "جارٍ التفعيل..." : "تفعيل تنبيهات الغياب"}
+                {pushBusy ? "جارٍ التفعيل..." : "تفعيل إشعارات الهاتف"}
               </Button>
             )}
 
@@ -223,6 +228,7 @@ export default function ParentHome() {
               </Button>
             )}
           </div>
+          <GuardianPhonePushSettings enabled={pushStatus === "enabled"} />
         </section>
       )}
 

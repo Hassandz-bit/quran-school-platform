@@ -105,7 +105,7 @@ function safeParentNotificationUrl(value) {
   try {
     const url = new URL(value, self.location.origin);
     if (url.origin !== self.location.origin) return "/parent";
-    if (!url.pathname.startsWith("/parent")) return "/parent";
+    if (url.pathname !== "/parent" && !url.pathname.startsWith("/parent/")) return "/parent";
     return `${url.pathname}${url.search}`;
   } catch {
     return "/parent";
@@ -115,25 +115,29 @@ function safeParentNotificationUrl(value) {
 self.addEventListener("push", event => {
   let payload = {};
   try {
-    payload = event.data ? event.data.json() : {};
+    const decoded = event.data ? event.data.json() : {};
+    payload = decoded && typeof decoded === "object" && !Array.isArray(decoded) ? decoded : {};
   } catch {
     payload = {};
   }
 
-  const title = boundedPushText(payload.title, "تنبيه حضور", 80);
+  const title = boundedPushText(payload.title, "إشعار من المدرسة", 80);
   const body = boundedPushText(
     payload.body,
-    "لديك تحديث جديد بخصوص حضور أحد الأبناء.",
+    "لديك تحديث جديد. افتح المنصة للاطلاع عليه.",
     240
   );
   const url = safeParentNotificationUrl(payload.url);
-  const tag = boundedPushText(payload.tag, "guardian-attendance", 120);
+  const tag = boundedPushText(payload.tag, "", 120);
 
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
+      silent: payload.silent === true,
+      dir: "rtl",
+      lang: "ar",
       icon: "/pwa-icon-192.svg",
-      tag,
+      ...(tag ? { tag } : {}),
       data: { url },
     })
   );

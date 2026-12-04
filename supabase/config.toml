@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.analyze-school-track]
 verify_jwt = true
+
+[functions.send-guardian-phone-push]
+verify_jwt = false
