@@ -10,6 +10,7 @@ import {
 import { useLocale } from "@/contexts/LocaleContext";
 import { formatCurrency } from "@/lib/finance";
 import { amountToWords, type OfficialReceipt } from "@/lib/receipts";
+import SchoolIdentity from "./SchoolIdentity";
 
 const paymentMethodLabels = {
   ar: {
@@ -180,15 +181,8 @@ export default function OfficialReceiptDialog({
           className="m-6 rounded-2xl border-2 border-[#0B4738] bg-white p-6 text-[#20352E] print:m-0 print:rounded-none"
           dir={direction}
         >
-          <header className="border-b-2 border-[#C8A26A] pb-5 text-center">
-            <div className="mx-auto mb-3 grid size-16 place-items-center overflow-hidden rounded-xl bg-[#0B4738] text-xl font-black text-white">
-              {branding?.logoUrl ? (
-                <img src={branding.logoUrl} alt={receipt.schoolName} className="size-full bg-white object-contain p-1" />
-              ) : (
-                "ق"
-              )}
-            </div>
-            <h1 className="text-2xl font-black text-[#0B4738]">{receipt.schoolName}</h1>
+          <header className="rounded-t-xl border-b-2 border-[#C8A26A] bg-gradient-to-b from-[#F0F7F1] to-white px-3 pb-5 pt-4 text-center print:bg-white">
+            <SchoolIdentity name={receipt.schoolName} logoUrl={branding?.logoUrl} size="lg" className="mx-auto max-w-xl justify-center text-start" />
             <p className="mt-1 text-sm text-gray-600">{receipt.branchName}</p>
             {contactDetails && <p className="mt-2 break-all text-xs leading-5 text-gray-500">{contactDetails}</p>}
             <h2 className="mt-4 text-xl font-bold">{copy.title}</h2>

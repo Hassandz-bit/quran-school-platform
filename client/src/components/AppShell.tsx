@@ -33,6 +33,7 @@ import { fetchRegistrationCrmAccess } from "@/lib/registration-crm";
 import { fetchDocumentsAccess } from "@/lib/documents";
 import { fetchSchoolTrackScope } from "@/lib/school-track";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
+import SchoolIdentity from "@/components/SchoolIdentity";
 import {
   getAppNavigation,
   getBottomNavigation,
@@ -82,15 +83,7 @@ function Brand({
 
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <img
-        src={logoUrl ?? "/pwa-icon-192.svg"}
-        alt=""
-        aria-hidden="true"
-        className={cn(
-          "size-10 shrink-0 rounded-xl shadow-sm ring-1 ring-black/5",
-          logoUrl ? "bg-white p-1 object-contain" : "object-cover"
-        )}
-      />
+      <SchoolIdentity name={schoolName ?? fallbackSchoolName} logoUrl={logoUrl} size="sm" light={!isLight} className={compact ? "[&>span:last-child]:hidden" : ""} />
       {!compact && (
         <span className="min-w-0">
           <span
@@ -101,9 +94,6 @@ function Brand({
             dir="ltr"
           >
             Quran<span className="text-[#DAAF37]">OS</span>
-          </span>
-          <span className={cn("block truncate text-[11px]", isLight ? "text-[#4C6256]" : "text-white/70")}>
-            {schoolName ?? fallbackSchoolName}
           </span>
         </span>
       )}
@@ -485,9 +475,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Menu size={21} aria-hidden="true" />
             </button>
             <div className="flex min-w-0 items-center gap-2">
-              {schoolLogoUrl && (
-                <img src={schoolLogoUrl} alt="" aria-hidden="true" className="size-8 shrink-0 rounded-lg bg-white object-contain ring-1 ring-[#E2E9E3]" />
-              )}
+              <SchoolIdentity name={school?.name ?? fallbackSchoolName} logoUrl={schoolLogoUrl} size="sm" className="max-w-[40vw] sm:max-w-[28vw]" />
               <div className="min-w-0">
                 <p className="truncate text-sm font-extrabold text-[#173B2D]">
                   {activeRoleCodes.includes("teacher") ? t("teacher.title") : currentPageLabel}

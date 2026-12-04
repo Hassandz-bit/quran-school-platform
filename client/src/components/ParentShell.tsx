@@ -5,6 +5,9 @@ import PreferencesDialog from "@/components/PreferencesDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { fetchUnreadNotificationCount } from "@/lib/notifications";
+import { fetchMyGuardianSchoolLogo, listMyGuardianStudents, type ParentStudent } from "@/lib/parent-portal";
+import { getInstitutionLogoUrl } from "@/lib/institution-settings";
+import SchoolIdentity from "./SchoolIdentity";
 import { ParentNavigationContext, type ParentSection } from "./ParentNavigationContext";
 
 const SECTION_KEY = "quranos:parent-section";
@@ -31,7 +34,7 @@ function studentFromPath(path: string) {
 
 export default function ParentShell({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
-  const { signOut, profile, user } = useAuth();
+  const { signOut, profile, user, school } = useAuth();
   const { direction, currency, t } = useLocale();
   const [section, setSectionState] = useState<ParentSection>(() => {
     const stored = readStorage(sessionStorage, SECTION_KEY, "today");
@@ -42,8 +45,17 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [linkedStudents, setLinkedStudents] = useState<ParentStudent[]>([]);
+  const [guardianSchoolLogo, setGuardianSchoolLogo] = useState<{ schoolId: string; path: string | null } | null>(null);
   const currentStudentId = studentFromPath(location);
   const selectedStudentId = currentStudentId || lastStudentId;
+  const selectedStudent = linkedStudents.find(item => item.studentId === selectedStudentId);
+  const visibleSchool = selectedStudent ?? (linkedStudents.length && linkedStudents.every(item => item.schoolId === linkedStudents[0].schoolId) ? linkedStudents[0] : null);
+  const schoolName = visibleSchool?.schoolName;
+  const schoolLogoPath = school && visibleSchool?.schoolId === school.id
+    ? school.logo_path
+    : guardianSchoolLogo && guardianSchoolLogo.schoolId === visibleSchool?.schoolId ? guardianSchoolLogo.path : null;
+  const schoolLogoUrl = getInstitutionLogoUrl(schoolLogoPath);
   const CollapseIcon = direction === "rtl" ? PanelRightClose : PanelLeftClose;
   const ExpandIcon = direction === "rtl" ? PanelRightOpen : PanelLeftOpen;
 
@@ -52,6 +64,25 @@ export default function ParentShell({ children }: { children: ReactNode }) {
     setLastStudentId(currentStudentId);
     writeStorage(sessionStorage, STUDENT_KEY, currentStudentId);
   }, [currentStudentId]);
+
+  useEffect(() => {
+    let active = true;
+    setLinkedStudents([]);
+    void listMyGuardianStudents().then(students => {
+      if (active) setLinkedStudents(students);
+    }).catch(() => { if (active) setLinkedStudents([]); });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    setGuardianSchoolLogo(null);
+    if (!visibleSchool || visibleSchool.schoolId === school?.id) return () => { active = false; };
+    void fetchMyGuardianSchoolLogo(visibleSchool.schoolId)
+      .then(path => { if (active) setGuardianSchoolLogo({ schoolId: visibleSchool.schoolId, path }); })
+      .catch(() => { if (active) setGuardianSchoolLogo(null); });
+    return () => { active = false; };
+  }, [user?.id, visibleSchool?.schoolId, school?.id]);
 
   useEffect(() => {
     let active = true;
@@ -126,8 +157,8 @@ export default function ParentShell({ children }: { children: ReactNode }) {
           </button>
           <button type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-label="فتح قائمة بوابة ولي الأمر" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:hidden"><Menu size={22} /></button>
           <button type="button" onClick={() => navigate("/parent")} className="flex min-w-0 items-center gap-3 text-start">
-            <img src="/pwa-icon-192.svg" alt="" className="size-9 shrink-0 rounded-lg bg-white object-cover" />
-            <span className="min-w-0"><span className="block truncate text-base font-extrabold">{t("parent.title")}</span><span className="block truncate text-[10px] text-white/70">{profile?.full_name?.trim() || user?.email || t("shell.account")}</span></span>
+            {schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light className="max-w-[48vw] sm:max-w-[36vw]" /> : <img src="/pwa-icon-192.svg" alt="" className="size-9 shrink-0 rounded-lg bg-white object-cover" />}
+            <span className="min-w-0"><span className="block truncate text-xs font-extrabold">{t("parent.title")}</span><span className="block truncate text-[10px] text-white/70">{profile?.full_name?.trim() || user?.email || t("shell.account")}</span></span>
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -157,7 +188,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
         <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق قائمة بوابة ولي الأمر" className="absolute inset-0 w-full bg-[#10261D]/50" />
         <aside role="dialog" aria-modal="true" aria-label="قائمة بوابة ولي الأمر" className={`absolute inset-y-0 flex w-[min(20rem,86vw)] flex-col bg-[#0B4738] p-4 shadow-2xl ${direction === "rtl" ? "right-0" : "left-0"}`}>
           <div className="mb-7 flex items-center justify-between gap-3">
-            <span className="flex items-center gap-3 text-sm font-extrabold text-white"><img src="/pwa-icon-192.svg" alt="" className="size-10 rounded-xl" />{t("parent.title")}</span>
+            <span className="flex items-center gap-3 text-sm font-extrabold text-white">{schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light /> : <><img src="/pwa-icon-192.svg" alt="" className="size-10 rounded-xl" />{t("parent.title")}</>}</span>
             <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق القائمة" className="grid size-10 place-items-center rounded-xl text-white hover:bg-white/10"><X size={20} /></button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">{navigation(false)}</div>

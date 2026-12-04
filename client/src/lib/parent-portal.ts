@@ -1,6 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase";
 
+/** The server limits this public logo path to schools linked to an active child. */
+export async function fetchMyGuardianSchoolLogo(
+  schoolId: string,
+  client: SupabaseClient = getSupabaseClient(),
+): Promise<string | null> {
+  const { data, error } = await client.rpc("get_my_guardian_school_logo", { target_school_id: schoolId });
+  if (error) throw error;
+  return typeof data === "string" ? data : null;
+}
+
 export type ParentStudent = {
   schoolId: string;
   schoolName: string;
