@@ -122,7 +122,7 @@ const Login: React.FC = () => {
       pwaOption: "تثبيت PWA",
       pwaManual: "على أندرويد: قائمة المتصفح ← تثبيت التطبيق. على آيفون: مشاركة ← إضافة إلى الشاشة الرئيسية.",
       apkOption: "تنزيل APK لأندرويد",
-      apkHint: "نسخة أندرويد تجريبية. لتلقي إشعارات الهاتف، استخدم تثبيت PWA حاليًا.",
+      apkHint: "نسخة تجريبية. إذا ثبّت APK سابقًا فقد يلزم حذفه قبل تثبيت هذه النسخة بسبب اختلاف التوقيع؛ زامن بياناتك المحلية أولًا. إشعارات Android الأصلية قيد التفعيل، ويمكن استخدام PWA حاليًا.",
     },
     en: {
       descriptor: "Quran School Management System",
@@ -143,7 +143,7 @@ const Login: React.FC = () => {
       pwaOption: "Install PWA",
       pwaManual: "Android: browser menu → Install app. iPhone: Share → Add to Home Screen.",
       apkOption: "Download Android APK",
-      apkHint: "Android beta. For phone notifications, use the PWA installation for now.",
+      apkHint: "Android beta. An earlier APK may need to be uninstalled before this version because its signing key differs; sync local data first. Native push is being activated; PWA notifications remain available.",
     },
   };
 
