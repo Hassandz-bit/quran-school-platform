@@ -7,6 +7,7 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "على أندرويد: قائمة المتصفح ← تثبيت التطبيق. على آيفون: مشاركة ← إضافة إلى الشاشة الرئيسية.": "Android: browser menu → Install app. iPhone: Share → Add to Home Screen.",
   "تنزيل APK لأندرويد": "Download Android APK",
   "نسخة أندرويد تجريبية. لتلقي إشعارات الهاتف، استخدم تثبيت PWA حاليًا.": "Android beta. For phone notifications, use the PWA installation for now.",
+  "نسخة تجريبية. إذا ثبّت APK سابقًا فقد يلزم حذفه قبل تثبيت هذه النسخة بسبب اختلاف التوقيع؛ زامن بياناتك المحلية أولًا. إشعارات Android الأصلية قيد التفعيل، ويمكن استخدام PWA حاليًا.": "Android beta. An earlier APK may need to be uninstalled before this version because its signing key differs; sync local data first. Native push is being activated; PWA notifications remain available.",
   "خدمة إشعارات الهاتف قيد التجهيز": "Phone notifications are being prepared",
   "تحتاج إشعارات تطبيق أندرويد إلى تفعيل خدمة Firebase للمنصة. يمكنك متابعة الإشعارات من نسخة PWA حاليًا.": "Android app notifications need Firebase to be enabled. You can receive alerts through the PWA for now.",
   "الإشعارات محظورة على الهاتف": "Notifications are blocked on this phone",
