@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getGuardianPhoneSettings, saveGuardianPhoneSettings, testGuardianPhoneNotification, type GuardianPhoneSettings } from "@/lib/guardian-push";
+import { isNativeAndroid } from "@/lib/native-app";
 
 export default function GuardianPhonePushSettings({ enabled }: { enabled: boolean }) {
   const [settings, setSettings] = useState<GuardianPhoneSettings | null>(null);
@@ -38,7 +39,7 @@ export default function GuardianPhonePushSettings({ enabled }: { enabled: boolea
         </label>)}
       </div>
       <p className="text-xs leading-6 text-gray-500">يُستخدم صوت الهاتف المعتاد. يتحكم الهاتف في الصوت والاهتزاز والظهور على شاشة القفل. إعدادات الأنواع والخصوصية تطبق على أجهزتك المشتركة.</p>
-      <Button type="button" variant="outline" disabled={!enabled || busy} onClick={() => void test()}>اختبار العرض والصوت</Button>
+      <Button type="button" variant="outline" disabled={(!enabled && !isNativeAndroid()) || busy} onClick={() => void test()}>اختبار العرض والصوت</Button>
       <p className="text-xs text-gray-500">هذا الزر يختبر العرض على الجهاز؛ وصول تنبيه حقيقي يُتحقق منه بعد حفظ المعلم لسجل جديد.</p>
     </>}
     {message && <p role="status" className="text-sm text-[#173B2D]">{message}</p>}

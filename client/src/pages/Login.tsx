@@ -10,6 +10,7 @@ import {
   promptPwaInstall,
 } from "@/lib/pwa";
 import { useLocation } from "wouter";
+import { isNativeAndroid } from "@/lib/native-app";
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState("");
@@ -350,7 +351,7 @@ const Login: React.FC = () => {
             </Button>
           </form>
 
-          <div className="mt-5 space-y-3 border-t border-gray-100 pt-5 text-center">
+          {!isNativeAndroid() && <div className="mt-5 space-y-3 border-t border-gray-100 pt-5 text-center">
             <h2 className="text-sm font-bold text-[#0F5132]">{t.installOptions}</h2>
             {canInstall ? (
               <button type="button" onClick={() => void handleInstall()} disabled={isInstalling}
@@ -362,7 +363,7 @@ const Login: React.FC = () => {
               className="block w-full rounded-xl bg-[#0F5132] px-4 py-3 text-sm font-bold text-white hover:bg-[#0B4738]"
               aria-label={t.apkOption}>{t.apkOption}</a>
             <p className="text-xs leading-5 text-gray-500">{t.apkHint}</p>
-          </div>
+          </div>}
         </div>
       </div>
     </div>
