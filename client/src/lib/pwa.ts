@@ -1,3 +1,5 @@
+import { isNativeAndroid } from "./native-app";
+
 export const PWA_INSTALL_AVAILABLE_EVENT = "quranos:pwa-install-available";
 
 type InstallOutcome = "accepted" | "dismissed";
@@ -51,7 +53,7 @@ export async function promptPwaInstall(): Promise<InstallOutcome | "unavailable"
 }
 
 export function registerPwaServiceWorker() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isNativeAndroid()) return;
 
   registerInstallPromptListeners();
 

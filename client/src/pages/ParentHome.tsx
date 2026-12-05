@@ -1,4 +1,5 @@
 import GuardianPhonePushSettings from "@/components/GuardianPhonePushSettings";
+import { isNativeAndroid } from "@/lib/native-app";
 import { useCallback, useEffect, useState } from "react";
 import {
   BellOff,
@@ -34,7 +35,9 @@ function relationshipLabel(value: string): string {
 function pushStatusCopy(status: GuardianPushStatus | "checking") {
   if (status === "unconfigured") return {
     title: "خدمة إشعارات الهاتف قيد التجهيز",
-    description: "أعد فتح هذه الصفحة بعد قليل لإكمال التفعيل.",
+    description: isNativeAndroid()
+      ? "تحتاج إشعارات تطبيق أندرويد إلى تفعيل خدمة Firebase للمنصة. يمكنك متابعة الإشعارات من نسخة PWA حاليًا."
+      : "أعد فتح هذه الصفحة بعد قليل لإكمال التفعيل.",
   };
   if (status === "enabled") {
     return {
@@ -45,9 +48,10 @@ function pushStatusCopy(status: GuardianPushStatus | "checking") {
   }
   if (status === "denied") {
     return {
-      title: "الإشعارات محظورة في المتصفح",
-      description:
-        "يمكنك السماح بإشعارات QuranOS من إعدادات الموقع في المتصفح ثم المحاولة مجددًا.",
+      title: isNativeAndroid() ? "الإشعارات محظورة على الهاتف" : "الإشعارات محظورة في المتصفح",
+      description: isNativeAndroid()
+        ? "اسمح لإشعارات QuranOS من إعدادات التطبيقات في هاتفك ثم حاول مجددًا."
+        : "يمكنك السماح بإشعارات QuranOS من إعدادات الموقع في المتصفح ثم المحاولة مجددًا.",
     };
   }
   if (status === "unsupported") {

@@ -1,4 +1,6 @@
 import { getSupabaseClient } from "./supabase.ts";
+import { isNativeAndroid } from "./native-app.ts";
+import { disableNativeGuardianPush, enableNativeGuardianPush, getNativeGuardianPushStatus, showNativeTestNotification } from "./native-notifications.ts";
 
 // Public VAPID key only. V2 environments must configure the public/private pair
 // together. The matching private key belongs only in the server-side Edge
@@ -106,6 +108,7 @@ async function isSubscriptionOwnedByCurrentGuardian(
 }
 
 export async function getGuardianPushStatus(): Promise<GuardianPushStatus> {
+  if (isNativeAndroid()) return getNativeGuardianPushStatus();
   if (!supportsGuardianPush()) return "unsupported";
   if (Notification.permission === "denied") return "denied";
   const settings = await getGuardianPhoneSettings();
@@ -122,6 +125,7 @@ export async function getGuardianPushStatus(): Promise<GuardianPushStatus> {
 }
 
 export async function enableGuardianPush(): Promise<GuardianPushStatus> {
+  if (isNativeAndroid()) return enableNativeGuardianPush();
   if (!supportsGuardianPush()) return "unsupported";
 
   let permission = Notification.permission;
@@ -166,6 +170,7 @@ export async function enableGuardianPush(): Promise<GuardianPushStatus> {
 }
 
 export async function disableGuardianPush(): Promise<GuardianPushStatus> {
+  if (isNativeAndroid()) return disableNativeGuardianPush();
   if (!supportsGuardianPush()) return "unsupported";
 
   const registration = await navigator.serviceWorker.ready;
@@ -207,6 +212,7 @@ export async function saveGuardianPhoneSettings(settings: GuardianPhoneSettings)
   if (error) throw error;
 }
 export async function testGuardianPhoneNotification(settings: GuardianPhoneSettings): Promise<void> {
+  if (isNativeAndroid()) return showNativeTestNotification(settings.sound);
   if (Notification.permission !== "granted") throw new Error("push_permission_required");
   const registration = await navigator.serviceWorker.ready;
   await registration.showNotification("إشعار تجريبي من المدرسة", {

@@ -8,9 +8,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type {
+import {
   AuthError,
-  Session,
+  type Session,
   User,
   UserAttributes,
 } from "@supabase/supabase-js";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/authorization";
 import { getSupabaseClient } from "@/lib/supabase";
 import { cacheAuthorization, getCachedAuthorization } from "@/lib/offline-auth";
+import { revokeNativeTokenBeforeSignOut } from "@/lib/native-notifications";
 
 export type {
   School,
@@ -312,6 +313,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async (): Promise<AuthOperationResult> => {
+    try {
+      await revokeNativeTokenBeforeSignOut();
+    } catch {
+      return { error: new AuthError("تعذر إيقاف إشعارات هذا الهاتف. اتصل بالإنترنت ثم أعد تسجيل الخروج.") };
+    }
     const { error } = await clientState.client!.auth.signOut({ scope: "local" });
 
     if (!error) {
