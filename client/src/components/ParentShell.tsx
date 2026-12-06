@@ -150,18 +150,18 @@ export default function ParentShell({ children }: { children: ReactNode }) {
 
   return <ParentNavigationContext.Provider value={{ section, setSection }}>
     <div className="min-h-screen overflow-x-clip bg-[#F7F5EF] text-[#173B2D]" dir={direction}>
-      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-[#164F3B] bg-[#0B4738] px-3 text-white sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-1.5 border-b border-[#164F3B] bg-[#0B4738] px-2 text-white sm:px-5">
+        <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
           <button type="button" onClick={toggleExpanded} aria-expanded={expanded} aria-controls="parent-desktop-nav" aria-label={expanded ? "طي الشريط الجانبي" : "توسيع الشريط الجانبي"} className="hidden size-10 shrink-0 place-items-center rounded-lg text-white/90 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:grid">
             {expanded ? <CollapseIcon size={22} /> : <ExpandIcon size={22} />}
           </button>
           <button type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-label="فتح قائمة بوابة ولي الأمر" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:hidden"><Menu size={22} /></button>
-          <button type="button" onClick={() => navigate("/parent")} className="flex min-w-0 items-center gap-3 text-start">
-            {schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light className="max-w-[48vw] sm:max-w-[36vw]" /> : <img src="/pwa-icon-192.svg" alt="" className="size-9 shrink-0 rounded-lg bg-white object-cover" />}
-            <span className="min-w-0"><span className="block truncate text-xs font-extrabold">{t("parent.title")}</span><span className="block truncate text-[10px] text-white/70">{profile?.full_name?.trim() || user?.email || t("shell.account")}</span></span>
+          <button type="button" onClick={() => navigate("/parent")} className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5 text-start md:flex-row md:items-center md:gap-3">
+            {schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light className="w-full gap-1.5 md:w-auto md:max-w-[36vw]" /> : <img src="/pwa-icon-192.svg" alt="" className="size-6 shrink-0 rounded-lg bg-white object-cover md:size-9" />}
+            <span className="min-w-0 max-w-full"><span className="block truncate text-[11px] leading-tight font-extrabold md:text-xs">{t("parent.title")}</span><span className="hidden truncate text-[10px] text-white/70 md:block">{profile?.full_name?.trim() || user?.email || t("shell.account")}</span></span>
           </button>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <button type="button" onClick={() => navigate("/parent/notifications")} aria-label={t("parent.notifications")} className="relative grid size-10 place-items-center rounded-lg hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white"><Bell size={20}/>{unreadCount > 0 && <span className="absolute -end-1 -top-1 min-w-5 rounded-full bg-[#E3B854] px-1 text-center text-[10px] font-bold leading-5 text-[#173B2D]">{unreadCount > 99 ? "99+" : unreadCount}</span>}</button>
           <div className="rounded-lg bg-white text-[#173B2D]"><PreferencesDialog /></div>
           <span className="hidden border-s border-white/20 ps-3 text-sm font-extrabold sm:inline" dir="ltr">Quran<span className="text-[#E3B854]">OS</span></span>
@@ -179,10 +179,10 @@ export default function ParentShell({ children }: { children: ReactNode }) {
         <div className="flex min-h-12 items-center gap-2 border-b border-[#E2E9E3] bg-white px-4 text-sm text-[#607368] sm:px-6 md:px-8">
           <span>{t("parent.title")}</span><span aria-hidden="true" className="text-[#B9C7BE]">/</span><span className="font-bold text-[#173B2D]">{location === "/parent/notifications" ? t("parent.notifications") : currentStudentId ? sections.find(item => item.id === section)?.label : t("parent.children")}</span>
         </div>
-        <main className="min-w-0 px-4 py-5 pb-24 sm:px-6 md:px-8 md:py-7 md:pb-8"><div key={currency} className="mx-auto w-full max-w-7xl">{children}</div></main>
+        <main className="min-w-0 px-3 py-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 md:px-8 md:py-7 md:pb-8"><div key={currency} className="mx-auto w-full max-w-7xl">{children}</div></main>
       </div>
       <nav aria-label="أقسام بوابة ولي الأمر" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-[#DFE8E0] bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
-        {([{id:"children",label:t("parent.children"),icon:Home,active:location==="/parent",action:()=>navigate("/parent")},{id:"today",label:sections[0].label,icon:LayoutDashboard,active:Boolean(currentStudentId)&&section==="today",action:()=>selectedStudentId?openSection("today"):navigate("/parent")},{id:"notifications",label:t("parent.notifications"),icon:Bell,active:location==="/parent/notifications",action:()=>navigate("/parent/notifications")},{id:"more",label:t("shell.more"),icon:Menu,active:drawerOpen,action:()=>setDrawerOpen(true)}]).map(item=><button key={item.id} type="button" onClick={item.action} aria-current={item.active?"page":undefined} className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[10px] font-bold ${item.active?"bg-[#E9F4EC] text-[#17663B]":"text-[#607368]"}`}><item.icon size={20} aria-hidden="true"/><span className="max-w-full truncate">{item.label}</span></button>)}
+        {([{id:"children",label:t("parent.children"),icon:Home,active:location==="/parent",action:()=>navigate("/parent")},{id:"today",label:sections[0].label,icon:LayoutDashboard,active:Boolean(currentStudentId)&&section==="today",action:()=>selectedStudentId?openSection("today"):navigate("/parent")},{id:"notifications",label:t("parent.notifications"),icon:Bell,active:location==="/parent/notifications",action:()=>navigate("/parent/notifications")},{id:"more",label:t("shell.more"),icon:Menu,active:drawerOpen,action:()=>setDrawerOpen(true)}]).map(item=><button key={item.id} type="button" onClick={item.action} aria-current={item.active?"page":undefined} className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[11px] leading-tight font-bold ${item.active?"bg-[#E9F4EC] text-[#17663B]":"text-[#607368]"}`}><item.icon size={20} aria-hidden="true"/><span className="max-w-full whitespace-normal text-center break-words">{item.label}</span></button>)}
       </nav>
       {drawerOpen && <div className="fixed inset-0 z-50 md:hidden" role="presentation">
         <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق قائمة بوابة ولي الأمر" className="absolute inset-0 w-full bg-[#10261D]/50" />
