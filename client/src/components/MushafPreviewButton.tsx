@@ -205,7 +205,7 @@ export default function MushafPreviewButton({
       aria-label={`معاينة المصحف${studentName ? " للطالب " + studentName : ""}: سورة ${surahName} من الآية ${ayahStart} إلى ${ayahEnd}، التقييم ${ratingLabel}`}>
       <BookOpen className="shrink-0" size={compact ? 14 : 16} /><span className="break-words">معاينة المصحف</span>
     </button>
-    {open && createPortal(<div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#071b17]/85 sm:p-2" role="presentation"
+    {open && createPortal(<div className="fixed inset-0 z-[1000] pointer-events-auto flex items-center justify-center bg-[#071b17]/85 sm:p-2" role="presentation"
       onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="warsh-mushaf-preview-title"
         className="quranos-mobile-mushaf flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden bg-[#f8f6ee] sm:h-[98dvh] sm:w-[99vw] sm:rounded-2xl sm:border sm:border-white/20 sm:shadow-2xl" dir="rtl">
@@ -230,7 +230,7 @@ export default function MushafPreviewButton({
           <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= TOTAL_PAGES}
             className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border bg-white px-2 font-semibold disabled:opacity-40" aria-label="الصفحة التالية">التالي<ChevronLeft size={16} /></button>
         </div>
-        <div className={`grid min-h-0 flex-1 gap-2 overflow-auto p-2 lg:overflow-hidden lg:p-3 ${canAnnotate ? "lg:grid-cols-[minmax(175px,1fr)_minmax(0,3fr)_minmax(175px,1fr)]" : "grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden"}`}>
+        <div className={`grid min-h-0 flex-1 gap-2 p-2 lg:p-3 ${canAnnotate ? "overflow-auto lg:overflow-hidden lg:grid-cols-[minmax(175px,1fr)_minmax(0,3fr)_minmax(175px,1fr)]" : "grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden"}`}>
           {canAnnotate && <aside className="order-2 flex min-h-40 flex-col rounded-xl border border-emerald-900/10 bg-white p-3 lg:order-1 lg:min-h-0" aria-label="حاشية الملاحظات اليمنى">
             <h3 className="font-bold text-[#0B4738]">ملاحظات التسميع</h3>
             <p className="mb-3 text-xs text-gray-500">تُضاف إلى سجل الطالب عند حفظ الجلسة.</p>
