@@ -54,12 +54,13 @@ export default function PrepareTeacherOffline() {
         variant="outline"
         disabled={busy || !isOnline}
         onClick={() => void handlePrepare()}
-        className="h-9 gap-2 border-[#B8D2C1] bg-white text-[#0F5132] hover:bg-[#EAF3EC]"
+        className="h-9 gap-2 px-2 sm:px-3 border-[#B8D2C1] bg-white text-[#0F5132] hover:bg-[#EAF3EC]"
+        aria-label="تجهيز دون إنترنت"
         title="تحميل الحلقات والطلاب وسجلات الحفظ والحضور لهذا الجهاز"
       >
         {busy ? <Loader2 size={15} className="animate-spin" /> : !isOnline ? <WifiOff size={15} /> : <Download size={15} />}
         <span className="hidden sm:inline">{busy && progress ? `تجهيز ${progress.completed}/${progress.total}` : "تجهيز دون إنترنت"}</span>
-        <span className="sm:hidden">{busy ? "..." : "دون إنترنت"}</span>
+        <span className="sr-only">{busy ? "جارٍ التجهيز" : "دون إنترنت"}</span>
       </Button>
     </div>
   );

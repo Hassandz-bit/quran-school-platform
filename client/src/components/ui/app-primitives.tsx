@@ -22,7 +22,7 @@ export function PageHeader({
             {eyebrow}
           </p>
         )}
-        <h1 className="text-xl font-bold tracking-tight text-[#173B2D] sm:text-2xl">
+        <h1 className="break-words text-xl leading-snug font-bold tracking-tight text-[#173B2D] sm:text-2xl">
           {title}
         </h1>
         {description && (
@@ -44,9 +44,9 @@ export function SectionHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-3 flex items-center justify-between gap-3">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       <div className="min-w-0">
-        <h2 className="text-base font-bold text-[#173B2D]">{title}</h2>
+        <h2 className="break-words text-base leading-snug font-bold text-[#173B2D]">{title}</h2>
         {description && (
           <p className="mt-1 text-xs leading-5 text-[#718377]">{description}</p>
         )}
@@ -77,11 +77,11 @@ export function StatCard({
   hint?: string;
 }) {
   return (
-    <section className="min-w-0 rounded-2xl border border-[#E5EDE7] bg-white p-4 shadow-[0_1px_2px_rgba(23,59,45,0.04)]">
-      <div className="flex items-start justify-between gap-3">
+    <section className="min-w-0 rounded-2xl border border-[#E5EDE7] bg-white p-3 shadow-[0_1px_2px_rgba(23,59,45,0.04)] sm:p-4">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#718377]">{label}</p>
-          <p className="mt-2 break-words text-2xl font-extrabold text-[#173B2D]">
+          <p className="break-words text-xs leading-snug font-semibold text-[#718377]">{label}</p>
+          <p className="mt-2 break-words text-xl sm:text-2xl font-extrabold text-[#173B2D]">
             {value}
           </p>
           {hint && <p className="mt-1 text-xs text-[#718377]">{hint}</p>}

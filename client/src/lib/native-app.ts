@@ -23,6 +23,8 @@ export async function registerNativeAppHandlers() {
   if (!isNativeAndroid()) return;
 
   await App.addListener("backButton", ({ canGoBack }) => {
+    const mushafClose = document.querySelector<HTMLButtonElement>("[data-mushaf-close]");
+    if (mushafClose) { mushafClose.click(); return; }
     if (canGoBack && window.location.pathname !== "/login") {
       window.history.back();
     } else {

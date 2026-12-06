@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, Minus, Pencil, RotateCcw, X } from "lucide-react";
 import { getMemorizationRatingColor, getMemorizationRatingLabel } from "@/lib/memorization";
 import warshPages from "@/data/warsh-mushaf-pages.json";
@@ -126,8 +127,12 @@ export default function MushafPreviewButton({
   useEffect(() => {
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.querySelector<HTMLButtonElement>("[data-mushaf-close]")?.focus();
+    document.body.style.overflow = "hidden";
     document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
+    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener("keydown", closeOnEscape); previousFocus?.focus(); };
   }, [open]);
 
   const handleImageLoad = () => {
@@ -192,40 +197,40 @@ export default function MushafPreviewButton({
 
   return <>
     <button type="button" disabled={disabled || !validRange} onClick={openPreview}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg border font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex max-w-full min-w-0 items-center justify-center gap-1.5 rounded-lg border font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
         compact ? "min-h-10 w-full px-2 text-xs" : "min-h-10 px-3 text-sm"
       } ${rating === 1 ? "border-red-200 bg-red-50 text-red-800 hover:bg-red-100" :
         rating === 2 || rating === 3 ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100" :
           "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"}`}
       aria-label={`معاينة المصحف${studentName ? " للطالب " + studentName : ""}: سورة ${surahName} من الآية ${ayahStart} إلى ${ayahEnd}، التقييم ${ratingLabel}`}>
-      <BookOpen size={compact ? 14 : 16} />معاينة المصحف
+      <BookOpen className="shrink-0" size={compact ? 14 : 16} /><span className="break-words">معاينة المصحف</span>
     </button>
-    {open && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#071b17]/85 p-1 sm:p-2" role="presentation"
+    {open && createPortal(<div className="fixed inset-0 z-[1000] pointer-events-auto flex items-center justify-center bg-[#071b17]/85 sm:p-2" role="presentation"
       onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="warsh-mushaf-preview-title"
-        className="flex h-[98dvh] w-[99vw] flex-col overflow-hidden rounded-2xl border border-white/20 bg-[#f8f6ee] shadow-2xl" dir="rtl">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-emerald-900/10 bg-[#0B4738] px-4 py-2.5 text-white">
-          <div>
-            <h2 id="warsh-mushaf-preview-title" className="flex items-center gap-2 text-base font-bold sm:text-lg"><BookOpen size={20} />مصحف ورش الملون · بتوسط البدل</h2>
-            <p className="text-xs text-emerald-100">سورة {surahName}، الآيات {ayahStart}–{ayahEnd}{studentName ? ` · ${studentName}` : ""}</p>
+        className="quranos-mobile-mushaf flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden bg-[#f8f6ee] sm:h-[98dvh] sm:w-[99vw] sm:rounded-2xl sm:border sm:border-white/20 sm:shadow-2xl" dir="rtl">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-emerald-900/10 bg-[#0B4738] px-3 py-1.5 text-white">
+          <div className="min-w-0">
+            <h2 id="warsh-mushaf-preview-title" className="flex items-center gap-1.5 text-sm leading-snug font-bold sm:text-lg"><BookOpen className="shrink-0" size={17} />مصحف ورش · توسط البدل</h2>
+            <p className="break-words text-xs leading-snug text-emerald-100">سورة {surahName}، الآيات {ayahStart}–{ayahEnd}{studentName ? ` · ${studentName}` : ""}</p>
           </div>
-          <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 hover:bg-white/15" aria-label="إغلاق"><X size={21} /></button>
+          <button type="button" onClick={() => setOpen(false)} className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-white/15" data-mushaf-close aria-label="إغلاق"><X size={21} /></button>
         </header>
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 border-b border-amber-200 bg-amber-50 px-2 py-1 text-xs sm:text-sm">
           <span className="rounded-full border px-2 py-1 font-bold" style={{ color: ratingColor, borderColor: ratingColor }}>التقييم: {ratingLabel}</span>
           {pageRange && <span className="text-xs text-amber-950">صفحات المقطع: {pageRange.first === pageRange.last ? pageRange.first : `${pageRange.first}–${pageRange.last}`}</span>}
           <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border bg-white px-3 font-semibold disabled:opacity-40" aria-label="الصفحة السابقة"><ChevronRight size={16} />السابق</button>
-          <label className="flex items-center gap-2 font-semibold">صفحة
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border bg-white px-2 font-semibold disabled:opacity-40" aria-label="الصفحة السابقة"><ChevronRight size={16} />السابق</button>
+          <label className="flex items-center gap-1 font-semibold">صفحة
             <input type="number" min={1} max={TOTAL_PAGES} value={pageInput} onChange={event => handlePageInput(event.target.value)}
               onBlur={() => setPageInput(String(currentPage))}
               onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
-              className="h-9 w-20 rounded-lg border px-2 text-center" aria-label="الانتقال إلى صفحة محددة" />من {TOTAL_PAGES}
+              className="h-10 w-14 rounded-lg border px-1 text-center" aria-label="الانتقال إلى صفحة محددة" />من {TOTAL_PAGES}
           </label>
           <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= TOTAL_PAGES}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border bg-white px-3 font-semibold disabled:opacity-40" aria-label="الصفحة التالية">التالي<ChevronLeft size={16} /></button>
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border bg-white px-2 font-semibold disabled:opacity-40" aria-label="الصفحة التالية">التالي<ChevronLeft size={16} /></button>
         </div>
-        <div className={`grid min-h-0 flex-1 gap-2 overflow-auto p-2 lg:overflow-hidden lg:p-3 ${canAnnotate ? "lg:grid-cols-[minmax(175px,1fr)_minmax(0,3fr)_minmax(175px,1fr)]" : "grid-cols-1"}`}>
+        <div className={`grid min-h-0 flex-1 gap-2 p-2 lg:p-3 ${canAnnotate ? "overflow-auto lg:overflow-hidden lg:grid-cols-[minmax(175px,1fr)_minmax(0,3fr)_minmax(175px,1fr)]" : "grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden"}`}>
           {canAnnotate && <aside className="order-2 flex min-h-40 flex-col rounded-xl border border-emerald-900/10 bg-white p-3 lg:order-1 lg:min-h-0" aria-label="حاشية الملاحظات اليمنى">
             <h3 className="font-bold text-[#0B4738]">ملاحظات التسميع</h3>
             <p className="mb-3 text-xs text-gray-500">تُضاف إلى سجل الطالب عند حفظ الجلسة.</p>
@@ -234,17 +239,17 @@ export default function MushafPreviewButton({
               className="min-h-36 flex-1 resize-none rounded-lg border border-emerald-900/15 bg-[#fbfaf6] p-3 text-sm leading-7 outline-none focus:border-emerald-700" aria-label="ملاحظات المعلم في المصحف" />
             <span className="mt-2 text-left text-xs text-gray-500">{(notes ?? "").length}/1000</span>
           </aside>}
-          <main className="relative order-1 flex min-h-[50vh] items-center justify-center overflow-auto rounded-xl border border-amber-900/10 bg-[#e9e4d7] p-2 lg:order-2 lg:min-h-0" aria-label="صفحة المصحف الملون">
+          <main className={`relative order-1 flex min-w-0 items-center justify-center rounded-xl border border-amber-900/10 bg-[#e9e4d7] p-1 lg:order-2 ${canAnnotate ? "min-h-[50vh] overflow-auto lg:min-h-0" : "quranos-mushaf-reader min-h-0 overflow-hidden"}`} aria-label="صفحة المصحف الملون">
             {loading && <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-white/90 text-sm text-gray-600"><Loader2 className="animate-spin" size={28} />جارٍ تحميل الصفحة {currentPage}...</div>}
             {imageError ? <div className="flex flex-col items-center gap-3 p-6 text-center" role="alert">
               <BookOpen size={36} className="text-[#0B4738]" />
               <p className="text-sm">تعذر تحميل الصفحة {currentPage}. تحقق من الاتصال ثم أعد المحاولة.</p>
               <button type="button" onClick={() => { setImageError(false); setLoading(true); setRetryNonce(value => value + 1); }} className="rounded-lg bg-[#0B4738] px-4 py-2 text-sm font-bold text-white">إعادة المحاولة</button>
-            </div> : <div className="relative mx-auto w-fit shrink-0">
+            </div> : <div className="relative mx-auto w-fit max-w-full max-h-full">
               <img key={currentPage + "-" + retryNonce} src={pageImageUrl(currentPage)}
                 alt={`صفحة ${currentPage} من مصحف ورش عن نافع الملون بتوسط البدل`}
                 loading="eager" decoding="async" fetchPriority="high" onLoad={handleImageLoad} onError={handleImageError}
-                className="mx-auto block h-auto max-w-full object-contain shadow-lg lg:max-h-[75dvh]" />
+                className={`mx-auto block h-auto max-w-full object-contain shadow-lg ${canAnnotate ? "lg:max-h-[75dvh]" : ""}`} />
               {canAnnotate && !loading && <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="لوحة الكتابة على المصحف"
                 className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
                 onPointerDown={beginStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke}>
@@ -270,10 +275,11 @@ export default function MushafPreviewButton({
             <p className="mt-auto rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-900">الرسوم على الصفحة مؤقتة لهذه المعاينة؛ الملاحظات المكتوبة تُحفظ عند حفظ السجل.</p>
           </aside>}
         </div>
-        <footer className="flex shrink-0 flex-wrap justify-between gap-1 border-t border-emerald-900/10 bg-white px-4 py-2 text-xs text-gray-500">
-          <span>الصفحة {currentPage} من {TOTAL_PAGES}</span><span>مصحف التجويد الملون · ورش عن نافع · طريق الأزرق · توسط البدل</span>
+        {!canAnnotate && notes?.trim() && <details className="max-h-[25dvh] shrink-0 overflow-auto border-t bg-white px-3 py-1 text-sm"><summary className="cursor-pointer font-bold">مواضع التركيز والملاحظات</summary><p className="whitespace-pre-wrap break-words py-2">{notes}</p></details>}
+        <footer className="flex shrink-0 flex-wrap justify-between gap-1 border-t border-emerald-900/10 bg-white px-3 py-1 text-xs text-gray-500">
+          <span>الصفحة {currentPage} من {TOTAL_PAGES}</span><span className="hidden sm:inline">مصحف التجويد الملون · ورش عن نافع · طريق الأزرق · توسط البدل</span>
         </footer>
       </section>
-    </div>}
+    </div>, document.body)}
   </>;
 }
