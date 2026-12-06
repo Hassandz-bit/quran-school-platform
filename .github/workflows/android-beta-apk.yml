@@ -1,10 +1,10 @@
 name: Android beta APK
 on:
   push:
-    branches: [feat/android-capacitor]
+    branches: [build/android-responsive-176]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,7 +27,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://dexquxtymmoyfzehjicf.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_1rXba7Pv5jhXKA5rrveayA_mnmj09W0
-        run: pnpm exec vite build
+        run: pnpm run build
       - run: npm ci --prefix mobile
       - run: npm run android:init --prefix mobile
       - name: Build installable beta
@@ -36,10 +36,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../../quranos-android-beta.apk
-      - name: Publish first beta APK
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify APK and record checksum
         run: |
-          if ! gh release view android-beta >/dev/null 2>&1; then
-            gh release create android-beta quranos-android-beta.apk --target "$GITHUB_SHA" --prerelease --title 'QuranOS Android beta' --notes 'Experimental Android APK. Phone notifications currently work through PWA installation. This beta has not been verified on a physical Android device.'
-          fi
+          test -s quranos-android-beta.apk
+          sha256sum quranos-android-beta.apk | tee quranos-android-beta.apk.sha256
+          sdk_build_tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$sdk_build_tools" verify --verbose --print-certs quranos-android-beta.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quranos-android-responsive-176
+          path: |
+            quranos-android-beta.apk
+            quranos-android-beta.apk.sha256
+          if-no-files-found: error
