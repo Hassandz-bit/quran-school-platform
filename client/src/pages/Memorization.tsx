@@ -1,3 +1,4 @@
+import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
   useEffect,
@@ -992,27 +993,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               </select>
             </label>
 
-            <label className="space-y-2">
-              <span className="text-sm font-semibold text-[#2C3E50]">
-                الحلقة
-              </span>
-              <select
-                value={classId}
-                onChange={event => setClassId(event.target.value)}
-                disabled={availableClasses.length === 0}
-                className="h-11 w-full rounded-md border border-gray-200 bg-white px-3 text-sm outline-none focus:border-[#0B4738] focus:ring-2 focus:ring-[#0B4738]/15 disabled:bg-gray-100"
-              >
-                {availableClasses.length === 0 && (
-                  <option value="">لا توجد حلقات ضمن هذا الفرع</option>
-                )}
-                {availableClasses.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                    {item.scheduleLabel ? ` — ${item.scheduleLabel}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <HierarchyClassPicker classes={availableClasses} value={classId} onChange={setClassId} />
 
             <fieldset hidden={section === "group"} className="min-w-0 space-y-2">
               <legend className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">
