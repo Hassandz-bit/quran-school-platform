@@ -5,7 +5,7 @@ const page = readFileSync(new URL("../client/src/pages/ParentStudent.tsx", impor
 const shell = readFileSync(new URL("../client/src/components/ParentShell.tsx", import.meta.url), "utf8");
 const mushaf = readFileSync(new URL("../client/src/components/MushafPreviewButton.tsx", import.meta.url), "utf8");
 test("parent portal keeps child sections in a collapsible shell navigation", () => {
-  for (const label of ["محصلة اليوم", "الحضور والغيابات", "الحفظ والمراجعة", "المسار الدراسي", "المستحقات"]) assert.ok(shell.includes(label));
+  for (const label of ["محصلة اليوم", "الحضور والانضباط", "الملخص الذكي", "حفظ الجديد", "التسميع الجديد", "المراجعة", "التقييمات", "خريطة التقييم القرآني", "التكليفات", "المسار الدراسي", "المستحقات"]) assert.ok(shell.includes(label));
   assert.match(shell, /<header className="sticky top-0[^"]*h-16/);
   assert.match(shell, /fixed bottom-0 top-16/);
   assert.match(shell, /aria-controls="parent-desktop-nav"/);
@@ -48,4 +48,16 @@ test("Mushaf reader escapes the shell stacking context and locks background scro
 test("mobile shell allows bottom navigation labels to wrap", () => {
   assert.match(shell, /max-w-full whitespace-normal text-center break-words/);
   assert.match(shell, /pb-\[calc\(7rem\+env\(safe-area-inset-bottom\)\)\]/);
+});
+
+test("guardian sections isolate record types, attendance, summaries and assignments", () => {
+  assert.match(page, /sessionType === "new_hifz"\) return "hifz"/);
+  assert.match(page, /sessionType === "new_memorization"\) return "recitation"/);
+  assert.match(page, /sessionType === "near_revision" \|\| sessionType === "distant_revision"\) return "revision"/);
+  assert.match(page, /parentRecordSection\(r.sessionType\) === tab/);
+  assert.match(page, /attendance=\{null\} memorization=\{data.memorizationRecords\}/);
+  assert.match(page, /attendance=\{data.attendanceRecords\} memorization=\{null\}/);
+  assert.match(page, /tab === "assignments"/);
+  assert.match(page, /mode === "map"/);
+  assert.doesNotMatch(page, /hidden=\{tab !== "quran"\}/);
 });
