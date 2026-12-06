@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Bell, BookOpenCheck, CalendarCheck2, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import { useLocation } from "wouter";
 import PreferencesDialog from "@/components/PreferencesDialog";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,8 +15,14 @@ const STUDENT_KEY = "quranos:parent-student";
 const SIDEBAR_KEY = "quranos:parent-sidebar-expanded";
 const sections = [
   { id: "today", label: "محصلة اليوم", icon: LayoutDashboard },
-  { id: "attendance", label: "الحضور والغيابات", icon: CalendarCheck2 },
-  { id: "quran", label: "الحفظ والمراجعة", icon: BookOpenCheck },
+  { id: "attendance", label: "الحضور والانضباط", icon: CalendarCheck2 },
+  { id: "quran", label: "الملخص الذكي", icon: Brain },
+  { id: "hifz", label: "حفظ الجديد", icon: BookOpen },
+  { id: "recitation", label: "التسميع الجديد", icon: Mic },
+  { id: "revision", label: "المراجعة", icon: Repeat },
+  { id: "assessment", label: "التقييمات", icon: Star },
+  { id: "quran-map", label: "خريطة التقييم القرآني", icon: BookOpenCheck },
+  { id: "assignments", label: "التكليفات", icon: ClipboardList },
   { id: "school", label: "المسار الدراسي", icon: GraduationCap },
   { id: "finance", label: "المستحقات", icon: CircleDollarSign },
 ] as const;
@@ -48,7 +54,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const [linkedStudents, setLinkedStudents] = useState<ParentStudent[]>([]);
   const [guardianSchoolLogo, setGuardianSchoolLogo] = useState<{ schoolId: string; path: string | null } | null>(null);
   const currentStudentId = studentFromPath(location);
-  const selectedStudentId = currentStudentId || lastStudentId;
+  const selectedStudentId = currentStudentId || (linkedStudents.some(item => item.studentId === lastStudentId) ? lastStudentId : linkedStudents.length === 1 ? linkedStudents[0].studentId : "");
   const selectedStudent = linkedStudents.find(item => item.studentId === selectedStudentId);
   const visibleSchool = selectedStudent ?? (linkedStudents.length && linkedStudents.every(item => item.schoolId === linkedStudents[0].schoolId) ? linkedStudents[0] : null);
   const schoolName = visibleSchool?.schoolName;
@@ -116,6 +122,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const openSection = (next: ParentSection) => {
     setSection(next);
     setDrawerOpen(false);
+    window.scrollTo({ top: 0, behavior: "auto" });
     if (selectedStudentId && currentStudentId !== selectedStudentId) {
       setLocation(`/parent/students/${encodeURIComponent(selectedStudentId)}`);
     }
@@ -133,7 +140,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
       aria-label={compact ? label : undefined} title={compact ? label : undefined}
       className={`relative flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-start text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${compact ? "justify-center" : ""} ${active ? "bg-white/15 text-white ring-1 ring-inset ring-white/15 before:absolute before:inset-y-2 before:start-0 before:w-1 before:rounded-full before:bg-[#E3B854]" : "text-white/80 hover:bg-white/10 hover:text-white"}`}>
       <Icon size={19} className="shrink-0" aria-hidden="true" />
-      {!compact && <span className="min-w-0 flex-1 truncate">{label}</span>}
+      {!compact && <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{label}</span>}
       {Boolean(badge) && <span className="flex min-w-5 items-center justify-center rounded-full bg-[#E3B854] px-1 text-[10px] font-bold leading-5 text-[#173B2D]">{(badge ?? 0) > 99 ? "99+" : badge}</span>}
     </button>
   );
@@ -142,7 +149,11 @@ export default function ParentShell({ children }: { children: ReactNode }) {
     {selectedStudentId && <>
       {!compact && <p className="px-3 pb-1 pt-5 text-[11px] font-bold text-[#D7C78A]">ملف الابن</p>}
       {compact && <div className="my-3 border-t border-white/20" />}
-      {sections.map(item => navButton(item.label, item.icon, Boolean(currentStudentId) && section === item.id, () => openSection(item.id), compact))}
+      {sections.map((item, index) => <div key={item.id}>
+        {index === 2 && (!compact ? <p className="px-3 pb-1 pt-4 text-[11px] font-bold text-[#D7C78A]">المتابعة القرآنية</p> : <div className="my-2 border-t border-white/20" />)}
+        {index === 9 && (!compact ? <p className="px-3 pb-1 pt-4 text-[11px] font-bold text-[#D7C78A]">المتابعة المدرسية</p> : <div className="my-2 border-t border-white/20" />)}
+        {navButton(item.label, item.icon, Boolean(currentStudentId) && section === item.id, () => openSection(item.id), compact)}
+      </div>)}
     </>}
     <div className="my-3 border-t border-white/20" />
     {navButton(t("parent.notifications"), Bell, location === "/parent/notifications", () => navigate("/parent/notifications"), compact, unreadCount)}
@@ -187,11 +198,11 @@ export default function ParentShell({ children }: { children: ReactNode }) {
       {drawerOpen && <div className="fixed inset-0 z-50 md:hidden" role="presentation">
         <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق قائمة بوابة ولي الأمر" className="absolute inset-0 w-full bg-[#10261D]/50" />
         <aside role="dialog" aria-modal="true" aria-label="قائمة بوابة ولي الأمر" className={`absolute inset-y-0 flex w-[min(20rem,86vw)] flex-col bg-[#0B4738] p-4 shadow-2xl ${direction === "rtl" ? "right-0" : "left-0"}`}>
-          <div className="mb-7 flex items-center justify-between gap-3">
-            <span className="flex items-center gap-3 text-sm font-extrabold text-white">{schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light /> : <><img src="/pwa-icon-192.svg" alt="" className="size-10 rounded-xl" />{t("parent.title")}</>}</span>
-            <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق القائمة" className="grid size-10 place-items-center rounded-xl text-white hover:bg-white/10"><X size={20} /></button>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-3 text-sm font-extrabold text-white">{schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light /> : <><img src="/pwa-icon-192.svg" alt="" className="size-10 rounded-xl" />{t("parent.title")}</>}</span>
+            <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق القائمة" className="grid size-10 shrink-0 place-items-center rounded-xl text-white hover:bg-white/10"><X size={20} /></button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">{navigation(false)}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{navigation(false)}</div>
           <button type="button" onClick={() => void handleSignOut()} disabled={isSigningOut} className="mt-4 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-white/80 hover:bg-red-400/15"><LogOut size={19} />{t("shell.signOut")}</button>
         </aside>
       </div>}
