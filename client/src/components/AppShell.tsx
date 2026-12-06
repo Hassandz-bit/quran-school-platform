@@ -151,7 +151,7 @@ function NavigationList({
                     )}
                   >
                     <Icon size={19} className="shrink-0" aria-hidden="true" />
-                    {!compact && <span className="truncate">{item.label}</span>}
+                    {!compact && <span className="min-w-0 whitespace-normal break-words leading-snug">{item.label}</span>}
                   </button>
                 );
               })}
