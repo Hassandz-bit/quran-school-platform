@@ -464,8 +464,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             : sidebarExpanded ? "md:ml-64" : "md:ml-20"
         )}
       >
-        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-[#E2E9E3] bg-[#FDFEFA]/95 px-4 backdrop-blur md:px-7">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-1 border-b border-[#E2E9E3] bg-[#FDFEFA]/95 px-2 backdrop-blur md:px-7">
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -474,19 +474,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
             >
               <Menu size={21} aria-hidden="true" />
             </button>
-            <div className="flex min-w-0 items-center gap-2">
-              <SchoolIdentity name={school?.name ?? fallbackSchoolName} logoUrl={schoolLogoUrl} size="sm" className="max-w-[40vw] sm:max-w-[28vw]" />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-extrabold text-[#173B2D]">
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5 md:flex-row md:items-center md:gap-2">
+              <SchoolIdentity name={school?.name ?? fallbackSchoolName} logoUrl={schoolLogoUrl} size="sm" className="w-full gap-1.5 md:w-auto md:max-w-[28vw]" />
+              <div className="min-w-0 max-w-full">
+                <p className="truncate text-xs leading-tight font-extrabold md:text-sm text-[#173B2D]">
                   {activeRoleCodes.includes("teacher") ? t("teacher.title") : currentPageLabel}
                 </p>
-                <p className="truncate text-[11px] text-[#718377]">
+                <p className="hidden truncate text-[11px] text-[#718377] md:block">
                   {profile?.full_name?.trim() || user?.email || t("shell.account")}
                 </p>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <PrepareTeacherOffline />
             <PreferencesDialog />
             <span className="hidden rounded-full bg-[#F3E8C6] px-3 py-1 text-xs font-extrabold text-[#0F5132] sm:inline" dir="ltr">
@@ -514,20 +514,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => navigate(item.path)}
                 className={cn(
-                  "flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F855A]",
+                  "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] leading-tight font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F855A]",
                   active ? "bg-[#E9F4EC] text-[#17663B]" : "text-[#718377]"
                 )}
                 aria-current={active ? "page" : undefined}
               >
                 <Icon size={19} aria-hidden="true" />
-                <span className="max-w-full truncate">{item.label}</span>
+                <span className="max-w-full whitespace-normal break-words text-center">{item.label}</span>
               </button>
             );
           })}
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-bold text-[#718377] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F855A]"
+            className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] leading-tight font-bold text-[#718377] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F855A]"
             aria-label={t("shell.more")}
           >
             <MoreHorizontal size={21} aria-hidden="true" />
