@@ -28,7 +28,7 @@ export async function fetchClassHierarchy(client:SupabaseClient,schoolId:string,
   type Joined={id:string;duwam_id:string|null;duwams:{id:string;name:string;category_id:string|null;class_categories:{id:string;name:string}|null}|null};
   for(const row of (data??[]) as unknown as Joined[]){
    const d=row.duwams; const c=d?.class_categories;
-   if(!classIds.includes(row.id)) continue;
+   if(!classIds.includes(row.id) || !d?.id) continue;
    result.set(row.id,{duwamId:d?.id??null,duwamName:d?.name??null,categoryId:c?.id??null,categoryName:c?.name??null});
   }
  }catch{/* Preserve legacy class selection if metadata is unavailable. */}
