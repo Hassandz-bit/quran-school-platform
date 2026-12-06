@@ -2,6 +2,20 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "تم حفظ الفئة.": "Category saved.",
+  "تعذر حفظ الفئة. تحقق من الاسم والصلاحيات.": "Could not save category. Check name and permissions.",
+  "إدارة الفروع والفئات والدوامات والحلقات": "Manage branches, categories, schedules and classes",
+  "أضف الفئة داخل الفرع، ثم الدوام داخل الفئة، ثم اربط الحلقات بالدوام.": "Add categories to a branch, create schedules in each category, and assign classes.",
+  "إدارة الفئات": "Manage categories",
+  "اسم الفئة": "Category name",
+  "إضافة فئة": "Add category",
+  "فئة الدوام": "Schedule category",
+  "دون تصنيف": "Uncategorized",
+  "تصفية الدوامات حسب الفئة": "Filter schedules by category",
+  "ربط الحلقات بالدوام": "Assign classes to schedules",
+  "تنظيم الحلقة": "Class hierarchy",
+  "تعذر تحميل الفئات والدوامات. يمكن تسجيل الحلقة دون تصنيف.": "Hierarchy unavailable. You can create an unassigned class.",
+  "تُعتمد أيام وتوقيت الدوام المحدد تلقائيًا.": "The selected schedule determines the days and times.",
 
   "تصفية السجلات": "Filter records",
   "الحضور والانضباط": "Attendance and punctuality",
