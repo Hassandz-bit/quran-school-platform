@@ -31,6 +31,8 @@
 
   html {
     font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   h1,
@@ -229,4 +231,12 @@
       max-width: 1280px; /* Standard content width */
     }
   }
+}
+
+/* Mobile reader is mounted outside the page stacking context. Keep the entire
+   scanned page visible without stretching or clipping its aspect ratio. */
+.quranos-mushaf-reader { container-type: size; }
+.quranos-mushaf-reader img { max-height: calc(100dvh - 11rem); max-height: 100cqh; max-width: 100%; width: auto; height: auto; object-fit: contain; }
+@media (max-width: 767px) {
+  .quranos-mobile-mushaf { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 }
