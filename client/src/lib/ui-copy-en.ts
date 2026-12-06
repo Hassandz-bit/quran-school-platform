@@ -2,6 +2,11 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "لا يوجد تقييم مسجل": "No recorded assessment",
+  "جارٍ التجهيز": "Preparing",
+  "مواضع التركيز والملاحظات": "Focus areas and notes",
+  "مصحف ورش · توسط البدل": "Warsh Mushaf · medium madd al-badal",
+
   "اختر طريقة تثبيت المنصة": "Choose how to install",
   "تثبيت PWA": "Install PWA",
   "على أندرويد: قائمة المتصفح ← تثبيت التطبيق. على آيفون: مشاركة ← إضافة إلى الشاشة الرئيسية.": "Android: browser menu → Install app. iPhone: Share → Add to Home Screen.",
