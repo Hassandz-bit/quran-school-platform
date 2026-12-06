@@ -461,6 +461,9 @@ function Router() {
             </Shell>
           </AcademicReportsRoute>
         </Route>
+        {(["hifz", "recitation", "revision", "assessment", "group"] as const).map(section => <Route key={section} path={`/memorization/${section}`}>
+          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key={section} section={section} /></Suspense></Shell></MemorizationRoute>
+        </Route>)}
         <Route path="/memorization">
           <MemorizationRoute>
             <Shell>
