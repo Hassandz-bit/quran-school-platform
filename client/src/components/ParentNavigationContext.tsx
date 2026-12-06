@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-export type ParentSection = "today" | "attendance" | "quran" | "school" | "finance";
+export type ParentSection = "today" | "attendance" | "quran" | "hifz" | "recitation" | "revision" | "assessment" | "quran-map" | "assignments" | "school" | "finance";
 
 export const ParentNavigationContext = createContext<{
   section: ParentSection;
