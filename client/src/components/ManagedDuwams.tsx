@@ -19,6 +19,7 @@ export default function ManagedDuwams({ schoolId, branches, classes, onBranchesC
   const [branchId, setBranchId] = useState("");
   const [items, setItems] = useState<Duwam[]>([]);
   const [categories, setCategories] = useState<ClassCategory[]>([]);
+  const [categoryUnavailable, setCategoryUnavailable] = useState(false);
   const [categoryName, setCategoryName] = useState("");
   const [categoryEditing, setCategoryEditing] = useState<string | undefined>();
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -44,10 +45,10 @@ export default function ManagedDuwams({ schoolId, branches, classes, onBranchesC
         target_school_id: schoolId, target_branch_id: branchId, target_permission_code: "classes.manage",
       });
       if (error) throw error;
-      const [nextItems, nextCategories] = await Promise.all([fetchBranchDuwams(schoolId, branchId), fetchCategories(schoolId, branchId)]);
+      const [nextItems, nextCategories] = await Promise.all([fetchBranchDuwams(schoolId, branchId), fetchCategories(schoolId, branchId).catch(() => null)]);
       if (version !== loadVersion.current) return;
       setCanManage(data === true);
-      setItems(nextItems); setCategories(nextCategories);
+      setItems(nextItems); setCategories(nextCategories ?? []); setCategoryUnavailable(nextCategories === null);
     } catch (error) {
       if (version !== loadVersion.current) return;
       setCategories([]);
@@ -59,7 +60,7 @@ export default function ManagedDuwams({ schoolId, branches, classes, onBranchesC
 
   useEffect(() => { setCanManage(false); setItems([]); setCategories([]); setForm(emptyForm); setEditing(null); setCategoryName(""); setCategoryEditing(undefined); setCategoryFilter("all"); void load(); return () => {loadVersion.current += 1;}; }, [load]);
   const handleCategorySave = async () => {
-    if (!canManage || !branchId || categoryBusy) return;
+    if (!canManage || !branchId || categoryBusy || categoryUnavailable) return;
     setCategoryBusy(true);
     try { const category = await saveCategory(schoolId, branchId, categoryName, categoryEditing); setCategoryName(""); setCategoryEditing(undefined); setForm(current => ({...current, categoryId: category.id})); await load(); toast.success(ar ? "تم حفظ الفئة." : "Category saved."); }
     catch { toast.error(ar ? "تعذر حفظ الفئة. تحقق من الاسم والصلاحيات." : "Could not save category. Check name and permissions."); }
@@ -103,8 +104,9 @@ export default function ManagedDuwams({ schoolId, branches, classes, onBranchesC
     if (!branchId) return;
     setBusy(true);
     try {
-      if (editing) await updateBranchDuwam(schoolId, branchId, editing, form);
-      else await createBranchDuwam(schoolId, branchId, form);
+      const input = {...form, categoryId: categoryUnavailable ? undefined : form.categoryId};
+      if (editing) await updateBranchDuwam(schoolId, branchId, editing, input);
+      else await createBranchDuwam(schoolId, branchId, input);
       toast.success(ar ? "تم حفظ الدوام." : "Duwam saved.");
       reset(); await load();
     } catch (error) {
@@ -131,7 +133,7 @@ export default function ManagedDuwams({ schoolId, branches, classes, onBranchesC
   const disable = async (item: Duwam) => {
     setBusy(true);
     try {
-      await updateBranchDuwam(schoolId, branchId, item.id, { name: item.name, categoryId: item.categoryId, studyDays: item.studyDays, startTime: item.startTime, endTime: item.endTime, status: "inactive" });
+      await updateBranchDuwam(schoolId, branchId, item.id, { name: item.name, categoryId: categoryUnavailable ? undefined : item.categoryId, studyDays: item.studyDays, startTime: item.startTime, endTime: item.endTime, status: "inactive" });
       toast.success(ar ? "تم تعطيل الدوام." : "Duwam disabled.");
       await load();
     } catch { toast.error(ar ? "تعذر تعطيل الدوام." : "Could not disable duwam."); }
@@ -157,8 +159,9 @@ export default function ManagedDuwams({ schoolId, branches, classes, onBranchesC
       </label>
       {branchId && !canManage && <p className="text-sm text-amber-700">{ar ? "العرض أو الإدارة غير متاحين دون صلاحية classes.manage." : "Management requires classes.manage permission."}</p>}
       {branchId && canManage && <>
+        {categoryUnavailable ? <p role="status" className="text-sm text-amber-700">{ar ? "إدارة الفئات غير متاحة حاليًا. يمكنك متابعة إدارة الدوامات الحالية." : "Categories are currently unavailable. Existing schedules can still be managed."}</p> : <>
         <div className="rounded-xl border bg-[#F7FAF7] p-3 space-y-3"><h3 className="font-bold">{ar ? "إدارة الفئات" : "Manage categories"}</h3><div className="flex flex-wrap items-end gap-2"><label className="flex-1 min-w-[12rem] text-sm">{ar ? "اسم الفئة" : "Category name"}<Input value={categoryName} onChange={e=>setCategoryName(e.target.value)} maxLength={120}/></label><Button disabled={categoryBusy || categoryName.trim().length < 2} onClick={()=>void handleCategorySave()}>{categoryEditing ? (ar ? "حفظ التعديل" : "Save changes") : (ar ? "إضافة فئة" : "Add category")}</Button>{categoryEditing && <Button variant="outline" onClick={()=>{setCategoryEditing(undefined);setCategoryName("");}}>{ar?"إلغاء":"Cancel"}</Button>}</div><div className="flex flex-wrap gap-2">{categories.map(category=><Button key={category.id} size="sm" variant="outline" onClick={()=>{setCategoryEditing(category.id);setCategoryName(category.name);}}>{category.name} · {ar?"تعديل":"Edit"}</Button>)}</div></div>
-        <label className="block text-sm font-semibold">{ar ? "فئة الدوام" : "Schedule category"}<select className="mt-1 h-10 w-full rounded-md border bg-white px-2" value={form.categoryId} onChange={e=>setForm(current=>({...current,categoryId:e.target.value}))}><option value="">{ar?"دون تصنيف":"Uncategorized"}</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label className="block text-sm font-semibold">{ar ? "فئة الدوام" : "Schedule category"}<select className="mt-1 h-10 w-full rounded-md border bg-white px-2" value={form.categoryId} onChange={e=>setForm(current=>({...current,categoryId:e.target.value}))}><option value="">{ar?"دون تصنيف":"Uncategorized"}</option>{categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label></>}
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">{ar ? "اسم الدوام" : "Duwam name"}<Input value={form.name} onChange={event => setForm(current => ({ ...current, name: event.target.value }))} maxLength={120} /></label>
           <div className="grid grid-cols-2 gap-2">
