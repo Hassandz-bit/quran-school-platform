@@ -30,3 +30,22 @@ test("sibling selection retains guardian-scoped loading and ignores obsolete req
   assert.match(page, /requestVersion\.current/);
   assert.match(page, /student\?\.studentId !== studentId/);
 });
+
+test("mobile Quran units keep details outside the numbered grid", () => {
+  assert.match(page, /grid grid-cols-5 gap-1.5 sm:grid-cols-10/);
+  assert.match(page, /aria-pressed=\{active\}/);
+  assert.match(page, /setSelectedUnit\(active \? null/);
+  assert.match(page, /ref=\{unitDetailsRef\}/);
+  assert.doesNotMatch(page, /<details key=\{number\}/);
+});
+test("Mushaf reader escapes the shell stacking context and locks background scrolling", () => {
+  assert.match(mushaf, /createPortal\(/);
+  assert.match(mushaf, /document\.body\)\}/);
+  assert.match(mushaf, /document\.body\.style\.overflow = "hidden"/);
+  assert.match(mushaf, /quranos-mushaf-reader min-h-0/);
+  assert.match(mushaf, /data-mushaf-close/);
+});
+test("mobile shell allows bottom navigation labels to wrap", () => {
+  assert.match(shell, /max-w-full whitespace-normal text-center break-words/);
+  assert.match(shell, /pb-\[calc\(7rem\+env\(safe-area-inset-bottom\)\)\]/);
+});
