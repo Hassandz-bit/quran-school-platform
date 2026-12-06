@@ -83,6 +83,7 @@ type ParentQuranGroupBy = "surah" | "juz" | "hizb" | "session";
 
 function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] }) {
   const [groupBy, setGroupBy] = useState<ParentQuranGroupBy>("surah");
+  const [selectedUnit, setSelectedUnit] = useState<{ unit: "juz" | "hizb"; number: number } | null>(null);
   const analysis = useMemo(() => {
     const latestMemorized = new Map<string, string>();
     const latestReviewed = new Map<string, string>();
@@ -218,17 +219,25 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
         <div className="flex flex-wrap gap-2">{MEMORIZATION_RATING_OPTIONS.map(option => <span key={option.value} className="inline-flex items-center gap-1 text-xs"><span className="size-3 rounded" style={{backgroundColor:getMemorizationRatingColor(option.value)}} />{option.label}</span>)}</div>
         {(["juz","hizb"] as const).map(unit => <div key={unit} className="space-y-2">
           <h4 className="text-sm font-semibold">{unit === "juz" ? "الأجزاء" : "الأحزاب"}</h4>
-          <div className="grid grid-cols-6 gap-1 sm:grid-cols-10">
+          <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
             {Array.from({length:unit === "juz" ? 30 : 60},(_,index) => {
               const number = index+1;
-              const matching = records.filter(r => r.rating >= 1 && r.rating <= 5 && getQuranDivisionsForRange(unit,r.surahNumber,r.ayahStart,r.ayahEnd).includes(number)).sort((a,b)=>b.date.localeCompare(a.date));
-              const latest = matching[0];
-              return <details key={number} className="relative rounded border bg-white p-1 text-center">
-                <summary className="cursor-pointer list-none rounded p-2 text-xs font-bold" style={{borderBottom:"4px solid "+getMemorizationRatingColor(latest?.rating ?? 0)}}>{number}</summary>
-                <div className="relative z-10 space-y-1 text-xs"><p>{latest ? memorizationGradeLabel(latest.rating) : "غير محدد"}</p>{latest && <><p>سورة {surahName(latest.surahNumber)} · {latest.ayahStart}–{latest.ayahEnd}</p><MushafPreviewButton compact surahNumber={latest.surahNumber} surahName={surahName(latest.surahNumber)} ayahStart={latest.ayahStart} ayahEnd={latest.ayahEnd} rating={latest.rating}/></>}</div>
-              </details>;
+              const latest = records.filter(r => r.rating >= 1 && r.rating <= 5 && getQuranDivisionsForRange(unit,r.surahNumber,r.ayahStart,r.ayahEnd).includes(number)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+              const active = selectedUnit?.unit === unit && selectedUnit.number === number;
+              return <button key={number} type="button" aria-pressed={active} aria-label={`${unit === "juz" ? "الجزء" : "الحزب"} ${number}، ${latest ? memorizationGradeLabel(latest.rating) : "غير محدد"}`}
+                onClick={() => setSelectedUnit(active ? null : {unit, number})}
+                className={`min-h-11 min-w-0 rounded-lg border-b-4 bg-white px-1 py-2 text-center text-sm font-bold ${active ? "ring-2 ring-emerald-700" : "border"}`}
+                style={{borderBottomColor:getMemorizationRatingColor(latest?.rating ?? 0)}}>{number}</button>;
             })}
           </div>
+          {selectedUnit?.unit === unit && (() => {
+            const latest = records.filter(r => r.rating >= 1 && r.rating <= 5 && getQuranDivisionsForRange(unit,r.surahNumber,r.ayahStart,r.ayahEnd).includes(selectedUnit.number)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+            return <article className="min-w-0 space-y-2 rounded-xl border bg-white p-3" aria-live="polite">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-sm font-bold">{unit === "juz" ? "الجزء" : "الحزب"} {selectedUnit.number}</h5><button type="button" onClick={() => setSelectedUnit(null)} className="rounded-lg border px-3 py-1 text-xs">إغلاق</button></div>
+              <p className="text-sm">{latest ? memorizationGradeLabel(latest.rating) : "لا يوجد تقييم مسجل"}</p>
+              {latest && <><p className="break-words text-sm">سورة {surahName(latest.surahNumber)} · الآيات {latest.ayahStart}–{latest.ayahEnd}</p>{latest.focusWords && <p className="break-words text-sm">{latest.focusWords}</p>}<MushafPreviewButton surahNumber={latest.surahNumber} surahName={surahName(latest.surahNumber)} ayahStart={latest.ayahStart} ayahEnd={latest.ayahEnd} rating={latest.rating} notes={latest.focusWords ?? undefined}/></>}
+            </article>;
+          })()}
         </div>)}
       </div>
       <div className="space-y-2">
