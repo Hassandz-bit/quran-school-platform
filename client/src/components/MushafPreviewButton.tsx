@@ -128,9 +128,11 @@ export default function MushafPreviewButton({
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
     const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.querySelector<HTMLButtonElement>("[data-mushaf-close]")?.focus();
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", closeOnEscape);
-    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener("keydown", closeOnEscape); };
+    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener("keydown", closeOnEscape); previousFocus?.focus(); };
   }, [open]);
 
   const handleImageLoad = () => {
@@ -273,7 +275,7 @@ export default function MushafPreviewButton({
             <p className="mt-auto rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-900">الرسوم على الصفحة مؤقتة لهذه المعاينة؛ الملاحظات المكتوبة تُحفظ عند حفظ السجل.</p>
           </aside>}
         </div>
-        {!canAnnotate && notes?.trim() && <details className="max-h-[25dvh] shrink-0 overflow-auto border-t bg-white px-3 py-1 text-sm"><summary className="cursor-pointer font-bold">ملاحظات المعلم</summary><p className="whitespace-pre-wrap break-words py-2">{notes}</p></details>}
+        {!canAnnotate && notes?.trim() && <details className="max-h-[25dvh] shrink-0 overflow-auto border-t bg-white px-3 py-1 text-sm"><summary className="cursor-pointer font-bold">مواضع التركيز والملاحظات</summary><p className="whitespace-pre-wrap break-words py-2">{notes}</p></details>}
         <footer className="flex shrink-0 flex-wrap justify-between gap-1 border-t border-emerald-900/10 bg-white px-3 py-1 text-xs text-gray-500">
           <span>الصفحة {currentPage} من {TOTAL_PAGES}</span><span className="hidden sm:inline">مصحف التجويد الملون · ورش عن نافع · طريق الأزرق · توسط البدل</span>
         </footer>
