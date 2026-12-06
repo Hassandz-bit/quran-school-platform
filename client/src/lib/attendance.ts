@@ -1,3 +1,4 @@
+import { fetchClassHierarchy, type ClassHierarchy } from "./class-hierarchy.ts";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase.ts";
 
@@ -21,6 +22,7 @@ export type AttendanceBranch = {
 };
 
 export type AttendanceClass = {
+  hierarchy?: ClassHierarchy;
   id: string;
   branchId: string;
   name: string;
@@ -313,9 +315,11 @@ export async function fetchAttendanceScope(
     isMain: branch.is_main,
     canManage: branchAccess.get(branch.id)?.manage === true,
   }));
+  const hierarchy = await fetchClassHierarchy(client, schoolId, ((classDetailsResult.data ?? []) as ClassRow[]).map(row=>row.id));
   const classes = (
     (classDetailsResult.data ?? []) as ClassRow[]
   ).map<AttendanceClass>(row => ({
+    ...(hierarchy.has(row.id) ? { hierarchy: hierarchy.get(row.id) } : {}),
     id: row.id,
     branchId: row.branch_id,
     name: row.name,
