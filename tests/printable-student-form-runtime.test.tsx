@@ -44,3 +44,33 @@ describe("printable student registration form", () => {
     expect(mocks.location).toHaveBeenCalledWith("/students/new");
   });
 });
+
+import SmartPaperRegistration from "@/pages/SmartPaperRegistration";
+import { isSmartPaperPdf, SMART_PAPER_MAX_BYTES } from "@/lib/smart-paper-registration";
+
+describe("smart paper registration foundation", () => {
+  test("provides a versioned photo and invitation email form without pretending to extract records", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<SmartPaperRegistration />);
+    expect(screen.getByRole("heading", { name: "التسجيل الذكي بالاستمارة" })).toBeInTheDocument();
+    expect(container.querySelector('[data-template-version="QOS-PAPER-V1"]')).not.toBeNull();
+    expect(container.querySelector('[data-paper-field="student_photo"]')).not.toBeNull();
+    expect(container.querySelector('[data-paper-field="guardian_email"]')).not.toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("غير مفعّلة بعد");
+    await user.click(screen.getByRole("button", { name: "طباعة أو حفظ PDF" }));
+    expect(window.print).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "متابعة التسجيل اليدوي" }));
+    expect(mocks.location).toHaveBeenCalledWith("/students/new");
+  });
+  test("rejects empty, oversized, wrong-extension and non-PDF signature inputs", async () => {
+    const fakeFile = (name: string, size: number, signature: number[]) => ({
+      name, size, type: "application/pdf",
+      slice: () => ({ arrayBuffer: async () => Uint8Array.from(signature).buffer })
+    } as unknown as File);
+    expect(await isSmartPaperPdf(fakeFile("form.pdf", 100, [37,80,68,70,45]))).toBe(true);
+    expect(await isSmartPaperPdf(fakeFile("form.pdf", 100, [1,2,3,4,5]))).toBe(false);
+    expect(await isSmartPaperPdf(fakeFile("form.txt", 100, [37,80,68,70,45]))).toBe(false);
+    expect(await isSmartPaperPdf(fakeFile("form.pdf", 0, []))).toBe(false);
+    expect(await isSmartPaperPdf(fakeFile("form.pdf", SMART_PAPER_MAX_BYTES + 1, []))).toBe(false);
+  });
+});
