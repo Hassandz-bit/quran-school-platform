@@ -84,6 +84,8 @@ type ParentQuranGroupBy = "surah" | "juz" | "hizb" | "session";
 function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] }) {
   const [groupBy, setGroupBy] = useState<ParentQuranGroupBy>("surah");
   const [selectedUnit, setSelectedUnit] = useState<{ unit: "juz" | "hizb"; number: number } | null>(null);
+  const unitDetailsRef = useRef<HTMLElement>(null);
+  useEffect(() => { if (selectedUnit) unitDetailsRef.current?.scrollIntoView?.({ block: "nearest" }); }, [selectedUnit]);
   const analysis = useMemo(() => {
     const latestMemorized = new Map<string, string>();
     const latestReviewed = new Map<string, string>();
@@ -232,7 +234,7 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
           </div>
           {selectedUnit?.unit === unit && (() => {
             const latest = records.filter(r => r.rating >= 1 && r.rating <= 5 && getQuranDivisionsForRange(unit,r.surahNumber,r.ayahStart,r.ayahEnd).includes(selectedUnit.number)).sort((a,b)=>b.date.localeCompare(a.date))[0];
-            return <article className="min-w-0 space-y-2 rounded-xl border bg-white p-3" aria-live="polite">
+            return <article ref={unitDetailsRef} className="min-w-0 scroll-mt-20 space-y-2 rounded-xl border bg-white p-3" aria-live="polite">
               <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-sm font-bold">{unit === "juz" ? "الجزء" : "الحزب"} {selectedUnit.number}</h5><button type="button" onClick={() => setSelectedUnit(null)} className="rounded-lg border px-3 py-1 text-xs">إغلاق</button></div>
               <p className="text-sm">{latest ? memorizationGradeLabel(latest.rating) : "لا يوجد تقييم مسجل"}</p>
               {latest && <><p className="break-words text-sm">سورة {surahName(latest.surahNumber)} · الآيات {latest.ayahStart}–{latest.ayahEnd}</p>{latest.focusWords && <p className="break-words text-sm">{latest.focusWords}</p>}<MushafPreviewButton surahNumber={latest.surahNumber} surahName={surahName(latest.surahNumber)} ayahStart={latest.ayahStart} ayahEnd={latest.ayahEnd} rating={latest.rating} notes={latest.focusWords ?? undefined}/></>}
@@ -247,7 +249,7 @@ function ParentQuranProgress({ records }: { records: ParentMemorizationRecord[] 
             <p className="font-semibold">سورة {surahName(r.surahNumber)} · الآيات {r.ayahStart}–{r.ayahEnd}</p>
             <p className="text-sm">{memorizationGradeLabel(r.rating)} · {formatDate(r.date)}</p>
             {r.focusWords && <p className="text-sm">مواضع التركيز: {r.focusWords}</p>}
-            <MushafPreviewButton surahNumber={r.surahNumber} surahName={surahName(r.surahNumber)} ayahStart={r.ayahStart} ayahEnd={r.ayahEnd} rating={r.rating} />
+            <MushafPreviewButton surahNumber={r.surahNumber} surahName={surahName(r.surahNumber)} ayahStart={r.ayahStart} ayahEnd={r.ayahEnd} rating={r.rating} notes={r.focusWords ?? undefined} />
           </article>
         ))}
         <p className="text-xs text-[#718279]">هذه قائمة بالسجلات التاريخية المتاحة، وليست تشخيصًا حاليًا لكل مقطع.</p>
@@ -543,7 +545,7 @@ export default function ParentStudent() {
           <p className="font-semibold">{sessionLabel(r.sessionType)} · سورة {surahName(r.surahNumber)} · {r.ayahStart}–{r.ayahEnd}</p>
           <p className="text-sm">{recitationResultLabel(r.recitationResult)} · {memorizationGradeLabel(r.rating)}</p>
           {r.focusWords && <p className="text-sm">مواضع التركيز: {r.focusWords}</p>}
-          <MushafPreviewButton surahNumber={r.surahNumber} surahName={surahName(r.surahNumber)} ayahStart={r.ayahStart} ayahEnd={r.ayahEnd} rating={r.rating} />
+          <MushafPreviewButton surahNumber={r.surahNumber} surahName={surahName(r.surahNumber)} ayahStart={r.ayahStart} ayahEnd={r.ayahEnd} rating={r.rating} notes={r.focusWords ?? undefined} />
           {r.nextAssignment && <p className="text-sm">التكليف القادم: {r.nextAssignment}</p>}
         </article>)}
         {!data.memorizationRecords.some(r => r.date === day) && <p className="text-sm text-[#607368]">لا توجد متابعة مسجلة لهذا التاريخ ضمن السجلات المتاحة.</p>}
@@ -651,7 +653,7 @@ export default function ParentStudent() {
                   <span>الأخطاء: {record.errorsCount}</span>
                 </div>
                 {record.focusWords && <p className="mt-2 text-sm text-[#607368]">مواضع التركيز: {record.focusWords}</p>}
-                <div className="mt-3"><MushafPreviewButton surahNumber={record.surahNumber} surahName={surahName(record.surahNumber)} ayahStart={record.ayahStart} ayahEnd={record.ayahEnd} rating={record.rating} /></div>
+                <div className="mt-3"><MushafPreviewButton surahNumber={record.surahNumber} surahName={surahName(record.surahNumber)} ayahStart={record.ayahStart} ayahEnd={record.ayahEnd} rating={record.rating} notes={record.focusWords ?? undefined} /></div>
                 {record.nextAssignment && (
                   <div className="mt-3 rounded-xl bg-[#F5F8F5] p-3 text-sm leading-6 text-[#455B50]">
                     <span className="font-semibold text-[#173B2D]">التكليف القادم: </span>
