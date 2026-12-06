@@ -86,7 +86,7 @@ test("filters branches and classes to the memorization scope", () => {
   assert.match(data, /allowedBranchIds/);
   assert.match(data, /\.in\("id", allowedClassIds\)/);
   assert.match(page, /scope\.branches\.map/);
-  assert.match(page, /availableClasses\.map/);
+  assert.match(page, /<HierarchyClassPicker classes=\{availableClasses\}/);
 });
 
 test("loads only active students in the exact class scope", () => {
@@ -307,7 +307,7 @@ test("uses the explicit new-record action as the edit-mode exit", () => {
 
   assert.match(
     newRecordBlock,
-    /setDraft\(createMemorizationDraft\(recordDate, defaultTeacherId\)\)/
+    /setDraft\(newDraft\(recordDate, defaultTeacherId\)\)/
   );
   assert.match(page, /onClick=\{handleNewRecord\}/);
   assert.match(page, /وضع التعديل/);

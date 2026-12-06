@@ -12,6 +12,7 @@ export type Duwam = {
   schoolId: string;
   branchId: string;
   name: string;
+  categoryId?: string | null;
   studyDays: DuwamStudyDay[];
   startTime: string;
   endTime: string;
@@ -23,6 +24,7 @@ export type Duwam = {
 
 export type DuwamInput = {
   name: string;
+  categoryId?: string | null;
   studyDays: DuwamStudyDay[];
   startTime: string;
   endTime: string;
@@ -34,6 +36,7 @@ type DuwamRow = {
   school_id: string;
   branch_id: string;
   name: string;
+  category_id?: string | null;
   study_days: DuwamStudyDay[];
   start_time: string;
   end_time: string;
@@ -83,6 +86,7 @@ function mapDuwam(row: DuwamRow, classes: DuwamClassRow[]): Duwam {
     schoolId: row.school_id,
     branchId: row.branch_id,
     name: row.name,
+    categoryId: row.category_id ?? null,
     studyDays: row.study_days,
     startTime: row.start_time.slice(0, 5),
     endTime: row.end_time.slice(0, 5),
@@ -100,13 +104,17 @@ export async function fetchBranchDuwams(
   branchId: string,
 ): Promise<Duwam[]> {
   const client = getSupabaseClient();
-  const { data: duwamRows, error: duwamError } = await client
+  let { data: duwamRows, error: duwamError } = await client
     .from("duwams")
-    .select("id, school_id, branch_id, name, study_days, start_time, end_time, status, created_at, updated_at")
+    .select("id, school_id, branch_id, name, category_id, study_days, start_time, end_time, status, created_at, updated_at")
     .eq("school_id", schoolId)
     .eq("branch_id", branchId)
     .order("start_time", { ascending: true })
     .order("name", { ascending: true });
+  if (duwamError && (duwamError.code === "42703" || duwamError.code === "PGRST204")) {
+    const legacy = await client.from("duwams").select("id, school_id, branch_id, name, study_days, start_time, end_time, status, created_at, updated_at").eq("school_id", schoolId).eq("branch_id", branchId).order("start_time").order("name");
+    duwamRows = legacy.data as typeof duwamRows; duwamError = legacy.error;
+  }
   if (duwamError) throw duwamError;
 
   const { data: classRows, error: classError } = await client
@@ -135,6 +143,7 @@ export async function createBranchDuwam(
       school_id: schoolId,
       branch_id: branchId,
       name: input.name.trim(),
+      ...(input.categoryId !== undefined ? { category_id: input.categoryId || null } : {}),
       study_days: [...new Set(input.studyDays)],
       start_time: input.startTime,
       end_time: input.endTime,
@@ -158,6 +167,7 @@ export async function updateBranchDuwam(
     .from("duwams")
     .update({
       name: input.name.trim(),
+      ...(input.categoryId !== undefined ? { category_id: input.categoryId || null } : {}),
       study_days: [...new Set(input.studyDays)],
       start_time: input.startTime,
       end_time: input.endTime,

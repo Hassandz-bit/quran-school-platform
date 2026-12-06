@@ -84,7 +84,7 @@ test("filters branch and class choices to the attendance scope", () => {
   assert.match(attendanceData, /\.in\("id", allowedBranchIds\)/);
   assert.match(attendanceData, /\.in\("id", allowedClassIds\)/);
   assert.match(page, /scope\.branches\.map/);
-  assert.match(page, /availableClasses\.map/);
+  assert.match(page, /<HierarchyClassPicker classes=\{availableClasses\}/);
 });
 
 test("loads only active students in the exact school branch and class", () => {

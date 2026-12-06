@@ -1,3 +1,4 @@
+import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
   useEffect,
@@ -168,7 +169,18 @@ function getChangedLabels(entry: MemorizationAuditEntry): string[] {
   });
 }
 
-export default function Memorization() {
+type TeacherSection = "hifz" | "recitation" | "revision" | "assessment" | "group";
+const sectionTypes = { hifz: ["new_hifz"], recitation: ["new_memorization"], revision: ["near_revision", "distant_revision"], assessment: ["assessment"], group: MEMORIZATION_SESSION_TYPES } as const;
+const sectionTitles = { hifz: "حفظ الجديد", recitation: "التسميع الجديد", revision: "المراجعة", assessment: "التقييمات", group: "الحفظ الجماعي" } as const;
+export default function Memorization({ section }: { section?: TeacherSection } = {}) {
+  const allowedTypes: readonly MemorizationDraft["sessionType"][] = section ? sectionTypes[section] : MEMORIZATION_SESSION_TYPES;
+  const accepts = (type: MemorizationDraft["sessionType"]) => allowedTypes.includes(type);
+  const newDraft = (date: string, teacherId = ""): MemorizationDraft => {
+    const draft = createMemorizationDraft(date, teacherId);
+    const sessionType = section && section !== "group" ? allowedTypes[0] : draft.sessionType;
+    return { ...draft, sessionType, recitationResult: getDefaultMemorizationResult(sessionType) };
+  };
+  const draftKey = section ? `individual:${section}` : "individual";
   const {
     school,
     user,
@@ -185,7 +197,7 @@ export default function Memorization() {
   const [branchId, setBranchId] = useState("");
   const [classId, setClassId] = useState("");
   const [entryMode, setEntryMode] = useState<"individual" | "group">(() =>
-    new URLSearchParams(window.location.search).get("mode") === "group"
+    section === "group" || (!section && new URLSearchParams(window.location.search).get("mode") === "group")
       ? "group"
       : "individual"
   );
@@ -202,11 +214,11 @@ export default function Memorization() {
   const [recordsError, setRecordsError] = useState<string | null>(null);
   const [recordsReload, setRecordsReload] = useState(0);
   const [draft, setDraft] = useState<MemorizationDraft>(() =>
-    createMemorizationDraft(getTodayInputValue())
+    newDraft(getTodayInputValue())
   );
   const [dirty, setDirty] = useState(false);
   const [needsOfflineSync, setNeedsOfflineSync] = useState(false);
-  const [currentDraftId, setCurrentDraftId] = useState("individual");
+  const [currentDraftId, setCurrentDraftId] = useState(draftKey);
   const [hasUnresolvedOfflineDrafts, setHasUnresolvedOfflineDrafts] = useState(false);
   const [onlineRevision, setOnlineRevision] = useState(0);
   const syncInFlightRef = useRef(false);
@@ -256,7 +268,7 @@ export default function Memorization() {
       const firstBranchId =
         firstClass?.branchId ?? nextScope.branches[0]?.id ?? "";
       const firstClassId =
-        nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
+        firstClass?.id ?? nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
         "";
       setBranchId(firstBranchId);
       setClassId(firstClassId);
@@ -277,7 +289,7 @@ export default function Memorization() {
         const firstClass = requestedClass ?? cached.payload.classes[0];
         const firstBranchId = firstClass?.branchId ?? cached.payload.branches[0]?.id ?? "";
         setBranchId(firstBranchId);
-        setClassId(cached.payload.classes.find(item => item.branchId === firstBranchId)?.id ?? "");
+        setClassId(firstClass?.id ?? cached.payload.classes.find(item => item.branchId === firstBranchId)?.id ?? "");
         setScopeError(null);
       } else {
         setScopeError(getMemorizationErrorMessage(error));
@@ -381,8 +393,8 @@ export default function Memorization() {
         const defaultTeacherId =
           linkedTeacherId ?? nextWorkspace.teachers[0]?.id ?? "";
         setSelectedStudentId(firstStudentId);
-        setDraft(createMemorizationDraft(recordDate, defaultTeacherId));
-        setCurrentDraftId("individual");
+        setDraft(newDraft(recordDate, defaultTeacherId));
+        setCurrentDraftId(draftKey);
         setDirty(false);
       })
       .catch(async error => {
@@ -401,8 +413,8 @@ export default function Memorization() {
           const firstStudentId = cached.payload.students[0]?.id ?? "";
           const linkedTeacherId = cached.payload.teachers.find(teacher => teacher.profileId === session?.user.id)?.id ?? null;
           setSelectedStudentId(firstStudentId);
-          setDraft(createMemorizationDraft(recordDate, linkedTeacherId ?? cached.payload.teachers[0]?.id ?? ""));
-          setCurrentDraftId("individual");
+          setDraft(newDraft(recordDate, linkedTeacherId ?? cached.payload.teachers[0]?.id ?? ""));
+          setCurrentDraftId(draftKey);
           setDirty(false);
           setWorkspaceError(null);
           setSaveSuccess("تعمل على بيانات محفوظة على هذا الجهاز؛ ستُعاد مراجعة الصلاحيات عند عودة الاتصال.");
@@ -540,7 +552,7 @@ export default function Memorization() {
     if (saving) return;
     const defaultTeacherId =
       currentTeacherId ?? workspace?.teachers[0]?.id ?? "";
-    setDraft(createMemorizationDraft(recordDate, defaultTeacherId));
+    setDraft(newDraft(recordDate, defaultTeacherId));
     setCurrentDraftId(`individual:${crypto.randomUUID()}`);
     skipRestoreRef.current = true;
     setDirty(false);
@@ -555,6 +567,7 @@ export default function Memorization() {
     ) {
       return;
     }
+    if (!accepts(record.sessionType)) return;
     setDraft(draftFromMemorizationRecord(record));
     setCurrentDraftId(`edit:${record.id}`);
     setDirty(false);
@@ -570,6 +583,7 @@ export default function Memorization() {
       !classId ||
       !selectedStudentId ||
       !draft.teacherId ||
+      !accepts(draft.sessionType) || section === "group" ||
       saving
     ) {
       return;
@@ -683,8 +697,9 @@ export default function Memorization() {
         skipRestoreRef.current = false;
         return;
       }
-      const stored = allDrafts
+      const stored = draftsInScope
         .filter(item =>
+          accepts(item.draft.sessionType) && section !== "group" &&
           item.studentId === selectedStudentId &&
           !item.draftId.startsWith("group:")
         )
@@ -703,7 +718,7 @@ export default function Memorization() {
   useEffect(() => {
     if (!dirty || draft.recordId || !user?.id || !school?.id || !branchId || !classId || !selectedStudentId) return;
     const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school.id, branchId, classId, recordDate };
-    void saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft).then(async () => {
+    void saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft, undefined, currentDraftId).then(async () => {
       setHasUnresolvedOfflineDrafts(true);
       const allDrafts = await listTeacherMemorizationDrafts(user.id).catch(() => []);
       setNeedsOfflineSync(allDrafts.some(item =>
@@ -768,7 +783,7 @@ export default function Memorization() {
             });
             await deleteTeacherMemorizationDraft(itemScope, stored.studentId, stored.draftId);
             savedCount += 1;
-            if (stored.studentId === selectedStudentId) {
+            if (stored.studentId === selectedStudentId && accepts(stored.draft.sessionType) && !stored.draftId.startsWith("group:") && section !== "group") {
               setDraft({ ...stored.draft, recordId: result.recordId });
               setDirty(false);
             }
@@ -927,6 +942,7 @@ export default function Memorization() {
             أنت تعمل دون اتصال. يمكنك تسجيل متابعة فردية أو جماعية للطلاب المحمّلة بياناتهم على هذا الجهاز؛ تعديل السجلات السابقة يحتاج إلى اتصال. تُزامَن سجلات المجموعة فرديًا عند عودة الاتصال مع إعادة التحقق من الصلاحيات.
           </div>
         )}
+        {section && <h1 className="text-xl font-extrabold text-[#173B2D]">{sectionTitles[section]}</h1>}
         <Card className="border border-gray-100 p-4 shadow-sm">
           <div className="mb-4 flex items-center gap-2">
             <ClipboardList size={20} className="text-[#0B4738]" />
@@ -977,29 +993,9 @@ export default function Memorization() {
               </select>
             </label>
 
-            <label className="space-y-2">
-              <span className="text-sm font-semibold text-[#2C3E50]">
-                الحلقة
-              </span>
-              <select
-                value={classId}
-                onChange={event => setClassId(event.target.value)}
-                disabled={availableClasses.length === 0}
-                className="h-11 w-full rounded-md border border-gray-200 bg-white px-3 text-sm outline-none focus:border-[#0B4738] focus:ring-2 focus:ring-[#0B4738]/15 disabled:bg-gray-100"
-              >
-                {availableClasses.length === 0 && (
-                  <option value="">لا توجد حلقات ضمن هذا الفرع</option>
-                )}
-                {availableClasses.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                    {item.scheduleLabel ? ` — ${item.scheduleLabel}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <HierarchyClassPicker classes={availableClasses} value={classId} onChange={setClassId} />
 
-            <fieldset className="min-w-0 space-y-2">
+            <fieldset hidden={section === "group"} className="min-w-0 space-y-2">
               <legend className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">
                 <UserRound size={16} className="text-[#0B4738]" />
                 الطالب
@@ -1017,8 +1013,8 @@ export default function Memorization() {
                       aria-pressed={selectedStudentId === student.id}
                       onClick={() => {
                         setSelectedStudentId(student.id);
-                        setDraft(createMemorizationDraft(recordDate, currentTeacherId ?? workspace.teachers[0]?.id ?? ""));
-                        setCurrentDraftId("individual");
+                        setDraft(newDraft(recordDate, currentTeacherId ?? workspace.teachers[0]?.id ?? ""));
+                        setCurrentDraftId(draftKey);
                         setDirty(false);
                         setSaveSuccess(null);
                       }}
@@ -1090,7 +1086,7 @@ export default function Memorization() {
 
             {canManageSelectedClass && workspace.teachers.length > 0 && (
               <>
-                <div
+                {!section && <div
                   role="tablist"
                   aria-label="طريقة تسجيل متابعة الحفظ"
                   className="flex flex-wrap gap-2 rounded-xl border border-gray-100 bg-white p-2 shadow-sm"
@@ -1117,7 +1113,7 @@ export default function Memorization() {
                     <Users size={17} />
                     حفظ جماعي
                   </button>
-                </div>
+                </div>}
                 <div hidden={!showGroupEntry}>
                   <GroupMemorizationEntry
                     key={`${school?.id}:${branchId}:${classId}:${recordDate}`}
@@ -1145,7 +1141,7 @@ export default function Memorization() {
               </>
             )}
 
-            <div hidden={showGroupEntry} className="space-y-4">
+            <div hidden={showGroupEntry || section === "group"} className="space-y-4">
             {canManageSelectedClass && workspace.teachers.length > 0 && (
               <Card className="border border-gray-100 p-4 shadow-sm">
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -1230,7 +1226,7 @@ export default function Memorization() {
                       }}
                       className="h-11 w-full rounded-md border border-gray-200 bg-white px-3 text-sm outline-none focus:border-[#0B4738] focus:ring-2 focus:ring-[#0B4738]/15"
                     >
-                      {sessionOptions.map(option => (
+                      {sessionOptions.filter(option => accepts(option.value)).map(option => (
                         <option key={option.value} value={option.value}>
                           {option.label}
                         </option>
@@ -1495,7 +1491,7 @@ export default function Memorization() {
 
               {recordsLoading ? (
                 <LoadingCard label="جارٍ تحميل سجل الحفظ والمراجعة..." />
-              ) : records.length === 0 && !recordsError ? (
+              ) : records.filter(record => accepts(record.sessionType)).length === 0 && !recordsError ? (
                 <StateCard
                   title="لا توجد سجلات متابعة"
                   description={
@@ -1505,7 +1501,7 @@ export default function Memorization() {
                   }
                 />
               ) : (
-                records.map(record => {
+                records.filter(record => accepts(record.sessionType)).map(record => {
                   const surah = getSurahByNumber(record.surahNumber);
                   const canEdit =
                     canManageSelectedClass &&
@@ -1662,7 +1658,7 @@ export default function Memorization() {
         )}
       </div>
 
-      {!showGroupEntry && canManageSelectedClass &&
+      {section !== "group" && !showGroupEntry && canManageSelectedClass &&
         workspace &&
         workspace.teachers.length > 0 &&
         selectedStudentId && (

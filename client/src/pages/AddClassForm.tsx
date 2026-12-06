@@ -1,3 +1,5 @@
+import { fetchBranchDuwams, type Duwam } from "@/lib/duwams";
+import { fetchCategories, type ClassCategory } from "@/lib/class-hierarchy";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, RefreshCw } from "lucide-react";
 import { useLocation } from "wouter";
@@ -24,12 +26,18 @@ const statusOptions: ClassStatus[] = ["active", "inactive", "archived"];
 const AddClassForm: React.FC = () => {
   const { locale: language, direction } = useLocale();
   const [branches, setBranches] = useState<ClassBranch[]>([]);
+  const [duwams, setDuwams] = useState<Duwam[]>([]);
+  const [categories, setCategories] = useState<ClassCategory[]>([]);
+  const [categoryId, setCategoryId] = useState("");
+  const [hierarchyLoading, setHierarchyLoading] = useState(false);
+  const [hierarchyError, setHierarchyError] = useState(false);
   const [isLoadingBranches, setIsLoadingBranches] = useState(true);
   const [branchLoadError, setBranchLoadError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState<ClassFormValues>({
     branchId: "",
+    duwamId: "",
     name: "",
     code: "",
     scheduleLabel: "",
@@ -140,11 +148,24 @@ const AddClassForm: React.FC = () => {
     void loadBranches();
   }, [loadBranches]);
 
+  useEffect(() => {
+    let current = true;
+    setDuwams([]); setCategories([]); setCategoryId(""); setHierarchyError(false);
+    setFormData(old => ({...old, duwamId: ""}));
+    if (!school?.id || !formData.branchId) { setHierarchyLoading(false); return; }
+    setHierarchyLoading(true);
+    void Promise.all([fetchBranchDuwams(school.id, formData.branchId), fetchCategories(school.id, formData.branchId).catch(() => null)])
+      .then(([schedules, groups]) => { if (current) { setDuwams(schedules.filter(d => d.status === "active")); setCategories(groups ?? []); setHierarchyError(groups === null); } })
+      .catch(() => { if (current) setHierarchyError(true); })
+      .finally(() => { if (current) setHierarchyLoading(false); });
+    return () => { current = false; };
+  }, [school?.id, formData.branchId]);
+
   const updateField = <K extends keyof ClassFormValues>(
     field: K,
     value: ClassFormValues[K]
   ) => {
-    setFormData(current => ({ ...current, [field]: value }));
+    setFormData(current => ({ ...current, [field]: value, ...(field === "branchId" ? { duwamId: "" } : {}) }));
     setErrors(current => ({ ...current, [field]: "" }));
   };
 
@@ -183,6 +204,7 @@ const AddClassForm: React.FC = () => {
 
     setIsSubmitting(true);
     try {
+      if (hierarchyLoading) return;
       await addClass(school.id, formData);
       toast.success(t.success);
       setLocation("/classes");
@@ -293,7 +315,12 @@ const AddClassForm: React.FC = () => {
               {errors.code && <p className="mt-1 text-xs text-red-600">{errors.code}</p>}
             </div>
 
-            <div>
+            <section className="space-y-3 rounded-xl border bg-white p-3"><h2 className="font-bold text-[#173B2D]">{language === "ar" ? "تنظيم الحلقة" : "Class hierarchy"}</h2>
+              {hierarchyError && <p role="status" className="text-sm text-amber-700">{language === "ar" ? "تعذر تحميل الفئات والدوامات. يمكن تسجيل الحلقة دون تصنيف." : "Hierarchy unavailable. You can create an unassigned class."}</p>}
+              <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">{language === "ar" ? "الفئة" : "Category"}<select className="mt-1 h-11 w-full rounded border bg-white px-2" disabled={hierarchyLoading} value={categoryId} onChange={e=>{setCategoryId(e.target.value);updateField("duwamId","");}}><option value="">{language === "ar" ? "دون تصنيف" : "Uncategorized"}</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <label className="text-sm font-semibold">{language === "ar" ? "الدوام" : "Schedule"}<select className="mt-1 h-11 w-full rounded border bg-white px-2" disabled={hierarchyLoading} value={formData.duwamId??""} onChange={e=>{const d=duwams.find(x=>x.id===e.target.value);setFormData(old=>({...old,duwamId:e.target.value,...(d?{studyDays:d.studyDays,startTime:d.startTime,endTime:d.endTime,scheduleLabel:d.name}:{})}));}}><option value="">{language==="ar"?"دون دوام":"No schedule"}</option>{duwams.filter(d=>(d.categoryId??"")===categoryId).map(d=><option key={d.id} value={d.id}>{d.name} · {d.startTime}–{d.endTime}</option>)}</select></label></div>
+              {formData.duwamId && <p className="text-xs text-gray-600">{language==="ar"?"تُعتمد أيام وتوقيت الدوام المحدد تلقائيًا.":"The selected schedule determines the days and times."}</p>}</section>
+            <div hidden={Boolean(formData.duwamId)}>
               <label htmlFor="scheduleLabel" className="block text-sm font-medium text-[#2C3E50] mb-2">
                 {t.schedule} <span className="text-xs font-normal text-gray-400">({t.optional})</span>
               </label>
@@ -306,7 +333,7 @@ const AddClassForm: React.FC = () => {
               />
             </div>
 
-            <section className="space-y-4 rounded-xl border border-[#DCE8E0] bg-[#F7FAF8] p-4">
+            <section hidden={Boolean(formData.duwamId)} className="space-y-4 rounded-xl border border-[#DCE8E0] bg-[#F7FAF8] p-4">
               <div><h2 className="text-sm font-bold text-[#173B2D]">{t.studyDays}</h2><p className="mt-1 text-xs text-gray-500">{t.duwamNote}</p></div>
               <fieldset className="grid grid-cols-2 gap-3 sm:grid-cols-4"><legend className="sr-only">{t.selectDays}</legend>
                 {STUDY_DAY_KEYS.map((day, index) => <label key={day} className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white p-3 text-sm"><input type="checkbox" checked={formData.studyDays.includes(day)} onChange={event => updateField("studyDays", event.target.checked ? [...formData.studyDays, day] : formData.studyDays.filter(item => item !== day))} className="size-4 accent-[#0B4738]" /><span>{t.days[index]}</span></label>)}
@@ -344,7 +371,7 @@ const AddClassForm: React.FC = () => {
               </Button>
               <Button
                 type="submit"
-                disabled={isSubmitting || isLoadingBranches || branchLoadError}
+                disabled={isSubmitting || isLoadingBranches || branchLoadError || hierarchyLoading}
                 className="gap-2 bg-[#0B4738] text-white hover:bg-[#08382d]"
               >
                 {isSubmitting ? (

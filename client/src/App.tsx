@@ -461,6 +461,21 @@ function Router() {
             </Shell>
           </AcademicReportsRoute>
         </Route>
+        <Route path="/memorization/hifz">
+          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="hifz" section="hifz" /></Suspense></Shell></MemorizationRoute>
+        </Route>
+        <Route path="/memorization/recitation">
+          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="recitation" section="recitation" /></Suspense></Shell></MemorizationRoute>
+        </Route>
+        <Route path="/memorization/revision">
+          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="revision" section="revision" /></Suspense></Shell></MemorizationRoute>
+        </Route>
+        <Route path="/memorization/assessment">
+          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="assessment" section="assessment" /></Suspense></Shell></MemorizationRoute>
+        </Route>
+        <Route path="/memorization/group">
+          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="group" section="group" /></Suspense></Shell></MemorizationRoute>
+        </Route>
         <Route path="/memorization">
           <MemorizationRoute>
             <Shell>

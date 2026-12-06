@@ -133,3 +133,38 @@ describe("memorization edit runtime", () => {
     });
   });
 });
+
+import HierarchyClassPicker from "@/components/HierarchyClassPicker";
+describe("dedicated teacher sections", () => {
+  test("revision defaults to near revision and excludes new memorization records", async () => {
+    mocks.records.mockResolvedValue([existingRecord]);
+    render(<Memorization section="revision" />);
+    expect(await screen.findByRole("heading", {name: "المراجعة"})).toBeInTheDocument();
+    const type = await screen.findByRole("combobox", {name: "نوع الجلسة"});
+    expect(type).toHaveValue("near_revision");
+    expect(type.querySelectorAll("option")).toHaveLength(2);
+    expect(screen.queryByRole("button", {name:"تعديل"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab",{name:"حفظ جماعي"})).not.toBeInTheDocument();
+  });
+  test("group has its own entry view", async () => {
+    render(<Memorization section="group" />);
+    expect(await screen.findByRole("heading",{name:"حفظ جماعي للحلقة"})).toBeInTheDocument();
+    expect(screen.queryByRole("combobox",{name:"نوع الجلسة"})).not.toBeInTheDocument();
+  });
+  test("hierarchy picker exposes only allowed classes and changes category/schedule", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const classes = [
+      {id:"a",name:"الحلقة أ",scheduleLabel:null,hierarchy:{categoryId:"school",categoryName:"المتمدرسون",duwamId:"evening",duwamName:"المساء"}},
+      {id:"b",name:"الحلقة ب",scheduleLabel:null,hierarchy:{categoryId:"school",categoryName:"المتمدرسون",duwamId:"morning",duwamName:"الصباح"}},
+      {id:"c",name:"الحلقة ج",scheduleLabel:null,hierarchy:{categoryId:"adult",categoryName:"الكبار",duwamId:"night",duwamName:"الليل"}},
+    ];
+    const {rerender}=render(<HierarchyClassPicker classes={classes} value="a" onChange={onChange}/>);
+    expect(screen.queryByRole("option",{name:"الحلقة ب"})).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox",{name:"الدوام"}),"morning");
+    expect(onChange).toHaveBeenLastCalledWith("b");
+    rerender(<HierarchyClassPicker classes={classes} value="b" onChange={onChange}/>);
+    await user.selectOptions(screen.getByRole("combobox",{name:"الفئة"}),"adult");
+    expect(onChange).toHaveBeenLastCalledWith("c");
+  });
+});

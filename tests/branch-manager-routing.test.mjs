@@ -73,7 +73,11 @@ test("navigation labels switch to English without changing authorization", () =>
     navigation.map(item => [item.id, item.label]),
     [
       ["attendance", "Attendance"],
-      ["memorization", "Memorization"],
+      ["memorization", "New memorization"],
+      ["teacher-recitation", "New recitation"],
+      ["teacher-revision", "Revision"],
+      ["teacher-assessment", "Assessments"],
+      ["teacher-group", "Group memorization"],
       ["notifications", "Notifications"],
     ]
   );
