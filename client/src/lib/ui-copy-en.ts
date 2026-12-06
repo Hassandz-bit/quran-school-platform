@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "إدارة الفئات غير متاحة حاليًا. يمكنك متابعة إدارة الدوامات الحالية.": "Categories are currently unavailable. Existing schedules can still be managed.",
   "تم حفظ الفئة.": "Category saved.",
   "تعذر حفظ الفئة. تحقق من الاسم والصلاحيات.": "Could not save category. Check name and permissions.",
   "إدارة الفروع والفئات والدوامات والحلقات": "Manage branches, categories, schedules and classes",
