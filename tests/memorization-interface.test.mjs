@@ -86,7 +86,7 @@ test("filters branches and classes to the memorization scope", () => {
   assert.match(data, /allowedBranchIds/);
   assert.match(data, /\.in\("id", allowedClassIds\)/);
   assert.match(page, /scope\.branches\.map/);
-  assert.match(page, /availableClasses\.map/);
+  assert.match(page, /<HierarchyClassPicker classes=\{availableClasses\}/);
 });
 
 test("loads only active students in the exact class scope", () => {
