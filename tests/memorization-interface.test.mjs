@@ -307,7 +307,7 @@ test("uses the explicit new-record action as the edit-mode exit", () => {
 
   assert.match(
     newRecordBlock,
-    /setDraft\(createMemorizationDraft\(recordDate, defaultTeacherId\)\)/
+    /setDraft\(newDraft\(recordDate, defaultTeacherId\)\)/
   );
   assert.match(page, /onClick=\{handleNewRecord\}/);
   assert.match(page, /وضع التعديل/);
