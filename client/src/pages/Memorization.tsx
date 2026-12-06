@@ -268,7 +268,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       const firstBranchId =
         firstClass?.branchId ?? nextScope.branches[0]?.id ?? "";
       const firstClassId =
-        nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
+        firstClass?.id ?? nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
         "";
       setBranchId(firstBranchId);
       setClassId(firstClassId);
@@ -289,7 +289,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
         const firstClass = requestedClass ?? cached.payload.classes[0];
         const firstBranchId = firstClass?.branchId ?? cached.payload.branches[0]?.id ?? "";
         setBranchId(firstBranchId);
-        setClassId(cached.payload.classes.find(item => item.branchId === firstBranchId)?.id ?? "");
+        setClassId(firstClass?.id ?? cached.payload.classes.find(item => item.branchId === firstBranchId)?.id ?? "");
         setScopeError(null);
       } else {
         setScopeError(getMemorizationErrorMessage(error));
