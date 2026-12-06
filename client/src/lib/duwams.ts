@@ -103,13 +103,17 @@ export async function fetchBranchDuwams(
   branchId: string,
 ): Promise<Duwam[]> {
   const client = getSupabaseClient();
-  const { data: duwamRows, error: duwamError } = await client
+  let { data: duwamRows, error: duwamError } = await client
     .from("duwams")
     .select("id, school_id, branch_id, name, category_id, study_days, start_time, end_time, status, created_at, updated_at")
     .eq("school_id", schoolId)
     .eq("branch_id", branchId)
     .order("start_time", { ascending: true })
     .order("name", { ascending: true });
+  if (duwamError && (duwamError.code === "42703" || duwamError.code === "PGRST204")) {
+    const legacy = await client.from("duwams").select("id, school_id, branch_id, name, study_days, start_time, end_time, status, created_at, updated_at").eq("school_id", schoolId).eq("branch_id", branchId).order("start_time").order("name");
+    duwamRows = legacy.data as typeof duwamRows; duwamError = legacy.error;
+  }
   if (duwamError) throw duwamError;
 
   const { data: classRows, error: classError } = await client
