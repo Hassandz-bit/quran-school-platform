@@ -154,8 +154,8 @@ const AddClassForm: React.FC = () => {
     setFormData(old => ({...old, duwamId: ""}));
     if (!school?.id || !formData.branchId) { setHierarchyLoading(false); return; }
     setHierarchyLoading(true);
-    void Promise.all([fetchBranchDuwams(school.id, formData.branchId), fetchCategories(school.id, formData.branchId)])
-      .then(([schedules, groups]) => { if (current) { setDuwams(schedules.filter(d => d.status === "active")); setCategories(groups); } })
+    void Promise.all([fetchBranchDuwams(school.id, formData.branchId), fetchCategories(school.id, formData.branchId).catch(() => null)])
+      .then(([schedules, groups]) => { if (current) { setDuwams(schedules.filter(d => d.status === "active")); setCategories(groups ?? []); setHierarchyError(groups === null); } })
       .catch(() => { if (current) setHierarchyError(true); })
       .finally(() => { if (current) setHierarchyLoading(false); });
     return () => { current = false; };
