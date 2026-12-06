@@ -5,6 +5,9 @@ import {
   BriefcaseBusiness,
   BookOpen,
   BookOpenCheck,
+  Mic,
+  Repeat,
+  Star,
   ChartNoAxesCombined,
   CreditCard,
   CalendarDays,
@@ -38,6 +41,10 @@ export type AppNavigationItem = {
     | "classes"
     | "attendance"
     | "memorization"
+    | "teacher-recitation"
+    | "teacher-revision"
+    | "teacher-assessment"
+    | "teacher-group"
     | "academic-reports"
     | "school-track"
     | "finance"
@@ -70,6 +77,7 @@ export function getAppNavigation({
 }: AppNavigationInput): AppNavigationItem[] {
   const roles = new Set(activeRoleCodes);
   const canManageSchool = isSchoolAdmin;
+  const teacherOnly = hasRole(roles, "teacher") && !isSchoolAdmin && !hasRole(roles, "academic_supervisor") && !hasRole(roles, "branch_manager");
   const canUseLearning =
     isSchoolAdmin ||
     hasRole(roles, "teacher") ||
@@ -137,13 +145,19 @@ export function getAppNavigation({
           },
           {
             id: "memorization" as const,
-            label: translate(locale, "nav.memorization"),
-            path: "/memorization",
+            label: teacherOnly ? (locale === "ar" ? "حفظ الجديد" : "New memorization") : translate(locale, "nav.memorization"),
+            path: teacherOnly ? "/memorization/hifz" : "/memorization",
             group: "learning" as const,
             icon: BookOpenCheck,
           },
         ]
       : []),
+    ...(teacherOnly ? [
+      { id: "teacher-recitation" as const, label: locale === "ar" ? "التسميع الجديد" : "New recitation", path: "/memorization/recitation", group: "learning" as const, icon: Mic },
+      { id: "teacher-revision" as const, label: locale === "ar" ? "المراجعة" : "Revision", path: "/memorization/revision", group: "learning" as const, icon: Repeat },
+      { id: "teacher-assessment" as const, label: locale === "ar" ? "التقييمات" : "Assessments", path: "/memorization/assessment", group: "learning" as const, icon: Star },
+      { id: "teacher-group" as const, label: locale === "ar" ? "الحفظ الجماعي" : "Group memorization", path: "/memorization/group", group: "learning" as const, icon: Users },
+    ] : []),
     ...(canViewAcademicReports
       ? [
           {
