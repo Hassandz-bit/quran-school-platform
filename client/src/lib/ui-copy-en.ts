@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+
   "تصفية السجلات": "Filter records",
   "الحضور والانضباط": "Attendance and punctuality",
   "الملخص الذكي": "Smart summary",
