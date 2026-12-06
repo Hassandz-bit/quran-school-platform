@@ -12,7 +12,6 @@ import {
   Clock3,
   ReceiptText,
   RefreshCw,
-  Star,
   XCircle,
 } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
@@ -372,7 +371,7 @@ export default function ParentStudent() {
   const [, params] = useRoute("/parent/students/:studentId");
   const [, setLocation] = useLocation();
   const studentId = params?.studentId ?? "";
-  const { section: tab } = useParentNavigation();
+  const { section: tab, setSection } = useParentNavigation();
   const recordSectionTitle = RECORD_SECTIONS[tab];
   const [day, setDay] = useState(() => { const parts = new Intl.DateTimeFormat("en", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()); const part = (type: string) => parts.find(p => p.type === type)?.value ?? ""; return `${part("year")}-${part("month")}-${part("day")}`; });
   const [from, setFrom] = useState("");
@@ -397,6 +396,8 @@ export default function ParentStudent() {
 
   useEffect(() => {
     setFrom(""); setTo(""); setUnit("surah"); setUnitNumber(""); setSessionFilter(""); setRatingFilter("");
+    setAttendanceFilter(""); setAttendanceMonth("");
+    setArchiveError("");
   }, [tab, studentId]);
 
   const load = useCallback(async () => {
@@ -540,8 +541,8 @@ export default function ParentStudent() {
   const filteredAttendance = data.attendanceRecords.filter(r => (!attendanceFilter || r.status === attendanceFilter) && (!attendanceMonth || r.date.startsWith(attendanceMonth + "-")));
 
   return (
-    <div className="space-y-7">
-      <header>
+    <div className="min-w-0 space-y-5">
+      <header className="min-w-0 rounded-2xl border border-[#DCE7DF] bg-white p-3 sm:p-4">
         <Button
           type="button"
           variant="ghost"
@@ -551,7 +552,7 @@ export default function ParentStudent() {
           <ArrowRight size={17} /> العودة إلى أبنائي
         </Button>
         <p className="text-sm font-medium text-[#8A6A2E]">{student.schoolName}</p>
-        <h1 className="mt-1 text-2xl font-bold text-[#173B2D] sm:text-3xl">
+        <h1 className="mt-1 break-words text-xl font-bold leading-snug text-[#173B2D] sm:text-2xl">
           {student.firstName} {student.lastName}
         </h1>
         <p className="mt-2 text-sm text-[#607368]">
@@ -564,10 +565,10 @@ export default function ParentStudent() {
       {tab === "today" && <section className="space-y-4 rounded-2xl border border-[#DCE7DF] bg-white p-4">
         <h2 className="text-lg font-bold text-[#173B2D]">محصلة اليوم</h2>
         <label className="flex flex-wrap items-center gap-2 text-sm">تاريخ الحصة <input type="date" value={day} onChange={e => setDay(e.target.value)} className="rounded-lg border p-2" /></label>
-        <h3 className="font-bold">الحضور</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">الحضور</h3><button type="button" className="text-xs font-bold text-[#17663B] underline" onClick={() => setSection("attendance")}>الحضور والانضباط</button></div>
         {data.attendanceRecords.filter(r => r.date === day).map(r => <p key={r.id} className={attendanceTone(r.status)}>{attendanceLabel(r.status)}</p>)}
         {!data.attendanceRecords.some(r => r.date === day) && <p className="text-sm text-[#607368]">لا يوجد تسجيل حضور لهذا التاريخ ضمن السجلات المتاحة.</p>}
-        <h3 className="font-bold">الحفظ والمراجعة والتكليفات</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">الحفظ والمراجعة والتكليفات</h3><button type="button" className="text-xs font-bold text-[#17663B] underline" onClick={() => setSection("quran")}>الملخص الذكي</button></div>
         {data.memorizationRecords.filter(r => r.date === day).map(r => <article key={r.id} className="rounded-xl border p-3">
           <p className="font-semibold">{sessionLabel(r.sessionType)} · سورة {surahName(r.surahNumber)} · {r.ayahStart}–{r.ayahEnd}</p>
           <p className="text-sm">{recitationResultLabel(r.recitationResult)} · {memorizationGradeLabel(r.rating)}</p>
@@ -652,7 +653,7 @@ export default function ParentStudent() {
           <Stat label="آخر متابعة" value={formatDate(sectionRecords.reduce((latest, r) => r.date > latest ? r.date : latest, "") || null)} />
         </div>
 
-        <div className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-2">
+        <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer text-sm font-bold">تصفية السجلات</summary><div className="mt-3 grid gap-2 sm:grid-cols-2">
           <label className="text-sm">من تاريخ <input className="block w-full rounded border p-2" type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
           <label className="text-sm">إلى تاريخ <input className="block w-full rounded border p-2" type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
           <label className="text-sm">النطاق <select className="block w-full rounded border p-2" value={unit} onChange={e => {setUnit(e.target.value as typeof unit); setUnitNumber("");}}><option value="surah">السورة</option><option value="juz">الجزء</option><option value="hizb">الحزب</option></select></label>
@@ -660,7 +661,7 @@ export default function ParentStudent() {
           {tab === "revision" && <label className="text-sm">نوع المتابعة <select className="block w-full rounded border p-2" value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}><option value="">الكل</option>{["near_revision","distant_revision"].map(value => <option key={value} value={value}>{sessionLabel(value)}</option>)}</select></label>}
           <label className="text-sm">التقييم <select className="block w-full rounded border p-2" value={ratingFilter} onChange={e => setRatingFilter(e.target.value)}><option value="">الكل</option>{MEMORIZATION_RATING_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           <p className="text-xs text-[#607368] sm:col-span-2">المرشحات تشمل {sectionRecords.length} سجلًا محملًا. حمّل المزيد للوصول إلى السجلات الأقدم.</p>
-        </div>
+        </div></details>
         <div className="grid gap-3 md:grid-cols-2">
           {filteredRecords.length === 0 ? (
             <div className="rounded-2xl border border-[#DCE7DF] bg-white p-6 text-center text-sm text-[#718279] md:col-span-2">
@@ -669,8 +670,8 @@ export default function ParentStudent() {
           ) : (
             filteredRecords.map(record => (
               <article key={record.id} className="rounded-2xl border border-[#DCE7DF] bg-white p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-[#8A6A2E]">{sessionLabel(record.sessionType)}</p>
                     <h3 className="mt-1 font-bold text-[#173B2D]">
                       سورة {surahName(record.surahNumber)} · الآيات {record.ayahStart}–{record.ayahEnd}
@@ -681,9 +682,7 @@ export default function ParentStudent() {
                       <span className="rounded-full border px-2.5 py-1 font-bold" style={{ borderColor: getMemorizationRatingColor(record.rating) }}><span aria-hidden="true" className="me-1 inline-block size-2 rounded-full" style={{backgroundColor: getMemorizationRatingColor(record.rating)}} />{memorizationGradeLabel(record.rating)}</span>
                     </div>
                   </div>
-                  <span className="flex items-center gap-1 rounded-full bg-[#FFF7E7] px-2.5 py-1 text-xs font-bold text-[#8A6A2E]">
-                    <Star size={13} /> {memorizationGradeLabel(record.rating)} · {record.rating}/5
-                  </span>
+
                 </div>
                 <div className="mt-3 flex items-center gap-2 text-xs text-[#607368]">
                   {record.errorsCount === 0 ? <CheckCircle2 size={14} className="text-[#17663B]" /> : <XCircle size={14} className="text-[#B83A3A]" />}
