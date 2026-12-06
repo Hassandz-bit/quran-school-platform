@@ -24,6 +24,7 @@ export type Duwam = {
 
 export type DuwamInput = {
   name: string;
+  categoryId?: string | null;
   studyDays: DuwamStudyDay[];
   startTime: string;
   endTime: string;
