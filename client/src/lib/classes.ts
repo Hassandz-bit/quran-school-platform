@@ -23,6 +23,7 @@ export type ClassBranch = {
 
 export type ClassFormValues = {
   branchId: string;
+  duwamId?: string;
   name: string;
   code: string;
   scheduleLabel: string;
@@ -34,6 +35,7 @@ export type ClassFormValues = {
 
 export type ClassInsert = {
   school_id: string;
+  duwam_id?: string;
   branch_id: string;
   name: string;
   code: string;
@@ -82,6 +84,7 @@ export function buildClassInsert(
 ): ClassInsert {
   return {
     school_id: schoolId,
+    ...(values.duwamId ? { duwam_id: values.duwamId } : {}),
     branch_id: values.branchId.trim(),
     name: values.name.trim(),
     code: normalizeClassCode(values.code),
@@ -159,6 +162,11 @@ export async function addClass(
   schoolId: string,
   values: ClassFormValues
 ): Promise<void> {
+  if (values.duwamId) {
+    const { data, error } = await getSupabaseClient().from("duwams").select("id,study_days,start_time,end_time").eq("school_id", schoolId).eq("branch_id", values.branchId).eq("id", values.duwamId).eq("status", "active").single();
+    if (error || !data) throw error ?? new Error("duwam_not_active");
+    values = { ...values, studyDays: data.study_days, startTime: String(data.start_time).slice(0, 5), endTime: String(data.end_time).slice(0, 5) };
+  }
   const payload = buildClassInsert(schoolId, values);
   const { error } = await getSupabaseClient().from("classes").insert(payload);
 
