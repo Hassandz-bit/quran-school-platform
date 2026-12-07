@@ -9,7 +9,7 @@ export type PaperRegion={x:number;y:number;width:number;height:number};
 export type PaperField="firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob";
 export type PaperCandidate={field:PaperField; text:string; confidence:number|null; region:PaperRegion};
 export type ScannedPaperPage={page:number;total:number;digest:string;image:Blob;pdf:File;width:number;height:number};
-export type OpenPaperBatch={total:number;render:(page:number,turns?:number)=>Promise<ScannedPaperPage>;close:()=>Promise<void>};
+export type OpenPaperBatch={total:number;digestForPage:(page:number)=>Promise<string>;render:(page:number,turns?:number)=>Promise<ScannedPaperPage>;close:()=>Promise<void>};
 const assetRoot="/paper-ocr-assets";
 
 export function checkedRegion(region:PaperRegion):PaperRegion{
@@ -78,6 +78,7 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
   let closed=false,busy=false;
   return {
    total,
+   digestForPage:page=>paperPageDigest(source,page,total),
    close:async()=>{if(!closed){closed=true;await loading.destroy();}},
    render:async(page,turns=0)=>{
     if(closed||busy||!Number.isInteger(page)||page<1||page>total||!Number.isInteger(turns))throw new Error("invalid_page_request");
@@ -92,6 +93,10 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
      const out=canvasFor(width,height);canvas=out.canvas;
      const task=p.render({canvas,canvasContext:out.ctx,viewport,annotationMode:0});
      await Promise.race([task.promise,new Promise<never>((_,reject)=>{renderTimer=setTimeout(()=>{task.cancel();reject(new Error("page_render_timeout"));},20000);})]);
+     const sample=out.ctx.getImageData(0,0,width,height).data;
+     let dark=0,seen=0;
+     for(let y=0;y<height;y+=8)for(let x=0;x<width;x+=8){const at=(y*width+x)*4;seen++;if(sample[at]+sample[at+1]+sample[at+2]<675)dark++;}
+     if(dark<Math.max(12,seen*.001))throw new Error("blank_page");
      const image=await jpeg(canvas);
      // Rebuild one page as pixels only. Do NOT copy the original PDF object graph,
      // scripts, attachments, form actions, metadata or other students' pages.
@@ -113,30 +118,44 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
 
 // The original scan and cropped regions never leave this browser.
 // Tesseract models and worker files are served from the application origin.
-export async function recognizePaperRegion(image:Blob,region:PaperRegion,field:PaperField):Promise<PaperCandidate>{
+export async function recognizePaperRegions(image:Blob,requests:Array<{region:PaperRegion;field:PaperField}>,onProgress?:(done:number,total:number)=>void):Promise<PaperCandidate[]>{
  if(!isPaperWebAvailable())throw new Error("web_only");
- const blob=await cropPaperImage(image,region);
+ if(!requests.length||requests.length>12)throw new Error("ocr_field_limit");
  const {createWorker,PSM}=await import("tesseract.js");
- const latin=field==="guardianEmail"||field==="guardianPhone"||field==="birthDate";
- const worker=await createWorker(latin?["eng"]:["ara","fra","eng"],1,{
+ const latinOnly=requests.every(r=>r.field==="guardianEmail"||r.field==="guardianPhone"||r.field==="birthDate");
+ let expired=false,initTimer:ReturnType<typeof setTimeout>|undefined;
+ const init=createWorker(latinOnly?["eng"]:["ara","fra","eng"],1,{
   workerPath:assetRoot+"/worker.min.js",corePath:assetRoot+"/core",langPath:assetRoot+"/lang",
   workerBlobURL:false,cacheMethod:"none",gzip:true,logger:()=>undefined,
- });
+ }).then(async worker=>{if(expired){await worker.terminate();throw new Error("ocr_init_timeout");}return worker;});
+ const worker=await Promise.race([init,new Promise<never>((_,reject)=>{initTimer=setTimeout(()=>{expired=true;reject(new Error("ocr_init_timeout"));},60000);})]).finally(()=>{if(initTimer)clearTimeout(initTimer);});
+ const candidates:PaperCandidate[]=[];
  let timer:ReturnType<typeof setTimeout>|undefined;
  try{
   await worker.setParameters({tessedit_pageseg_mode:PSM.SINGLE_LINE});
-  const response=await Promise.race([worker.recognize(blob),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("ocr_timeout")),45000);})]);
-  const text=response.data.text.replace(/[\r\n]+/g," ").trim().slice(0,200);
-  const confidence=Number.isFinite(response.data.confidence)?Math.max(0,Math.min(100,response.data.confidence)):null;
-  return {field,text,confidence,region:checkedRegion(region)};
+  for(const request of requests){
+   const blob=await cropPaperImage(image,request.region);
+   const response=await Promise.race([worker.recognize(blob),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("ocr_timeout")),45000);})]);
+   if(timer)clearTimeout(timer);
+   const text=response.data.text.replace(/[\r\n]+/g," ").trim().slice(0,200);
+   const confidence=Number.isFinite(response.data.confidence)?Math.max(0,Math.min(100,response.data.confidence)):null;
+   candidates.push({field:request.field,text,confidence,region:checkedRegion(request.region)});
+   onProgress?.(candidates.length,requests.length);
+  }
+  return candidates;
  }finally{if(timer)clearTimeout(timer);await worker.terminate();}
+}
+export async function recognizePaperRegion(image:Blob,region:PaperRegion,field:PaperField):Promise<PaperCandidate>{
+ const results=await recognizePaperRegions(image,[{region,field}]);
+ return results[0];
 }
 
 export function reviewedCandidateValue(field:PaperField,text:string):string{
- const value=text.trim().replace(/[٠-٩]/g,ch=>String(ch.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,ch=>String(ch.charCodeAt(0)-0x6f0));
+ const raw=text.trim();
+ const value=raw.replace(/[٠-٩]/g,ch=>String(ch.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,ch=>String(ch.charCodeAt(0)-0x6f0));
  // Do not silently fix email or names. Dates are accepted only in unambiguous
  // ISO or day/month/year form and with a valid calendar date.
- if(field==="guardianEmail")return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)?value:"";
+ if(field==="guardianEmail")return /^[\x21-\x7e]+@[\x21-\x7e]+\.[\x21-\x7e]+$/.test(raw)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)?raw:"";
  if(field==="guardianPhone")return /^[+\d ()-]{5,30}$/.test(value)?value:"";
  if(field==="birthDate"){
   const m=value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
@@ -146,5 +165,5 @@ export function reviewedCandidateValue(field:PaperField,text:string):string{
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso||date>new Date())return "";
   return iso;
  }
- return value.slice(0,150);
+ return raw.slice(0,150);
 }
