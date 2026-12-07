@@ -67,9 +67,10 @@ type AddStudentFormProps = {
   beforeCreate?: (values: StudentFormValues) => Promise<boolean>;
   createStudent?: (values: StudentFormValues) => Promise<string>;
   onSaved?: (studentId: string, values: StudentFormValues) => void;
+  embedded?: boolean;
 };
 
-const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved }) => {
+const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved, embedded = false }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const { locale: language, direction } = useLocale();
   const [isDirty, setIsDirty] = useState(false);
@@ -999,7 +1000,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
 
   return (
     <div
-      className="min-h-screen bg-[#F8F9FA] p-4 md:p-8"
+      className={embedded ? "min-w-0 bg-white px-1 py-2" : "min-h-screen bg-[#F8F9FA] p-4 md:p-8"}
       dir={direction}
     >
       {showLeaveWarning && (
@@ -1033,8 +1034,8 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
         </div>
       )}
 
-      <div className="max-w-3xl mx-auto space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={embedded ? "min-w-0 w-full space-y-4" : "max-w-3xl mx-auto space-y-6"}>
+        {!embedded && <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <button
               onClick={handleBack}
@@ -1048,7 +1049,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
           <Button type="button" variant="outline" onClick={() => setLocation("/students/registration-form")} className="gap-2">
             <Printer size={16} />{t.printPaperForm}
           </Button>
-        </div>
+        </div>}
 
         <div className="flex items-center justify-center gap-1 md:gap-2">
           {Array.from({ length: totalSteps }, (_, i) => i + 1).map(step => (
@@ -1080,7 +1081,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
           </span>
         </p>
 
-        <Card className="p-6 md:p-8 border border-gray-100 shadow-sm">
+        <Card className={embedded ? "min-w-0 border border-gray-100 p-3 shadow-none sm:p-4" : "p-6 md:p-8 border border-gray-100 shadow-sm"}>
           {renderStep()}
         </Card>
 
