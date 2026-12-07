@@ -35,7 +35,7 @@ export function validPaperGuardianInvite(email: string, confirmation: string, ap
 
 export async function isSmartPaperPdf(file: File): Promise<boolean> {
  if (!file.size || file.size > SMART_PAPER_MAX_BYTES || !/\.pdf$/i.test(file.name)) return false;
- if (file.type && file.type !== "application/pdf" && file.type !== "application/octet-stream") return false;
+ if (file.type !== "application/pdf") return false;
  try {
   const header = new Uint8Array(await file.slice(0, 5).arrayBuffer());
   if (header.length !== 5 || !header.every((byte, i) => byte === [37,80,68,70,45][i])) return false;
