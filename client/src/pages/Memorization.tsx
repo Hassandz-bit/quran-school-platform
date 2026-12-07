@@ -223,6 +223,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [records, setRecords] = useState<MemorizationRecord[]>([]);
   const [cardRecords, setCardRecords] = useState<MemorizationRecord[]>([]);
+  const [cardLoading, setCardLoading] = useState(false);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState<string | null>(null);
   const [recordsReload, setRecordsReload] = useState(0);
@@ -521,9 +522,12 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   useEffect(() => {
     if (section === "group" || !school?.id || !branchId || !classId || !selectedStudentId) {
       setCardRecords([]);
+      setCardLoading(false);
       return;
     }
     let active = true;
+    setCardRecords([]);
+    setCardLoading(true);
     void fetchAllStudentMemorizationRecords(school.id, branchId, classId, selectedStudentId)
       .then(nextRecords => {
         if (active) setCardRecords(nextRecords);
@@ -540,7 +544,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
           ? await getTeacherMemorizationRecords(offlineScope, selectedStudentId).catch(() => null)
           : null;
         if (active) setCardRecords(cached?.payload ?? []);
-      });
+      }).finally(() => { if (active) setCardLoading(false); });
     return () => { active = false; };
   }, [branchId, classId, recordsReload, school?.id, selectedStudentId, workspaceReload, user?.id]);
 
@@ -1393,7 +1397,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                       value={draft.notes}
                       maxLength={1000}
                       rows={3}
-                      placeholder="ملخص عام اختياري — ويمكن إدراج عدة ملاحظات مفصلة في سجل الملاحظات أسفل النموذج"
+                      placeholder={section ? "ملاحظة مختصرة خاصة بهذه الجلسة" : "ملخص عام اختياري — ويمكن إدراج عدة ملاحظات مفصلة في سجل الملاحظات أسفل النموذج"}
                       onChange={event => updateDraft({ notes: event.target.value })}
                       className="resize-none"
                     />
@@ -1437,7 +1441,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               </div>
             )}
 
-            {(showOverview || (individualSection && section !== "hifz" && Boolean(draft.recordId))) && <MemorizationFocusNotes
+            {(showOverview || (individualSection && Boolean(draft.recordId))) && <MemorizationFocusNotes
               key={`${selectedStudentId}:${cardOnly ? "overview" : draft.recordId ?? "general"}`}
               sessionOnly={Boolean(section && !cardOnly)}
               schoolId={school?.id ?? ""}
@@ -1465,7 +1469,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               mode={showReviewPlan ? "review" : cardOnly ? "overview" : "all"}
               studentName={selectedStudent?.fullName ?? ""}
               records={cardRecords}
-              loading={recordsLoading}
+              loading={cardLoading}
             />}
 
             {individualSection && <section aria-label={sectionCopy.history} className="space-y-3">
@@ -1515,7 +1519,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                   title="لا توجد سجلات متابعة"
                   description={
                     showAllHistory
-                      ? "لم يُسجل لهذا الطالب حفظ أو مراجعة أو اختبار حتى الآن."
+                      ? section ? "لا توجد سجلات لهذا النوع من المتابعة." : "لم يُسجل لهذا الطالب حفظ أو مراجعة أو اختبار حتى الآن."
                       : "لا توجد سجلات لهذا الطالب في التاريخ المحدد."
                   }
                 />
@@ -1694,7 +1698,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 type="button"
                 onClick={() => void handleSave()}
                 disabled={!dirty || !draft.teacherId || saving}
-                className="h-11 min-w-40 bg-[#0B4738] text-white hover:bg-[#08382D]"
+                className="h-11 min-w-0 shrink-0 bg-[#0B4738] text-white hover:bg-[#08382D]"
               >
                 {saving ? (
                   <Loader2 size={18} className="animate-spin" />
