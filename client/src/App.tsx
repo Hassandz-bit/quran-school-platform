@@ -172,7 +172,7 @@ captureGuardianInviteSession();
 
 function Router() {
   const { locale } = useLocale();
-  const { user, loading } = useAuth();
+  const { user, school, loading } = useAuth();
   const offlineSession =
     typeof navigator !== "undefined" &&
     !navigator.onLine &&
@@ -276,7 +276,7 @@ function Router() {
           </StudentsRoute>
         </Route>
         <Route path="/students/smart-registration">
-          {isPaperWebAvailable() ? <StudentsRoute requireManage><SmartPaperRegistration /></StudentsRoute> : <Redirect to="/students" />}
+          {isPaperWebAvailable() ? <StudentsRoute requireManage><SmartPaperRegistration key={(user?.id??"anonymous")+":"+(school?.id??"no-school")} /></StudentsRoute> : <Redirect to="/students" />}
         </Route>
         <Route path="/students/registration-form">
           <StudentsRoute requireManage>
