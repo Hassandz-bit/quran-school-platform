@@ -108,7 +108,7 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
  if(!isPaperWebAvailable())throw new Error("web_only");
  if(!(await isSmartPaperPdf(file)))throw new Error("invalid_pdf");
  const source=await paperPdfDigest(file);
- const pdfjs=await import("pdfjs-dist");
+ const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
  pdfjs.GlobalWorkerOptions.workerSrc=assetRoot+"/pdf.worker.min.mjs";
  const loading=pdfjs.getDocument({
   data:new Uint8Array(await file.arrayBuffer()),
