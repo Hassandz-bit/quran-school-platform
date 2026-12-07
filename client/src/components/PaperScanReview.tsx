@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {useLocale} from "@/contexts/LocaleContext";
-import {checkedRegion,cropPaperImage,recognizePaperRegion,reviewedCandidateValue,type PaperCandidate,type PaperField,type PaperRegion,type ScannedPaperPage} from "@/lib/paper-local-scan";
+import {checkedRegion,cropPaperImage,recognizePaperRegion,recognizePaperRegions,reviewedCandidateValue,type PaperCandidate,type PaperField,type PaperRegion,type ScannedPaperPage} from "@/lib/paper-local-scan";
 
 export type PaperReviewedFields=Partial<Record<PaperField,string>>;
 type Props={page:ScannedPaperPage;locked:boolean;onFields:(values:PaperReviewedFields)=>void;onPhoto:(file:File|null)=>void};
@@ -38,6 +38,8 @@ export default function PaperScanReview({page,locked,onFields,onPhoto}:Props){
  const [field,setField]=useState<PaperField|"photo">("firstName");
  const [region,setRegion]=useState<PaperRegion>({x:.1,y:.1,width:.4,height:.1});
  const [candidate,setCandidate]=useState<PaperCandidate|null>(null);
+ const [allCandidates,setAllCandidates]=useState<PaperCandidate[]>([]);
+ const [progress,setProgress]=useState("");
  const [values,setValues]=useState<PaperReviewedFields>({});
  const [photo,setPhoto]=useState<Blob|null>(null);
  const photoUrl=useBlobUrl(photo);
@@ -79,6 +81,19 @@ export default function PaperScanReview({page,locked,onFields,onPhoto}:Props){
   }catch{if(token===seq.current)setError(t("تعذر التحليل المحلي. حدد منطقة أوضح أو أدخل البيانات يدويًا.","Local analysis failed. Select a clearer region or enter the data manually."));}
   finally{if(token===seq.current)setBusy(false);}
  };
+ const analyzeTemplate=async()=>{
+  if(locked||busy||!templateConfirmed)return;
+  const token=++seq.current;setBusy(true);setError("");setAllCandidates([]);setProgress("");
+  try{
+   const requests=(Object.keys(templateIds) as PaperField[]).map(field=>({field,region:getTemplateRegion(templateIds[field])}));
+   const results=await recognizePaperRegions(page.image,requests,(done,total)=>{if(token===seq.current)setProgress(done+"/"+total);});
+   if(token===seq.current)setAllCandidates(results);
+   // A proposed crop still requires explicit visual approval.
+   const crop=await cropPaperImage(page.image,getTemplateRegion("student_photo"));
+   if(token===seq.current){setPhoto(crop);setAcceptedPhoto(false);onPhoto(null);}
+  }catch{if(token===seq.current)setError(t("تعذر تحليل القالب بالكامل. استخدم استخراج الحقول منفردة.","Full template analysis failed. Read individual fields instead."));}
+  finally{if(token===seq.current){setBusy(false);setProgress("");}}
+ };
  const acceptPhoto=()=>{
   if(!photo||locked||busy)return;
   onPhoto(new File([photo],"student-photo.jpg",{type:"image/jpeg"}));setAcceptedPhoto(true);
@@ -111,7 +126,9 @@ export default function PaperScanReview({page,locked,onFields,onPhoto}:Props){
      </select>
     </label>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={templateConfirmed} disabled={locked||busy} onChange={e=>setTemplateConfirmed(e.target.checked)}/>{t("هذه استمارة QOS-PAPER-V1 بنفس اللغة ومحاذاة A4. أريد اقتراح موقع الحقل.","This is a QOS-PAPER-V1 form in the same language, aligned to A4. Suggest the field position.")}</label>
-    <Button variant="outline" disabled={!templateConfirmed||busy||locked} onClick={selectTemplate}>{t("اقتراح منطقة الحقل","Suggest field region")}</Button>
+    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!templateConfirmed||busy||locked} onClick={selectTemplate}>{t("اقتراح منطقة الحقل","Suggest field region")}</Button>
+    <Button variant="outline" disabled={!templateConfirmed||busy||locked} onClick={()=>void analyzeTemplate()}>{t("اقتراح جميع الحقول والصورة","Suggest all fields and photo")}</Button></div>
+    {progress&&<p role="status" className="text-xs">{t("تقدم القراءة","Reading progress")}: {progress}</p>}
     <div className="grid grid-cols-2 gap-2" dir="ltr">
      {(["x","y","width","height"] as const).map(key=><label key={key} className="text-xs">{key}
       <input aria-label={key} type="range" min={0} max={100} step={.5} value={region[key]*100} disabled={busy||locked} onChange={e=>move(key,Number(e.target.value))} className="block w-full"/>
@@ -119,6 +136,11 @@ export default function PaperScanReview({page,locked,onFields,onPhoto}:Props){
     </div>
     <Button disabled={locked||busy} onClick={()=>void analyze()}>{busy?t("جارٍ التحليل المحلي...","Processing locally..."):field==="photo"?t("قص الصورة المحددة","Crop selected photo"):t("قراءة النص المحدد","Read selected text")}</Button>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
+    {allCandidates.length>0&&<div className="space-y-2 rounded-lg border p-3">
+     <h4 className="text-sm font-bold">{t("نتائج القالب المقترحة","Template suggestions")}</h4>
+     {allCandidates.map(item=><button key={item.field} type="button" disabled={locked||busy} onClick={()=>{setField(item.field);setRegion(item.region);setCandidate(item);}} className="block w-full rounded-md border p-2 text-start text-xs"><b>{fields[item.field][ar?0:1]}</b> · {item.confidence===null?"—":Math.round(item.confidence)+"%"}<span className="block break-all">{item.text||"—"}</span></button>)}
+     <p className="text-xs text-amber-800">{t("اختر كل نتيجة وافحص موضعها وصححها ثم اعتمدها منفردة.","Select each suggestion, inspect its source region, correct and accept it separately.")}</p>
+    </div>}
     {candidate&&<div className="rounded-lg border border-amber-300 bg-amber-50 p-3">
      <p className="text-xs">{t("اقتراح غير معتمد","Unverified suggestion")} · {t("درجة المحرك","Engine score")}: {candidate.confidence===null?"—":Math.round(candidate.confidence)+"%"}</p>
      <p className="my-2 break-all text-sm">{candidate.text||"—"}</p>
