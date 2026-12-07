@@ -41,3 +41,6 @@ supabase/.temp/
 
 # Local R2 preparation output (contains the original Quran images)
 quranos-mushaf-ready/
+
+# Generated pinned web-only OCR assets
+client/public/paper-ocr-assets/
