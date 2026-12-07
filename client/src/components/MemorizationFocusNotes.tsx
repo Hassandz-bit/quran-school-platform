@@ -339,7 +339,7 @@ export function MemorizationFocusNotes(props: Props) {
         observedOn: props.observedOn,
       });
       toast.success(props.sourceRecordId
-        ? "تمت إضافة الملاحظة إلى جلسة التسميع. يمكنك إدراج ملاحظة أخرى الآن."
+        ? (props.sessionOnly ? "تمت إضافة الملاحظة إلى الجلسة. يمكنك إدراج ملاحظة أخرى الآن." : "تمت إضافة الملاحظة إلى جلسة التسميع. يمكنك إدراج ملاحظة أخرى الآن.")
         : "تمت إضافة نقطة المتابعة. ستظهر تلقائيًا في الحصة القادمة ما دامت تحتاج متابعة.");
       setDraft(current => ({ ...current, noteText: "" }));
       setShowForm(Boolean(props.sourceRecordId));
@@ -560,7 +560,7 @@ export function MemorizationFocusNotes(props: Props) {
         {props.sourceRecordId && sessionNotes.length > 0 && (
           <div className="mt-4 rounded-xl border border-[#17663B]/20 bg-[#F5FBF7] p-3">
             <h3 className="text-sm font-bold text-[#173B2D]">
-              ملاحظات الجلسة الحالية ({sessionNotes.length})
+              {props.sessionOnly ? "ملاحظات الجلسة الحالية" : "ملاحظات جلسة التسميع الحالية"} ({sessionNotes.length})
             </h3>
             <p className="mt-1 text-xs text-gray-600">
               يمكن إدراج أكثر من ملاحظة في الجلسة نفسها، ويُحفظ كل بند مستقلًا في السجل.
