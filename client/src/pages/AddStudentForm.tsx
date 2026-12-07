@@ -28,6 +28,7 @@ import {
   type EducationLevel,
   type GuardianRelation,
   type StudentGender,
+  type StudentFormValues,
 } from "@/lib/students";
 import { toast } from "sonner";
 
@@ -62,7 +63,14 @@ interface FormData {
   previousCertificate: boolean;
 }
 
-const AddStudentForm: React.FC = () => {
+type AddStudentFormProps = {
+  beforeCreate?: (values: StudentFormValues) => Promise<boolean>;
+  createStudent?: (values: StudentFormValues) => Promise<string>;
+  onSaved?: (studentId: string, values: StudentFormValues) => void;
+  embedded?: boolean;
+};
+
+const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved, embedded = false }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const { locale: language, direction } = useLocale();
   const [isDirty, setIsDirty] = useState(false);
@@ -459,7 +467,7 @@ const AddStudentForm: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const studentId = await addStudent(school.id, {
+      const paperValues: StudentFormValues = {
         branchId: formData.branchId,
         classId: formData.classId,
         firstName: formData.firstName,
@@ -483,7 +491,9 @@ const AddStudentForm: React.FC = () => {
         photosProvided: formData.photos || Boolean(photoFile),
         medicalReportProvided: formData.medicalReport,
         previousCertificateProvided: formData.previousCertificate,
-      });
+      };
+      if (beforeCreate && !(await beforeCreate(paperValues))) return;
+      const studentId = createStudent ? await createStudent(paperValues) : await addStudent(school.id, paperValues);
 
       if (photoFile) {
         try {
@@ -493,14 +503,16 @@ const AddStudentForm: React.FC = () => {
           toast.warning(
             `${t.photoSavedStudent} ${getStudentSaveErrorMessage(error)}`
           );
-          setLocation(`/students/${studentId}`);
+          if (onSaved) onSaved(studentId, paperValues);
+          else setLocation(`/students/${studentId}`);
           return;
         }
       }
 
       setIsDirty(false);
       toast.success("تمت إضافة الطالب بنجاح.");
-      setLocation(`/students/${studentId}`);
+      if (onSaved) onSaved(studentId, paperValues);
+      else setLocation(`/students/${studentId}`);
     } catch (error) {
       toast.error(getStudentSaveErrorMessage(error));
     } finally {
@@ -988,7 +1000,7 @@ const AddStudentForm: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen bg-[#F8F9FA] p-4 md:p-8"
+      className={embedded ? "min-w-0 bg-white px-1 py-2" : "min-h-screen bg-[#F8F9FA] p-4 md:p-8"}
       dir={direction}
     >
       {showLeaveWarning && (
@@ -1022,8 +1034,8 @@ const AddStudentForm: React.FC = () => {
         </div>
       )}
 
-      <div className="max-w-3xl mx-auto space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={embedded ? "min-w-0 w-full space-y-4" : "max-w-3xl mx-auto space-y-6"}>
+        {!embedded && <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <button
               onClick={handleBack}
@@ -1037,7 +1049,7 @@ const AddStudentForm: React.FC = () => {
           <Button type="button" variant="outline" onClick={() => setLocation("/students/registration-form")} className="gap-2">
             <Printer size={16} />{t.printPaperForm}
           </Button>
-        </div>
+        </div>}
 
         <div className="flex items-center justify-center gap-1 md:gap-2">
           {Array.from({ length: totalSteps }, (_, i) => i + 1).map(step => (
@@ -1069,7 +1081,7 @@ const AddStudentForm: React.FC = () => {
           </span>
         </p>
 
-        <Card className="p-6 md:p-8 border border-gray-100 shadow-sm">
+        <Card className={embedded ? "min-w-0 border border-gray-100 p-3 shadow-none sm:p-4" : "p-6 md:p-8 border border-gray-100 shadow-sm"}>
           {renderStep()}
         </Card>
 

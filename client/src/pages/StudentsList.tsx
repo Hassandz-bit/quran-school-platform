@@ -10,6 +10,7 @@ import {
   RefreshCw,
   FileSearch,
   FileSpreadsheet,
+  ScanLine,
   Pencil,
   CalendarCheck,
   BookOpenCheck,
@@ -68,6 +69,7 @@ const StudentsList: React.FC = () => {
       comingSoon: "قريبًا",
       addStudent: "إضافة طالب",
       importExcel: "استيراد Excel",
+      smartRegistration: "التسجيل الذكي بالاستمارة",
       search: "البحث بالاسم أو الهاتف أو البريد...",
       allBranches: "جميع الفروع",
       allClasses: "جميع الحلقات",
@@ -107,6 +109,7 @@ const StudentsList: React.FC = () => {
       comingSoon: "Coming soon",
       addStudent: "Add Student",
       importExcel: "Import Excel",
+      smartRegistration: "Smart paper registration",
       search: "Search by name, phone, or email...",
       allBranches: "All Branches",
       allClasses: "All Classes",
@@ -446,6 +449,7 @@ const StudentsList: React.FC = () => {
   return (
     <div className="space-y-6" dir={direction}>
       <div className="flex flex-wrap justify-end gap-2">
+        {manageableBranches.size > 0 && <Button variant="outline" onClick={() => setLocation("/students/smart-registration")} className="flex items-center gap-2 rounded-xl border-[#0B4738]/30 text-[#0B4738]"><ScanLine size={18}/>{t.smartRegistration}</Button>}
         {manageableBranches.size > 0 && <Button
           variant="outline"
           onClick={() => setLocation("/students/import")}

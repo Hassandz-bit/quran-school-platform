@@ -1,0 +1,252 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Printer, FileText, ScanLine } from "lucide-react";
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
+import { useLocale } from "@/contexts/LocaleContext";
+import { getInstitutionLogoUrl } from "@/lib/institution-settings";
+import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, registerPaperStudent, paperPdfDigest, paperSubmissionIdFromDigest, PaperDuplicateStudentError, validPaperGuardianInvite } from "@/lib/smart-paper-registration";
+import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
+import { inviteGuardian, guardianInviteErrorMessage, GuardianInviteError, type GuardianRelationshipType } from "@/lib/guardians";
+import type { StudentFormValues } from "@/lib/students";
+import { getSupabaseClient } from "@/lib/supabase";
+import AddStudentForm from "@/pages/AddStudentForm";
+
+function Field({ id, label, wide = false }: { id: string; label: string; wide?: boolean }) {
+ return <div data-paper-field={id} className={wide ? "smart-field smart-wide" : "smart-field"}><strong>{label}</strong><div className="smart-writing" /></div>;
+}
+
+export default function SmartPaperRegistration() {
+ const { school } = useAuth();
+ const { locale, direction } = useLocale();
+ const copy = smartPaperCopy[locale];
+ const [, setLocation] = useLocation();
+ const [file, setFile] = useState<File | null>(null);
+ const [url, setUrl] = useState("");
+ const [error, setError] = useState(false);
+ const [registeredId, setRegisteredId] = useState<string | null>(null);
+ const [submitted, setSubmitted] = useState<StudentFormValues | null>(null);
+ const [archiveStatus, setArchiveStatus] = useState<"idle"|"uploading"|"archived"|"failed">("idle");
+ const [inviteStatus, setInviteStatus] = useState<"pending"|"sending"|"sent"|"failed">("pending");
+ const [emailConfirmation, setEmailConfirmation] = useState("");
+ const [emailApproved, setEmailApproved] = useState(false);
+ const [intakeError, setIntakeError] = useState("");
+ const [possibleDuplicateId, setPossibleDuplicateId] = useState<string | null>(null);
+ const [singleStudentConfirmed, setSingleStudentConfirmed] = useState(false);
+ const invitationKey = useRef(crypto.randomUUID());
+ const input = useRef<HTMLInputElement>(null);
+ const request = useRef(0);
+ useEffect(() => {
+  if (!file) { setUrl(""); return; }
+  const objectUrl = URL.createObjectURL(file);
+  setUrl(objectUrl);
+  return () => URL.revokeObjectURL(objectUrl);
+ }, [file]);
+ useEffect(() => { return () => { request.current += 1; }; }, []);
+ const selectFile = async (next: File | null) => {
+  if (registeredId || singleStudentConfirmed) return;
+  setIntakeError(""); setPossibleDuplicateId(null); setSingleStudentConfirmed(false);
+  const current = ++request.current;
+  setFile(null); setError(false);
+  if (!next) return;
+  const valid = await isSmartPaperPdf(next);
+  if (current !== request.current) return;
+  if (valid) setFile(next);
+  else { setError(true); if (input.current) input.current.value = ""; }
+ };
+ const beforeCreate = async (values: StudentFormValues): Promise<boolean> => {
+  setIntakeError("");
+  if (!singleStudentConfirmed) return false; setPossibleDuplicateId(null);
+  if (!school?.id || !file || !(await isSmartPaperPdf(file))) {
+   setIntakeError(locale === "ar" ? "اختر استمارة PDF صالحة قبل التسجيل." : "Choose a valid PDF form before registration.");
+   return false;
+  }
+  try {
+   const access = await fetchDocumentsAccess(school.id);
+   const {data: branchDocuments, error: branchDocumentsError} = await getSupabaseClient().rpc("has_branch_permission",{
+    target_school_id:school.id, target_branch_id:values.branchId, target_permission_code:"documents.manage",
+   });
+   if (!access.canManage || branchDocumentsError || branchDocuments !== true) {
+    setIntakeError(locale === "ar" ? "لا توجد صلاحية لأرشفة وثيقة الطالب. اطلب تفعيل إدارة الوثائق." : "Document management permission is required to archive this PDF.");
+    return false;
+   }
+   return true;
+  } catch {
+   setIntakeError(locale === "ar" ? "تعذر التحقق من صلاحيات المستندات. لم تُنشأ بيانات جديدة." : "Could not check document permissions. No new record was created.");
+   return false;
+  }
+ };
+ const createPaperStudent = async (values: StudentFormValues): Promise<string> => {
+  if (!file || !school?.id) throw new Error("paper_pdf_missing");
+  try {
+   const digest = await paperPdfDigest(file);
+   return await registerPaperStudent(school.id, values, paperSubmissionIdFromDigest(digest));
+  } catch (error) {
+   if (error instanceof PaperDuplicateStudentError) {
+    setPossibleDuplicateId(error.studentId);
+    setIntakeError(locale==="ar" ? "يبدو أن التلميذ مسجل من قبل. راجع ملفه." : "A possible duplicate student already exists. Review the record.");
+   } else {
+    setIntakeError(locale==="ar" ? "تعذر تأكيد الحفظ. لا تُنشئ سجلاً جديدًا يدويًا؛ أعد المحاولة بالملف نفسه فقط." : "Could not confirm the save. Retry with the same PDF to avoid creating a duplicate.");
+   }
+   throw error;
+  }
+ };
+ const archiveStudentPdf = async (studentId: string) => {
+  if (!school?.id || !file) return;
+  setArchiveStatus("uploading");
+  try {
+   const digest=await paperPdfDigest(file);
+   const marker="QOS-PAPER-SHA256:"+digest;
+   const existing=await listDocumentRecords(school.id,"student",studentId);
+   const alreadyArchived=existing.some(record=>record.category==="registration_form" && record.notes===marker && record.status!=="missing" && record.status!=="rejected");
+   if(!alreadyArchived) await uploadDocument({schoolId:school.id, subjectType:"student", subjectId:studentId, category:"registration_form", file, notes:marker});
+   setArchiveStatus("archived");
+  } catch { setArchiveStatus("failed"); }
+ };
+ const handleStudentSaved = (studentId: string, values: StudentFormValues) => {
+  // Registration already committed: do not insert another student when an external step fails.
+  setRegisteredId(studentId);
+  setSubmitted(values);
+  setIntakeError("");
+  void archiveStudentPdf(studentId);
+ };
+ const sendGuardianInvitation = async () => {
+  if (!registeredId || !school?.id || !submitted || inviteStatus==="sending" || inviteStatus==="sent" || inviteStatus==="failed" || archiveStatus!=="archived") return;
+  if (!validPaperGuardianInvite(submitted.guardianEmail, emailConfirmation, emailApproved)) {
+   setIntakeError(locale==="ar" ? "يجب تأكيد البريد الإلكتروني والموافقة قبل إرسال الدعوة." : "Confirm the email and approve sending before inviting.");
+   return;
+  }
+  setIntakeError(""); setInviteStatus("sending");
+  const relation: GuardianRelationshipType = submitted.guardianRelation === "father" || submitted.guardianRelation === "mother" ? submitted.guardianRelation : submitted.guardianRelation === "other" ? "other" : "relative";
+  try {
+   await inviteGuardian({
+    schoolId:school.id, studentId:registeredId, email:submitted.guardianEmail, fullName:submitted.guardianName,
+    phone:submitted.guardianPhone, relationshipType:relation, isPrimary:true, idempotencyKey:invitationKey.current,
+   });
+   setInviteStatus("sent");
+  } catch(error) {
+   setInviteStatus("failed");
+   setIntakeError(error instanceof GuardianInviteError ? guardianInviteErrorMessage(error.code) : (locale==="ar" ? "تعذر إرسال الدعوة؛ الطالب محفوظ ويمكن معالجة الدعوة لاحقًا." : "Invitation could not be sent; the student remains registered."));
+  }
+ };
+ const logo = getInstitutionLogoUrl(school?.logo_path);
+ const ui = locale==="ar" ? {
+  review:"إدخال المعلومات ومراجعتها قبل إنشاء الطالب", archive:"أرشفة الاستمارة", done:"تم تسجيل التلميذ", link:"فتح ملف التلميذ",
+  archived:"حُفظت الاستمارة داخل وثائق التلميذ الخاصة.", archiving:"جارٍ أرشفة الوثيقة...",
+  archiveFailed:"تعذرت أرشفة الاستمارة. التلميذ مسجل بالفعل، فلا تعِد تسجيله.", retry:"إعادة محاولة الأرشفة",
+  invite:"إرسال دعوة ولي الأمر", email:"البريد المحدد في الاستمارة", confirm:"أعد كتابة البريد للتأكيد",
+  agree:"تحققت من البريد، وأوافق على إرسال دعوة التفعيل إلى هذا العنوان.", send:"إرسال الدعوة", sending:"جارٍ الإرسال...",
+  sent:"أُرسلت الدعوة بنجاح.", failed:"تعذر إرسال الدعوة. راجع العنوان أو الصلاحيات.",
+  missing:"لم يُدخل بريد لولي الأمر. يمكن إرسال الدعوة لاحقًا من إدارة الأولياء.",
+  independent:"فشل الأرشفة أو البريد لا يلغي تسجيل الطالب ولا ينشئ تلميذًا آخر.",
+  noOcr:"لا يوجد استخراج آلي للخط اليدوي في هذه النسخة. انقل البيانات من PDF المعروض إلى الحقول بنفسك، وراجعها قبل الحفظ.",
+  oneStudent:"أؤكد أن الملف يمثل استمارة تلميذ واحد فقط. الملفات متعددة التلاميذ تُفصل قبل التسجيل.",
+  photoManual:"الصورة لا تُقص تلقائيًا من PDF حاليًا. يمكنك إرفاق صورة الطالب في خطوة البيانات الأساسية.",
+ } : {
+  review:"Transcribe and review before registering", archive:"PDF archive",done:"Student registered",link:"Open student record",
+  archived:"The paper form was saved in this student's private documents.",archiving:"Archiving the PDF...",
+  archiveFailed:"PDF archiving failed. Student is already registered; do not create another record.",retry:"Retry archiving",
+  invite:"Invite the guardian",email:"Email written on the form",confirm:"Re-enter the email to confirm",
+  agree:"I have verified the address and approve sending an activation invitation.",send:"Send invitation",sending:"Sending...",
+  sent:"Invitation successfully sent.",failed:"The invitation failed. Review the address or permissions.",
+  missing:"No guardian email entered. An invitation may be sent later from guardian management.",
+  independent:"An archive or delivery failure does not undo registration or create a duplicate student.",
+  noOcr:"Handwriting OCR is not available in this release. Transcribe the PDF into the fields and review before saving.",
+  oneStudent:"I confirm this PDF represents one student only. Split multi-student scans before registering.",
+  photoManual:"Photo extraction from PDF is not yet automated. You may attach the student photo in the first step.",
+ };
+ return <main dir={direction} className="smart-paper-view min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-5">
+  <style>{`
+    .smart-sheet { box-sizing:border-box; width:196mm; min-height:281mm; margin:0 auto; padding:5mm; color:#173b2d; background:white; font:11px/1.4 Cairo,sans-serif; border:1px solid #dce7df; }
+    .smart-sheet * {box-sizing:border-box}
+    .smart-sheet h2 {font-size:13px;font-weight:800;border-bottom:1px solid #0b4738;margin:0 0 2mm;padding-bottom:1mm}
+    .smart-section {border:1px solid #aabbb0;border-radius:2mm;padding:2.5mm;margin-top:2mm;break-inside:avoid}
+    .smart-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 4mm}
+    .smart-field {min-width:0}
+    .smart-field strong {display:block;font-weight:600}
+    .smart-writing {height:7mm;border-bottom:1px solid #64748b}
+    .smart-wide {grid-column:1/-1}
+    .smart-photo {width:35mm;height:45mm;flex:none;border:1.5px solid #173b2d;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2mm}
+    @media print {
+      @page {size:A4 portrait;margin:7mm}
+      html,body,#root {margin:0!important;padding:0!important;background:white!important}
+      body * {visibility:hidden!important}
+      .smart-paper-view,.smart-paper-view * {visibility:visible!important}
+      .smart-paper-view {position:absolute!important;inset:0 auto auto 0!important;width:100%!important;padding:0!important;margin:0!important;background:white!important}
+      .smart-no-print {display:none!important}
+      .smart-sheet {width:196mm!important;min-height:0!important;margin:0!important;box-shadow:none!important;border:none!important}
+    }
+  `}</style>
+  <div className="smart-no-print mx-auto mb-5 max-w-[1280px] space-y-4">
+   <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-extrabold text-[#0B4738] sm:text-2xl">{copy.title}</h1><Button variant="outline" onClick={() => setLocation("/students")} className="gap-2"><ArrowLeft size={16}/>{copy.back}</Button></div>
+   <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
+   <section className="rounded-xl border bg-white p-4 space-y-3">
+    <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={Boolean(registeredId) || singleStudentConfirmed} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <p className="text-xs text-slate-600">{copy.local}</p>
+    {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}
+    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{file.name}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button disabled={Boolean(registeredId) || singleStudentConfirmed} variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
+    <Button disabled={Boolean(registeredId)} variant="outline" onClick={() => setLocation("/students/new")}>{copy.manual}</Button>
+    {intakeError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{intakeError} {possibleDuplicateId && <a className="font-bold underline" href={"/students/" + possibleDuplicateId}>{ui.link}</a>}</p>}
+   </section>
+   {!registeredId && file && <section className="rounded-xl border bg-white p-4 space-y-3" aria-label={ui.review}>
+    <h2 className="font-black text-lg text-[#0B4738]">{ui.review}</h2>
+    <p className="text-sm text-amber-800">{ui.noOcr}</p>
+    <p className="text-sm text-gray-600">{ui.photoManual}</p>
+    <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={singleStudentConfirmed} onChange={e=>setSingleStudentConfirmed(e.target.checked)}/>{ui.oneStudent}</label>
+    {singleStudentConfirmed && <button type="button" className="text-sm text-amber-700 underline" onClick={()=>setSingleStudentConfirmed(false)}>{locale==="ar"?"إعادة اختيار الملف (سيفقد النموذج غير المحفوظ)":"Change PDF (unsaved form edits will be lost)"}</button>}
+    {singleStudentConfirmed && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 lg:sticky lg:top-4">
+       <p className="border-b px-3 py-2 text-sm font-semibold">{locale === "ar" ? "الاستمارة الأصلية للمقارنة أثناء الإدخال" : "Original form for side-by-side review"}</p>
+       {url && <iframe title={locale === "ar" ? "معاينة استمارة PDF" : "PDF form preview"} src={url}
+        sandbox="" referrerPolicy="no-referrer" className="h-[360px] w-full sm:h-[520px] lg:h-[680px]"/>}
+       <p className="p-2 text-xs text-slate-600">{locale === "ar" ? "إن لم يظهر الملف في المعاينة المضمنة، افتحه من زر المعاينة بالأعلى. لا تُرسل البيانات إلى أي خدمة OCR خارجية." : "If the embedded viewer is unavailable, open the PDF using the button above. No data is sent to external OCR."}</p>
+      </div>
+      <div className="min-w-0"><AddStudentForm embedded beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} /></div>
+     </div>}
+   </section>}
+   {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>
+    <h2 className="text-xl font-black text-emerald-800">{ui.done}</h2>
+    <a href={"/students/" + registeredId} className="inline-block rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]">{ui.link}</a>
+    <p className="text-sm font-semibold">{ui.archive}: {archiveStatus==="archived" ? ui.archived : archiveStatus==="uploading" ? ui.archiving : ui.archiveFailed}</p>
+    {archiveStatus==="failed" && <Button variant="outline" onClick={()=>void archiveStudentPdf(registeredId)}>{ui.retry}</Button>}
+    <p className="text-xs text-amber-800">{ui.independent}</p>
+    {submitted && <div className="space-y-3 border-t pt-3">
+     <h3 className="font-bold">{ui.invite}</h3>
+     {submitted.guardianEmail.trim() ? <><p className="break-all text-sm">{ui.email}: <b dir="ltr">{submitted.guardianEmail}</b></p>
+      {inviteStatus==="sent" ? <p role="status" className="text-sm text-emerald-800">{ui.sent}</p> : <>
+       <label className="block text-sm font-semibold">{ui.confirm}<input type="email" dir="ltr" autoComplete="off" value={emailConfirmation} onChange={e=>setEmailConfirmation(e.target.value)} className="mt-1 block w-full rounded-lg border p-2"/></label>
+       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={emailApproved} onChange={e=>setEmailApproved(e.target.checked)} />{ui.agree}</label>
+       <Button disabled={archiveStatus!=="archived" || inviteStatus==="sending" || inviteStatus==="failed" || !validPaperGuardianInvite(submitted.guardianEmail,emailConfirmation,emailApproved)} onClick={()=>void sendGuardianInvitation()}>{inviteStatus==="sending"?ui.sending:ui.send}</Button>
+       {inviteStatus==="failed"&&<p role="status" className="text-sm text-red-700">{ui.failed} <a className="font-semibold underline" href="/guardians">{locale === "ar" ? "افتح إدارة الأولياء لمعالجة الدعوة أو إعادة إرسالها." : "Open Guardian Management to resolve or resend the invitation."}</a></p>}
+      </>}
+     </> : <p className="text-sm text-amber-700">{ui.missing}</p>}
+    </div>}
+   </section>}
+   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-bold"><FileText size={18}/>{copy.preview}</h2><Button className="gap-2 bg-[#0B4738] text-white" onClick={() => window.print()}><Printer size={18}/>{copy.print}</Button></div>
+  </div>
+  <div className="mx-auto max-w-full overflow-x-auto print:overflow-visible">
+  <article className="smart-sheet" aria-label={copy.paper} data-template-version={SMART_PAPER_VERSION}>
+   <header className="flex items-start justify-between gap-3 border-b-2 border-[#0B4738] pb-2">
+    {logo && <img src={logo} alt="" className="size-12 shrink-0 object-contain"/>}
+    <div className="min-w-0 flex-1"><strong>{copy.school}: {school?.name}</strong><h1 className="text-lg font-black">{copy.paper}</h1><p>{copy.instructions}</p></div>
+    <div className="w-[32mm] shrink-0"><p>{copy.formCode}: <b dir="ltr">{SMART_PAPER_VERSION}</b></p><Field id="form_id" label={copy.formId}/></div>
+   </header>
+   <section className="smart-section"><h2>{copy.student}</h2>
+    <div className="flex items-start gap-4"><div className="smart-fields min-w-0 flex-1">
+     <Field id="first_name" label={copy.first}/><Field id="last_name" label={copy.last}/><Field id="birth_date" label={copy.birth}/>
+     <div data-paper-field="gender" className="smart-field"><strong>{copy.gender}</strong><div className="flex gap-3 pt-2"><span>□ {copy.male}</span><span>□ {copy.female}</span></div></div>
+     <Field id="education_level" label={copy.education}/><Field id="education_year" label={copy.year}/><Field id="previous_school" label={copy.previous} wide/>
+    </div><div className="smart-photo" data-paper-field="student_photo"><strong>{copy.photo}</strong><span>{copy.photoHint}</span></div></div>
+   </section>
+   <section className="smart-section"><h2>{copy.guardian}</h2><div className="smart-fields">
+    <Field id="guardian_name" label={copy.name}/><Field id="guardian_relation" label={copy.relation}/><Field id="guardian_phone" label={copy.phone}/><Field id="guardian_job" label={copy.job}/>
+    <div className="smart-wide" dir="ltr"><Field id="guardian_email" label={copy.email}/><p className="text-[9px]">{copy.emailHint}</p></div>
+   </div></section>
+   <section className="smart-section"><h2>{copy.office}</h2><div className="smart-fields"><Field id="branch" label={copy.branch}/><Field id="class" label={copy.cohort}/><Field id="start_date" label={copy.start}/></div></section>
+   <section className="smart-section"><p>{copy.declaration}</p><div className="smart-fields mt-2"><Field id="guardian_signature" label={copy.signature}/><Field id="signed_date" label={copy.date}/></div></section>
+   <footer className="mt-3 border-t pt-2 text-[9px]">{copy.privacy}</footer>
+  </article>
+  </div>
+ </main>;
+}
