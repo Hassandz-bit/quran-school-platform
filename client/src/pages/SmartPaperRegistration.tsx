@@ -9,6 +9,7 @@ import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, registerPaperStud
 import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
 import { inviteGuardian, guardianInviteErrorMessage, GuardianInviteError, type GuardianRelationshipType } from "@/lib/guardians";
 import type { StudentFormValues } from "@/lib/students";
+import { getSupabaseClient } from "@/lib/supabase";
 import AddStudentForm from "@/pages/AddStudentForm";
 
 function Field({ id, label, wide = false }: { id: string; label: string; wide?: boolean }) {
@@ -53,7 +54,7 @@ export default function SmartPaperRegistration() {
   if (valid) setFile(next);
   else { setError(true); if (input.current) input.current.value = ""; }
  };
- const beforeCreate = async (): Promise<boolean> => {
+ const beforeCreate = async (values: StudentFormValues): Promise<boolean> => {
   setIntakeError("");
   if (!singleStudentConfirmed) return false; setPossibleDuplicateId(null);
   if (!school?.id || !file || !(await isSmartPaperPdf(file))) {
@@ -62,13 +63,16 @@ export default function SmartPaperRegistration() {
   }
   try {
    const access = await fetchDocumentsAccess(school.id);
-   if (!access.canManage) {
+   const {data: branchDocuments, error: branchDocumentsError} = await getSupabaseClient().rpc("has_branch_permission",{
+    target_school_id:school.id, target_branch_id:values.branchId, target_permission_code:"documents.manage",
+   });
+   if (!access.canManage || branchDocumentsError || branchDocuments !== true) {
     setIntakeError(locale === "ar" ? "لا توجد صلاحية لأرشفة وثيقة الطالب. اطلب تفعيل إدارة الوثائق." : "Document management permission is required to archive this PDF.");
     return false;
    }
    return true;
   } catch {
-   setIntakeError(locale === "ar" ? "تعذر التحقق من التكرار والصلاحيات. لم تُنشأ بيانات جديدة." : "Could not verify duplicates or permissions. No new record was created.");
+   setIntakeError(locale === "ar" ? "تعذر التحقق من صلاحيات المستندات. لم تُنشأ بيانات جديدة." : "Could not check document permissions. No new record was created.");
    return false;
   }
  };
