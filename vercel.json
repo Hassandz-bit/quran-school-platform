@@ -6,5 +6,6 @@
       "source": "/(.*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "buildCommand": "pnpm run build && npm install --prefix /tmp/qos-browser-qa --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.58.2 @sparticuz/chromium@143.0.4 && node scripts/paper-browser-qa.mjs"
 }
