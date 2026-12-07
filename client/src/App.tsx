@@ -76,6 +76,7 @@ const Documents = lazy(() => import("./pages/Documents"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Student360 = lazy(() => import("./pages/Student360"));
 const StudentBulkImport = lazy(() => import("./pages/StudentBulkImport"));
+const SmartPaperRegistration = lazy(() => import("./pages/SmartPaperRegistration"));
 const PrintableStudentRegistrationForm = lazy(() => import("./pages/PrintableStudentRegistrationForm"));
 const AcademicReports = lazy(() => import("./pages/AcademicReports"));
 const SchoolTrack = lazy(() => import("./pages/SchoolTrack"));
@@ -272,6 +273,9 @@ function Router() {
               </Suspense>
             </Shell>
           </StudentsRoute>
+        </Route>
+        <Route path="/students/smart-registration">
+          <StudentsRoute requireManage><SmartPaperRegistration /></StudentsRoute>
         </Route>
         <Route path="/students/registration-form">
           <StudentsRoute requireManage>
