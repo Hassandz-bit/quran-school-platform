@@ -52,7 +52,7 @@ export default function SmartPaperRegistration() {
   if (valid) setFile(next);
   else { setError(true); if (input.current) input.current.value = ""; }
  };
- const beforeCreate = async (values: StudentFormValues): Promise<boolean> => {
+ const beforeCreate = async (): Promise<boolean> => {
   setIntakeError(""); setPossibleDuplicateId(null);
   if (!school?.id || !file || !(await isSmartPaperPdf(file))) {
    setIntakeError(locale === "ar" ? "اختر استمارة PDF صالحة قبل التسجيل." : "Choose a valid PDF form before registration.");
