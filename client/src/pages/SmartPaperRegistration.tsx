@@ -31,6 +31,7 @@ export default function SmartPaperRegistration() {
  const [emailApproved, setEmailApproved] = useState(false);
  const [intakeError, setIntakeError] = useState("");
  const [possibleDuplicateId, setPossibleDuplicateId] = useState<string | null>(null);
+ const [singleStudentConfirmed, setSingleStudentConfirmed] = useState(false);
  const invitationKey = useRef(crypto.randomUUID());
  const input = useRef<HTMLInputElement>(null);
  const request = useRef(0);
@@ -43,7 +44,7 @@ export default function SmartPaperRegistration() {
  useEffect(() => { return () => { request.current += 1; }; }, []);
  const selectFile = async (next: File | null) => {
   if (registeredId) return;
-  setIntakeError(""); setPossibleDuplicateId(null);
+  setIntakeError(""); setPossibleDuplicateId(null); setSingleStudentConfirmed(false);
   const current = ++request.current;
   setFile(null); setError(false);
   if (!next) return;
@@ -53,7 +54,8 @@ export default function SmartPaperRegistration() {
   else { setError(true); if (input.current) input.current.value = ""; }
  };
  const beforeCreate = async (): Promise<boolean> => {
-  setIntakeError(""); setPossibleDuplicateId(null);
+  setIntakeError("");
+  if (!singleStudentConfirmed) return false; setPossibleDuplicateId(null);
   if (!school?.id || !file || !(await isSmartPaperPdf(file))) {
    setIntakeError(locale === "ar" ? "اختر استمارة PDF صالحة قبل التسجيل." : "Choose a valid PDF form before registration.");
    return false;
@@ -134,6 +136,8 @@ export default function SmartPaperRegistration() {
   missing:"لم يُدخل بريد لولي الأمر. يمكن إرسال الدعوة لاحقًا من إدارة الأولياء.",
   independent:"فشل الأرشفة أو البريد لا يلغي تسجيل الطالب ولا ينشئ تلميذًا آخر.",
   noOcr:"لا يوجد استخراج آلي للخط اليدوي في هذه النسخة. انقل البيانات من PDF المعروض إلى الحقول بنفسك، وراجعها قبل الحفظ.",
+  oneStudent:"أؤكد أن الملف يمثل استمارة تلميذ واحد فقط. الملفات متعددة التلاميذ تُفصل قبل التسجيل.",
+  photoManual:"الصورة لا تُقص تلقائيًا من PDF حاليًا. يمكنك إرفاق صورة الطالب في خطوة البيانات الأساسية.",
  } : {
   review:"Transcribe and review before registering", archive:"PDF archive",done:"Student registered",link:"Open student record",
   archived:"The paper form was saved in this student's private documents.",archiving:"Archiving the PDF...",
@@ -144,6 +148,8 @@ export default function SmartPaperRegistration() {
   missing:"No guardian email entered. An invitation may be sent later from guardian management.",
   independent:"An archive or delivery failure does not undo registration or create a duplicate student.",
   noOcr:"Handwriting OCR is not available in this release. Transcribe the PDF into the fields and review before saving.",
+  oneStudent:"I confirm this PDF represents one student only. Split multi-student scans before registering.",
+  photoManual:"Photo extraction from PDF is not yet automated. You may attach the student photo in the first step.",
  };
  return <main dir={direction} className="smart-paper-view min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-5">
   <style>{`
@@ -182,7 +188,9 @@ export default function SmartPaperRegistration() {
    {!registeredId && file && <section className="rounded-xl border bg-white p-4 space-y-3" aria-label={ui.review}>
     <h2 className="font-black text-lg text-[#0B4738]">{ui.review}</h2>
     <p className="text-sm text-amber-800">{ui.noOcr}</p>
-    <AddStudentForm beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} />
+    <p className="text-sm text-gray-600">{ui.photoManual}</p>
+    <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={singleStudentConfirmed} onChange={e=>setSingleStudentConfirmed(e.target.checked)}/>{ui.oneStudent}</label>
+    {singleStudentConfirmed && <AddStudentForm beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} />}
    </section>}
    {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>
     <h2 className="text-xl font-black text-emerald-800">{ui.done}</h2>
