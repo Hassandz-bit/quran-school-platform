@@ -18,9 +18,10 @@ type Props = {
   studentName: string;
   records: MemorizationRecord[];
   loading?: boolean;
+  mode?: "all" | "overview" | "review";
 };
 
-export default function StudentQuranCard({ studentName, records, loading = false }: Props) {
+export default function StudentQuranCard({ studentName, records, loading = false, mode = "all" }: Props) {
   const [surah, setSurah] = useState("all");
   const [mapSurah, setMapSurah] = useState("1");
   const [groupBy, setGroupBy] = useState<"surah" | "juz" | "hizb" | "session">("surah");
@@ -80,6 +81,7 @@ export default function StudentQuranCard({ studentName, records, loading = false
 
   return (
     <Card className="space-y-4 border border-[#DCE8E0] p-4 shadow-sm">
+      {mode !== "review" && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 font-bold text-[#173B2D]"><BookOpenCheck size={19} /> البطاقة القرآنية للطالب</h2>
@@ -95,7 +97,8 @@ export default function StudentQuranCard({ studentName, records, loading = false
         <div className="rounded-lg bg-gray-50 p-3"><p className="text-xs text-gray-500">السور المسجلة</p><p className="mt-1 text-xl font-bold text-[#173B2D]">{new Set(records.map(item => item.surahNumber)).size}</p></div>
       </div>
 
-      <section className="space-y-3 rounded-xl border border-[#BFD9C8] bg-[#F5FAF6] p-4">
+      </>}
+      {mode !== "overview" && <section className="space-y-3 rounded-xl border border-[#BFD9C8] bg-[#F5FAF6] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-bold text-[#173B2D]"><CalendarClock size={18} /> برنامج المراجعة المتباعدة</h3>
           <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#17663B]">يتجدد حسب نتيجة التسميع</span>
@@ -124,8 +127,9 @@ export default function StudentQuranCard({ studentName, records, loading = false
         </div> : <p className="rounded-lg bg-white p-3 text-sm text-[#52675C]">لا توجد مراجعات مستحقة اليوم وفق السجلات. {reviewPlan.nextReviewDate ? `المراجعة القادمة: ${reviewPlan.nextReviewDate}` : "تظهر المواعيد بعد تسجيل الحفظ الجديد."}</p>}
         {reviewPlan.remainingAyat > 0 && <p className="text-xs leading-5 text-amber-800">المقدار المتبقي يتوزع على الأيام التالية حتى لا نرهق الطالب. تُقدّم المواضع الأضعف والمتأخرة أولًا.</p>}
         <p className="text-xs leading-5 text-[#718279]">بعد تسجيل نتيجة المراجعة يعاد حساب الموعد تلقائيًا: الإتقان يوسع الفواصل (يوم، 3، 7، 14، 30 يومًا ثم أكثر)، والأداء المتوسط يقصرها، وعدم المراجعة أو كثرة الأخطاء يعيد الموضع إلى مراجعة قريبة بثلاث مرات تسميع. هذا اقتراح تنظيمي للمعلم وليس تسجيلًا تلقائيًا لمراجعة لم تحدث.</p>
-      </section>
+      </section>}
 
+      {mode !== "review" && <>
       <section className="space-y-3 rounded-xl border border-[#DCE8E0] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold text-[#173B2D]">خريطة الحفظ والمراجعة حسب الآية</h3>
@@ -219,6 +223,7 @@ export default function StudentQuranCard({ studentName, records, loading = false
         <h3 className="flex items-center gap-2 text-sm font-bold text-[#2C3E50]"><TrendingDown size={16} /> تفاصيل السجلات بعد الفلترة</h3>
         {filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm"><thead><tr className="border-b text-right text-xs text-gray-500"><th className="p-2">التاريخ</th><th className="p-2">السورة والآيات</th><th className="p-2">النوع</th><th className="p-2">النتيجة</th><th className="p-2">الدرجة</th><th className="p-2">الأخطاء</th><th className="p-2">ملاحظات وتكليف المعلم</th></tr></thead><tbody>{filtered.map(item => <tr key={item.id} className="border-b border-gray-100"><td className="p-2" dir="ltr">{item.recordDate}</td><td className="p-2">{QURAN_SURAHS[item.surahNumber - 1]?.name ?? "—"} · {item.ayahStart}–{item.ayahEnd}</td><td className="p-2">{getMemorizationSessionLabel(item.sessionType)}</td><td className="p-2">{item.recitationResult ? getMemorizationResultLabel(item.recitationResult) : "—"}</td><td className="p-2">{getMemorizationRatingLabel(item.rating)}</td><td className="p-2">{item.errorsCount}</td><td className="p-2">{[item.focusWords, item.notes, item.nextAssignment].filter(Boolean).join(" · ") || "—"}</td></tr>)}</tbody></table></div> : <p className="text-sm text-gray-500">لا توجد سجلات تطابق الفلاتر.</p>}
       </section>
+      </>}
     </Card>
   );
 }
