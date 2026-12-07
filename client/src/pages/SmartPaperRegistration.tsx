@@ -64,7 +64,7 @@ export default function SmartPaperRegistration() {
  };
  const renderBatchPage=async(pageNumber:number,rotation:number)=>{
   const batch=batchRef.current;
-  if(!batch||scanLoading||saving|| (registeredId&&archiveStatus!=="archived"))return;
+  if(!batch||scanLoading||saving||inviteStatus==="sending"||(!registeredId&&singleStudentConfirmed)||(registeredId&&archiveStatus!=="archived"))return;
   const token=++request.current;
   setScanLoading(true);setError(false);setFile(null);setScanPage(null);clearPageReview();
   try{
@@ -76,7 +76,7 @@ export default function SmartPaperRegistration() {
   }finally{if(token===request.current)setScanLoading(false);}
  };
  const selectFile = async (next: File | null) => {
-  if (saving || scanLoading || singleStudentConfirmed || (registeredId&&archiveStatus!=="archived")) return;
+  if (saving || scanLoading || (!registeredId&&singleStudentConfirmed) || (registeredId&&archiveStatus!=="archived") || inviteStatus==="sending") return;
   const token = ++request.current;
   const old=batchRef.current;batchRef.current=null;void old?.close();
   clearPageReview();setFile(null);setScanPage(null);setFinishedPages({});setTurns(0);setError(false);setSourceName(next?.name??"");
@@ -225,7 +225,7 @@ export default function SmartPaperRegistration() {
    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
    <section className="rounded-xl border bg-white p-4 space-y-3">
     <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
-    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={saving || scanLoading || singleStudentConfirmed || Boolean(registeredId&&archiveStatus!=="archived")} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={saving || scanLoading || (!registeredId&&singleStudentConfirmed) || Boolean(registeredId&&archiveStatus!=="archived") || inviteStatus==="sending"} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
     <p className="text-xs text-slate-600">{copy.local}</p>
     {scanLoading && <p role="status" className="text-sm text-slate-700">{locale==="ar"?"جارٍ تجهيز الصفحة على جهازك...":"Preparing page locally..."}</p>}
     {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}
