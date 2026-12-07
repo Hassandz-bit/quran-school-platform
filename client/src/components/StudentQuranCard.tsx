@@ -98,7 +98,7 @@ export default function StudentQuranCard({ studentName, records, loading = false
       </div>
 
       </>}
-      {mode !== "overview" && <section className="space-y-3 rounded-xl border border-[#BFD9C8] bg-[#F5FAF6] p-4">
+      {mode !== "overview" && (loading ? <p role="status" className="text-sm text-gray-500">جارٍ تحليل السجلات...</p> : <section className="space-y-3 rounded-xl border border-[#BFD9C8] bg-[#F5FAF6] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-bold text-[#173B2D]"><CalendarClock size={18} /> برنامج المراجعة المتباعدة</h3>
           <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#17663B]">يتجدد حسب نتيجة التسميع</span>
@@ -127,7 +127,7 @@ export default function StudentQuranCard({ studentName, records, loading = false
         </div> : <p className="rounded-lg bg-white p-3 text-sm text-[#52675C]">لا توجد مراجعات مستحقة اليوم وفق السجلات. {reviewPlan.nextReviewDate ? `المراجعة القادمة: ${reviewPlan.nextReviewDate}` : "تظهر المواعيد بعد تسجيل الحفظ الجديد."}</p>}
         {reviewPlan.remainingAyat > 0 && <p className="text-xs leading-5 text-amber-800">المقدار المتبقي يتوزع على الأيام التالية حتى لا نرهق الطالب. تُقدّم المواضع الأضعف والمتأخرة أولًا.</p>}
         <p className="text-xs leading-5 text-[#718279]">بعد تسجيل نتيجة المراجعة يعاد حساب الموعد تلقائيًا: الإتقان يوسع الفواصل (يوم، 3، 7، 14، 30 يومًا ثم أكثر)، والأداء المتوسط يقصرها، وعدم المراجعة أو كثرة الأخطاء يعيد الموضع إلى مراجعة قريبة بثلاث مرات تسميع. هذا اقتراح تنظيمي للمعلم وليس تسجيلًا تلقائيًا لمراجعة لم تحدث.</p>
-      </section>}
+      </section>)}
 
       {mode !== "review" && <>
       <section className="space-y-3 rounded-xl border border-[#DCE8E0] p-3">
