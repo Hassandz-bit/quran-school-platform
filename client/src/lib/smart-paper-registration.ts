@@ -67,32 +67,23 @@ export function paperSubmissionIdFromDigest(digest: string): string {
  return [parts.slice(0,8).join(""),parts.slice(8,12).join(""),parts.slice(12,16).join(""),parts.slice(16,20).join(""),parts.slice(20,32).join("")].join("-");
 }
 
-function samePaperStudent(row: Record<string,unknown>,values:StudentFormValues):boolean {
- return normalizePaperName(String(row.first_name))===normalizePaperName(values.firstName)
-  && normalizePaperName(String(row.last_name))===normalizePaperName(values.lastName)
-  && String(row.birth_date)===values.birthDate
-  && String(row.guardian_email??"").trim().toLowerCase()===values.guardianEmail.trim().toLowerCase();
-}
-
 export async function registerPaperStudent(
- schoolId: string, values: StudentFormValues, submissionId: string, client: SupabaseClient=getSupabaseClient(),
-):Promise<string> {
- const base=()=>client.from("students").select("id,first_name,last_name,birth_date,guardian_email").eq("school_id",schoolId).eq("paper_submission_id",submissionId).maybeSingle();
- const prior=await base();
- if(prior.error) throw prior.error;
- if(prior.data) {
-  if(!samePaperStudent(prior.data as Record<string,unknown>,values))throw new Error("paper_submission_conflict");
-  return String(prior.data.id);
+ schoolId: string, values: StudentFormValues, submissionId: string,
+ client: SupabaseClient = getSupabaseClient(),
+): Promise<string> {
+ const {data,error} = await client.rpc("register_paper_student",{
+  target_school_id: schoolId,
+  target_branch_id: values.branchId,
+  target_submission_id: submissionId,
+  target_student: buildStudentInsert(schoolId, values),
+ });
+ if (error) {
+  if (String(error.message).includes("paper_student_duplicate")) {
+   const candidate = await findPaperDuplicateStudent(schoolId, values, client);
+   if (candidate) throw new PaperDuplicateStudentError(candidate);
+  }
+  throw error;
  }
- const duplicateId=await findPaperDuplicateStudent(schoolId,values,client);
- if(duplicateId)throw new PaperDuplicateStudentError(duplicateId);
- const {data,error}=await client.from("students").insert({...buildStudentInsert(schoolId,values),paper_submission_id:submissionId}).select("id").single();
- if(data?.id && !error) return String(data.id);
- // The INSERT may have committed even if the client lost the response. Retry only the scoped lookup.
- const after=await base();
- if(!after.error&&after.data) {
-  if(!samePaperStudent(after.data as Record<string,unknown>,values))throw new Error("paper_submission_conflict");
-  return String(after.data.id);
- }
- throw error??after.error??new Error("paper_registration_uncertain");
+ if (!data || typeof data !== "string") throw new Error("paper_registration_uncertain");
+ return data;
 }
