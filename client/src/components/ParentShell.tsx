@@ -165,7 +165,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
 
   return <ParentNavigationContext.Provider value={{ section, setSection }}>
     <div className="min-h-screen overflow-x-clip bg-[#F7F5EF] text-[#173B2D]" dir={direction}>
-      <header className="sticky top-0 z-40 flex min-h-20 py-1.5 md:py-1 items-center justify-between gap-1.5 border-b border-[#164F3B] bg-[#0B4738] px-2 text-white sm:px-5">
+      <header className="sticky top-0 z-40 flex min-h-20 py-1.5 md:h-20 md:py-1 items-center justify-between gap-1.5 border-b border-[#164F3B] bg-[#0B4738] px-2 text-white sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
           <button type="button" onClick={toggleExpanded} aria-expanded={expanded} aria-controls="parent-desktop-nav" aria-label={expanded ? "طي الشريط الجانبي" : "توسيع الشريط الجانبي"} className="hidden size-10 shrink-0 place-items-center rounded-lg text-white/90 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:grid">
             {expanded ? <CollapseIcon size={22} /> : <ExpandIcon size={22} />}
