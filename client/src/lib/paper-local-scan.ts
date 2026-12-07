@@ -8,7 +8,7 @@ export const MAX_PAPER_POINTS=1800;
 export type PaperRegion={x:number;y:number;width:number;height:number};
 export type PaperField="firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob";
 export type PaperCandidate={field:PaperField; text:string; confidence:number|null; region:PaperRegion};
-export type ScannedPaperPage={page:number;total:number;digest:string;image:Blob;pdf:File;width:number;height:number};
+export type ScannedPaperPage={page:number;total:number;digest:string;image:Blob;pdf:File;width:number;height:number;blank?:boolean};
 export type OpenPaperBatch={total:number;digestForPage:(page:number)=>Promise<string>;render:(page:number,turns?:number)=>Promise<ScannedPaperPage>;close:()=>Promise<void>};
 const assetRoot="/paper-ocr-assets";
 
@@ -22,7 +22,7 @@ export function boundedPaperScale(width:number,height:number):number{
  return Math.min(3.5,MAX_PAPER_EDGE/Math.max(width,height),Math.sqrt(MAX_PAGE_PIXELS/(width*height)));
 }
 export async function paperPageDigest(source:string,page:number,total:number):Promise<string>{
- if(!/^[a-f0-9]{64}$/.test(source)||!Number.isInteger(page)||page<1||page>total||total>MAX_PAPER_PAGES)throw new Error("invalid_page");
+ if(!/^[a-f0-9]{64}$/.test(source)||!Number.isInteger(page)||!Number.isInteger(total)||page<1||page>total||total>MAX_PAPER_PAGES)throw new Error("invalid_page");
  if(total===1)return source; // Preserve idempotency for previously registered single-page PDFs.
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("QOS-PAGE-V1:"+source+":"+page));
  return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
@@ -52,6 +52,58 @@ export async function cropPaperImage(image:Blob,region:PaperRegion):Promise<Blob
   return await jpeg(canvas,.94);
  }finally{bitmap.close();if(canvas){canvas.width=0;canvas.height=0;}}
 }
+// Estimate baseline tilt from sparse dark-pixel projections. Do not guess an
+// angle for blank or ambiguous crops. Corrections affect OCR pixels only,
+// never the original page archive or the approved student photograph.
+export function estimatePaperSkew(mask:Uint8Array,width:number,height:number):number{
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<24||height<12||width*height!==mask.length)return 0;
+ const xs:number[]=[],ys:number[]=[];
+ const step=Math.max(1,Math.ceil(Math.sqrt(width*height/45000)));
+ for(let y=0;y<height;y+=step)for(let x=0;x<width;x+=step)if(mask[y*width+x]){xs.push(x);ys.push(y);}
+ if(xs.length<40||xs.length>width*height/(step*step)*.6)return 0;
+ const margin=Math.ceil(width*.14)+4,bins=new Float64Array(height+margin*2+8);
+ const score=(angle:number)=>{
+  bins.fill(0);
+  const slope=Math.tan(angle*Math.PI/180);
+  for(let i=0;i<xs.length;i++){
+   const at=ys[i]-(xs[i]-width/2)*slope+margin;
+   const base=Math.floor(at),frac=at-base;
+   if(base>=0&&base+1<bins.length){bins[base]+=1-frac;bins[base+1]+=frac;}
+  }
+  return bins.reduce((sum,n)=>sum+n*n,0);
+ };
+ const zero=score(0);let best=zero,angle=0;
+ for(let a=-7;a<=7;a+=.5){
+  const n=score(a);
+  if(n>best){best=n;angle=a;}
+ }
+ // Flat projection curves and tiny changes are too uncertain to correct.
+ if(Math.abs(angle)<.75||Math.abs(angle)>=7||best<zero*1.12)return 0;
+ return angle;
+}
+async function prepareOcrCrop(blob:Blob):Promise<Blob>{
+ const bitmap=await createImageBitmap(blob);
+ let small:HTMLCanvasElement|undefined,rotated:HTMLCanvasElement|undefined;
+ try{
+  const factor=Math.min(1,700/Math.max(bitmap.width,bitmap.height));
+  const w=Math.max(1,Math.round(bitmap.width*factor)),h=Math.max(1,Math.round(bitmap.height*factor));
+  const out=canvasFor(w,h);small=out.canvas;
+  out.ctx.drawImage(bitmap,0,0,w,h);
+  const data=out.ctx.getImageData(0,0,w,h).data;
+  const mask=new Uint8Array(w*h);
+  for(let i=0;i<mask.length;i++)mask[i]=data[i*4]+data[i*4+1]+data[i*4+2]<480?1:0;
+  const angle=estimatePaperSkew(mask,w,h);
+  if(!angle)return blob;
+  const rad=-angle*Math.PI/180,cos=Math.abs(Math.cos(rad)),sin=Math.abs(Math.sin(rad));
+  const nw=Math.ceil(bitmap.width*cos+bitmap.height*sin),nh=Math.ceil(bitmap.height*cos+bitmap.width*sin);
+  if(nw*nh>MAX_PAGE_PIXELS+6000)return blob;
+  const corrected=canvasFor(nw,nh);rotated=corrected.canvas;
+  corrected.ctx.translate(nw/2,nh/2);corrected.ctx.rotate(rad);
+  corrected.ctx.drawImage(bitmap,-bitmap.width/2,-bitmap.height/2);
+  return await jpeg(rotated,.95);
+ }finally{bitmap.close();if(small){small.width=0;small.height=0;}if(rotated){rotated.width=0;rotated.height=0;}}
+}
+
 export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
  if(!isPaperWebAvailable())throw new Error("web_only");
  if(!(await isSmartPaperPdf(file)))throw new Error("invalid_pdf");
@@ -96,7 +148,7 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
      const sample=out.ctx.getImageData(0,0,width,height).data;
      let dark=0,seen=0;
      for(let y=0;y<height;y+=8)for(let x=0;x<width;x+=8){const at=(y*width+x)*4;seen++;if(sample[at]+sample[at+1]+sample[at+2]<675)dark++;}
-     if(dark<Math.max(12,seen*.001))throw new Error("blank_page");
+     const blank=dark<Math.max(12,seen*.001);
      const image=await jpeg(canvas);
      // Rebuild one page as pixels only. Do NOT copy the original PDF object graph,
      // scripts, attachments, form actions, metadata or other students' pages.
@@ -109,7 +161,7 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
      const pdf=new File([new Uint8Array(bytes)],"registration-page-"+page+".pdf",{type:"application/pdf"});
      if(pdf.size>10*1024*1024)throw new Error("raster_pdf_too_large");
      p.cleanup();
-     return {page,total,digest:await paperPageDigest(source,page,total),image,pdf,width,height};
+     return {page,total,digest:await paperPageDigest(source,page,total),image,pdf,width,height,blank};
     }finally{busy=false;if(renderTimer)clearTimeout(renderTimer);if(canvas){canvas.width=0;canvas.height=0;}}
    },
   };
@@ -134,7 +186,7 @@ export async function recognizePaperRegions(image:Blob,requests:Array<{region:Pa
  try{
   await worker.setParameters({tessedit_pageseg_mode:PSM.SINGLE_LINE});
   for(const request of requests){
-   const blob=await cropPaperImage(image,request.region);
+   const blob=await prepareOcrCrop(await cropPaperImage(image,request.region));
    const response=await Promise.race([worker.recognize(blob),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("ocr_timeout")),45000);})]);
    if(timer)clearTimeout(timer);
    const text=response.data.text.replace(/[\r\n]+/g," ").trim().slice(0,200);
