@@ -31,6 +31,7 @@ import {
   type StudentStatus,
 } from "@/lib/students";
 import { toast } from "sonner";
+import { isPaperWebAvailable } from "@/lib/paper-web-only";
 
 const statusOptions: StudentStatus[] = [
   "active",
@@ -449,7 +450,7 @@ const StudentsList: React.FC = () => {
   return (
     <div className="space-y-6" dir={direction}>
       <div className="flex flex-wrap justify-end gap-2">
-        {manageableBranches.size > 0 && <Button variant="outline" onClick={() => setLocation("/students/smart-registration")} className="flex items-center gap-2 rounded-xl border-[#0B4738]/30 text-[#0B4738]"><ScanLine size={18}/>{t.smartRegistration}</Button>}
+        {isPaperWebAvailable() && manageableBranches.size > 0 && <Button variant="outline" onClick={() => setLocation("/students/smart-registration")} className="flex items-center gap-2 rounded-xl border-[#0B4738]/30 text-[#0B4738]"><ScanLine size={18}/>{t.smartRegistration}</Button>}
         {manageableBranches.size > 0 && <Button
           variant="outline"
           onClick={() => setLocation("/students/import")}
