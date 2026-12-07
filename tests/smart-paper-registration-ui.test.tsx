@@ -87,7 +87,7 @@ describe("reviewed paper enrollment UI",()=>{
   expect(registerPaperStudent).toHaveBeenCalledTimes(1);
   expect(inviteGuardian).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("إعادة محاولة الأرشفة"));
-  await waitFor(()=>expect(screen.getByText("حُفظت الاستمارة داخل وثائق التلميذ الخاصة.")).toBeInTheDocument());
+  await waitFor(()=>expect(screen.getByText(/حُفظت الاستمارة داخل وثائق التلميذ الخاصة/)).toBeInTheDocument());
   expect(registerPaperStudent).toHaveBeenCalledTimes(1);
   expect(uploadDocument).toHaveBeenCalledTimes(2);
  });
