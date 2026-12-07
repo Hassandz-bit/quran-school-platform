@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
-import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf } from "@/lib/smart-paper-registration";
+import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, findPaperDuplicateStudent, validPaperGuardianInvite } from "@/lib/smart-paper-registration";
+import { fetchDocumentsAccess, uploadDocument } from "@/lib/documents";
+import { inviteGuardian, guardianInviteErrorMessage, GuardianInviteError, type GuardianRelationshipType } from "@/lib/guardians";
+import type { StudentFormValues } from "@/lib/students";
+import AddStudentForm from "@/pages/AddStudentForm";
 
 function Field({ id, label, wide = false }: { id: string; label: string; wide?: boolean }) {
  return <div data-paper-field={id} className={wide ? "smart-field smart-wide" : "smart-field"}><strong>{label}</strong><div className="smart-writing" /></div>;
@@ -19,6 +23,15 @@ export default function SmartPaperRegistration() {
  const [file, setFile] = useState<File | null>(null);
  const [url, setUrl] = useState("");
  const [error, setError] = useState(false);
+ const [registeredId, setRegisteredId] = useState<string | null>(null);
+ const [submitted, setSubmitted] = useState<StudentFormValues | null>(null);
+ const [archiveStatus, setArchiveStatus] = useState<"idle"|"uploading"|"archived"|"failed">("idle");
+ const [inviteStatus, setInviteStatus] = useState<"pending"|"sending"|"sent"|"failed">("pending");
+ const [emailConfirmation, setEmailConfirmation] = useState("");
+ const [emailApproved, setEmailApproved] = useState(false);
+ const [intakeError, setIntakeError] = useState("");
+ const [possibleDuplicateId, setPossibleDuplicateId] = useState<string | null>(null);
+ const invitationKey = useRef(crypto.randomUUID());
  const input = useRef<HTMLInputElement>(null);
  const request = useRef(0);
  useEffect(() => {
@@ -29,6 +42,8 @@ export default function SmartPaperRegistration() {
  }, [file]);
  useEffect(() => { return () => { request.current += 1; }; }, []);
  const selectFile = async (next: File | null) => {
+  if (registeredId) return;
+  setIntakeError(""); setPossibleDuplicateId(null);
   const current = ++request.current;
   setFile(null); setError(false);
   if (!next) return;
@@ -37,7 +52,86 @@ export default function SmartPaperRegistration() {
   if (valid) setFile(next);
   else { setError(true); if (input.current) input.current.value = ""; }
  };
+ const beforeCreate = async (values: StudentFormValues): Promise<boolean> => {
+  setIntakeError(""); setPossibleDuplicateId(null);
+  if (!school?.id || !file || !(await isSmartPaperPdf(file))) {
+   setIntakeError(locale === "ar" ? "اختر استمارة PDF صالحة قبل التسجيل." : "Choose a valid PDF form before registration.");
+   return false;
+  }
+  try {
+   const access = await fetchDocumentsAccess(school.id);
+   if (!access.canManage) {
+    setIntakeError(locale === "ar" ? "لا توجد صلاحية لأرشفة وثيقة الطالب. اطلب تفعيل إدارة الوثائق." : "Document management permission is required to archive this PDF.");
+    return false;
+   }
+   const duplicate = await findPaperDuplicateStudent(school.id, values);
+   if (duplicate) {
+    setPossibleDuplicateId(duplicate);
+    setIntakeError(locale === "ar" ? "يوجد تلميذ بالاسم وتاريخ الميلاد نفسيهما. راجع ملفه قبل إنشاء سجل جديد." : "A student with this name and date of birth already exists. Review the existing record.");
+    return false;
+   }
+   return true;
+  } catch {
+   setIntakeError(locale === "ar" ? "تعذر التحقق من التكرار والصلاحيات. لم تُنشأ بيانات جديدة." : "Could not verify duplicates or permissions. No new record was created.");
+   return false;
+  }
+ };
+ const archiveStudentPdf = async (studentId: string) => {
+  if (!school?.id || !file) return;
+  setArchiveStatus("uploading");
+  try {
+   await uploadDocument({schoolId:school.id, subjectType:"student", subjectId:studentId, category:"registration_form", file});
+   setArchiveStatus("archived");
+  } catch { setArchiveStatus("failed"); }
+ };
+ const handleStudentSaved = (studentId: string, values: StudentFormValues) => {
+  // Registration already committed: do not insert another student when an external step fails.
+  setRegisteredId(studentId);
+  setSubmitted(values);
+  setIntakeError("");
+  void archiveStudentPdf(studentId);
+ };
+ const sendGuardianInvitation = async () => {
+  if (!registeredId || !school?.id || !submitted || inviteStatus==="sending" || inviteStatus==="sent" || archiveStatus!=="archived") return;
+  if (!validPaperGuardianInvite(submitted.guardianEmail, emailConfirmation, emailApproved)) {
+   setIntakeError(locale==="ar" ? "يجب تأكيد البريد الإلكتروني والموافقة قبل إرسال الدعوة." : "Confirm the email and approve sending before inviting.");
+   return;
+  }
+  setIntakeError(""); setInviteStatus("sending");
+  const relation: GuardianRelationshipType = submitted.guardianRelation === "father" || submitted.guardianRelation === "mother" ? submitted.guardianRelation : submitted.guardianRelation === "other" ? "other" : "relative";
+  try {
+   await inviteGuardian({
+    schoolId:school.id, studentId:registeredId, email:submitted.guardianEmail, fullName:submitted.guardianName,
+    phone:submitted.guardianPhone, relationshipType:relation, isPrimary:true, idempotencyKey:invitationKey.current,
+   });
+   setInviteStatus("sent");
+  } catch(error) {
+   setInviteStatus("failed");
+   setIntakeError(error instanceof GuardianInviteError ? guardianInviteErrorMessage(error.code) : (locale==="ar" ? "تعذر إرسال الدعوة؛ الطالب محفوظ ويمكن معالجة الدعوة لاحقًا." : "Invitation could not be sent; the student remains registered."));
+  }
+ };
  const logo = getInstitutionLogoUrl(school?.logo_path);
+ const ui = locale==="ar" ? {
+  review:"إدخال المعلومات ومراجعتها قبل إنشاء الطالب", archive:"أرشفة الاستمارة", done:"تم تسجيل التلميذ", link:"فتح ملف التلميذ",
+  archived:"حُفظت الاستمارة داخل وثائق التلميذ الخاصة.", archiving:"جارٍ أرشفة الوثيقة...",
+  archiveFailed:"تعذرت أرشفة الاستمارة. التلميذ مسجل بالفعل، فلا تعِد تسجيله.", retry:"إعادة محاولة الأرشفة",
+  invite:"إرسال دعوة ولي الأمر", email:"البريد المحدد في الاستمارة", confirm:"أعد كتابة البريد للتأكيد",
+  agree:"تحققت من البريد، وأوافق على إرسال دعوة التفعيل إلى هذا العنوان.", send:"إرسال الدعوة", sending:"جارٍ الإرسال...",
+  sent:"أُرسلت الدعوة بنجاح.", failed:"تعذر إرسال الدعوة. راجع العنوان أو الصلاحيات.",
+  missing:"لم يُدخل بريد لولي الأمر. يمكن إرسال الدعوة لاحقًا من إدارة الأولياء.",
+  independent:"فشل الأرشفة أو البريد لا يلغي تسجيل الطالب ولا ينشئ تلميذًا آخر.",
+  noOcr:"لا يوجد استخراج آلي للخط اليدوي في هذه النسخة. انقل البيانات من PDF المعروض إلى الحقول بنفسك، وراجعها قبل الحفظ.",
+ } : {
+  review:"Transcribe and review before registering", archive:"PDF archive",done:"Student registered",link:"Open student record",
+  archived:"The paper form was saved in this student's private documents.",archiving:"Archiving the PDF...",
+  archiveFailed:"PDF archiving failed. Student is already registered; do not create another record.",retry:"Retry archiving",
+  invite:"Invite the guardian",email:"Email written on the form",confirm:"Re-enter the email to confirm",
+  agree:"I have verified the address and approve sending an activation invitation.",send:"Send invitation",sending:"Sending...",
+  sent:"Invitation successfully sent.",failed:"The invitation failed. Review the address or permissions.",
+  missing:"No guardian email entered. An invitation may be sent later from guardian management.",
+  independent:"An archive or delivery failure does not undo registration or create a duplicate student.",
+  noOcr:"Handwriting OCR is not available in this release. Transcribe the PDF into the fields and review before saving.",
+ };
  return <main dir={direction} className="smart-paper-view min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-5">
   <style>{`
     .smart-sheet { box-sizing:border-box; width:196mm; min-height:281mm; margin:0 auto; padding:5mm; color:#173b2d; background:white; font:11px/1.4 Cairo,sans-serif; border:1px solid #dce7df; }
