@@ -6,8 +6,9 @@ const shell = readFileSync(new URL("../client/src/components/ParentShell.tsx", i
 const mushaf = readFileSync(new URL("../client/src/components/MushafPreviewButton.tsx", import.meta.url), "utf8");
 test("parent portal keeps child sections in a collapsible shell navigation", () => {
   for (const label of ["محصلة اليوم", "الحضور والانضباط", "الملخص الذكي", "حفظ الجديد", "التسميع الجديد", "المراجعة", "التقييمات", "خريطة التقييم القرآني", "التكليفات", "المسار الدراسي", "المستحقات"]) assert.ok(shell.includes(label));
-  assert.match(shell, /<header className="sticky top-0[^"]*h-16/);
-  assert.match(shell, /fixed bottom-0 top-16/);
+  assert.match(shell, /<header className="sticky top-0[^"]*md:h-20/);
+  assert.match(shell, /fixed bottom-0 top-20/);
+  assert.match(shell, /<PortalHeading portal=\{t\("parent.title"\)\} windowLabel=\{currentWindowLabel\}/);
   assert.match(shell, /aria-controls="parent-desktop-nav"/);
   assert.match(shell, /aria-expanded=\{expanded\}/);
   assert.match(shell, /md:mr-64/);
