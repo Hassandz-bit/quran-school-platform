@@ -2,6 +2,8 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "يبدو أن التلميذ مسجل من قبل. راجع ملفه.": "A possible duplicate student already exists. Review the record.",
+  "تعذر تأكيد الحفظ. لا تُنشئ سجلاً جديدًا يدويًا؛ أعد المحاولة بالملف نفسه فقط.": "Could not confirm the save. Retry with the same PDF to avoid creating a duplicate.",
   "اختر استمارة PDF صالحة قبل التسجيل.": "Choose a valid PDF form before registration.",
   "لا توجد صلاحية لأرشفة وثيقة الطالب. اطلب تفعيل إدارة الوثائق.": "Document management permission is required to archive this PDF.",
   "يوجد تلميذ بالاسم وتاريخ الميلاد نفسيهما. راجع ملفه قبل إنشاء سجل جديد.": "A student with this name and date of birth already exists. Review the existing record.",
