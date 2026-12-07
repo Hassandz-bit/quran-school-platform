@@ -8,5 +8,5 @@
     }
   ],
   "installCommand": "pnpm install --no-frozen-lockfile",
-  "buildCommand": "node -e \"const {execFileSync}=require('node:child_process'); const diff=execFileSync('git',['diff','--','pnpm-lock.yaml'],{encoding:'utf8'}); for(const l of diff.split('\\n')) console.log('QOS_LOCK_DIFF:'+JSON.stringify(l));\" && pnpm run build"
+  "buildCommand": "pnpm run build && node -e \"const fs=require('node:fs'); const cp=require('node:child_process'); fs.writeFileSync('client/dist/qos-dependency-lock-patch.txt',cp.execFileSync('git',['diff','--','pnpm-lock.yaml']));\""
 }
