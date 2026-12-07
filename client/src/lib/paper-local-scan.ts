@@ -60,7 +60,7 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
  pdfjs.GlobalWorkerOptions.workerSrc=assetRoot+"/pdf.worker.min.mjs";
  const loading=pdfjs.getDocument({
   data:new Uint8Array(await file.arrayBuffer()),
-  isEvalSupported:false,disableFontFace:true,useSystemFonts:false,
+  disableFontFace:true,useSystemFonts:false,
   stopAtErrors:true,enableXfa:false,maxImageSize:12_000_000,
   canvasMaxAreaInBytes:64_000_000,isOffscreenCanvasSupported:false,useWasm:false,
  });
@@ -72,7 +72,8 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
   if(timer)clearTimeout(timer);
   if(doc.numPages<1||doc.numPages>MAX_PAPER_PAGES)throw new Error("page_count_limit");
   const [actions,attachments,openAction]=await Promise.all([doc.getJSActions(),doc.getAttachments(),doc.getOpenAction()]);
-  if(actions||attachments||openAction)throw new Error("active_pdf_rejected");
+  const hasEntries=(value:unknown)=>value instanceof Map?value.size>0:!!value && (typeof value!=="object"||Object.keys(value).length>0);
+  if(hasEntries(actions)||hasEntries(attachments)||hasEntries(openAction))throw new Error("active_pdf_rejected");
   const total=doc.numPages;
   let closed=false,busy=false;
   return {
