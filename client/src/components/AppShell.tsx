@@ -1,4 +1,5 @@
 import {
+  Bell,
   ChevronLeft,
   ChevronRight,
   LogOut,
@@ -42,6 +43,7 @@ import {
   type AppNavigationItem,
 } from "@/lib/app-navigation";
 import { cn } from "@/lib/utils";
+import { fetchUnreadNotificationCount } from "@/lib/notifications";
 import type { TranslationKey } from "@/lib/locale";
 
 function isActive(path: string, itemPath: string) {
@@ -336,6 +338,39 @@ export default function AppShell({ children }: { children: ReactNode }) {
     [navigation]
   );
   const currentHeading = getStaffPortalHeading(location,navigation,activeRoleCodes,isSchoolAdmin,locale);
+  const notificationContext = currentHeading.portal ? "teacher" : "staff";
+  const notificationScope = JSON.stringify([user?.id, school?.id, notificationContext]);
+  const [notificationBadge, setNotificationBadge] = useState<{ scope: string; count: number } | null>(null);
+  const unreadCount = notificationBadge?.scope === notificationScope ? notificationBadge.count : 0;
+  useEffect(() => {
+    if (!user?.id || !school?.id) return;
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || !active) return;
+      pending = true;
+      try {
+        const count = await fetchUnreadNotificationCount(notificationContext);
+        if (active) setNotificationBadge({ scope: notificationScope, count });
+      } catch {
+        // Keep the last known count during temporary network failures.
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onFocus);
+    };
+  }, [notificationScope, notificationContext, user?.id, school?.id, location]);
+
   const groupLabels = useMemo(
     () => ({
       school: t("group.school"),
@@ -486,6 +521,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <button type="button" onClick={() => navigate("/notifications")}
+              aria-label={`${t("parent.notifications")}${unreadCount ? ` (${unreadCount})` : ""}`}
+              className="relative grid size-10 shrink-0 place-items-center rounded-xl text-[#244E3B] hover:bg-[#EAF3EC] focus-visible:ring-2 focus-visible:ring-[#2F855A]">
+              <Bell size={20} aria-hidden="true" />
+              {unreadCount > 0 && <span aria-hidden="true" className="absolute -end-1 -top-1 min-w-5 rounded-full bg-[#E3B854] px-1 text-center text-[10px] font-bold leading-5 text-[#173B2D]">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+            </button>
             <PrepareTeacherOffline />
             <PreferencesDialog />
             <span className="hidden rounded-full bg-[#F3E8C6] px-3 py-1 text-xs font-extrabold text-[#0F5132] sm:inline" dir="ltr">
