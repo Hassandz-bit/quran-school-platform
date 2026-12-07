@@ -140,11 +140,30 @@ describe("dedicated teacher sections", () => {
     mocks.records.mockResolvedValue([existingRecord]);
     render(<Memorization section="revision" />);
     expect(await screen.findByRole("heading", {name: "المراجعة"})).toBeInTheDocument();
-    const type = await screen.findByRole("combobox", {name: "نوع الجلسة"});
+    const type = await screen.findByRole("combobox", {name: "نوع المراجعة"});
     expect(type).toHaveValue("near_revision");
     expect(type.querySelectorAll("option")).toHaveLength(2);
     expect(screen.queryByRole("button", {name:"تعديل"})).not.toBeInTheDocument();
     expect(screen.queryByRole("tab",{name:"حفظ جماعي"})).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading",{name:"برنامج المراجعة المتباعدة"})).toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"البطاقة القرآنية للطالب"})).not.toBeInTheDocument();
+  });
+  test.each([["hifz","تسجيل الحفظ الجديد","سجل الحفظ الجديد"],["recitation","تسجيل التسميع الجديد","سجل التسميع الجديد"],["assessment","تسجيل التقييم","سجل التقييمات"]] as const)("isolates %s content", async (section,form,history) => {
+    render(<Memorization section={section}/>);
+    expect(await screen.findByRole("heading",{name:form})).toBeInTheDocument();
+    expect(screen.getByRole("heading",{name:history})).toBeInTheDocument();
+    expect(screen.queryByRole("combobox",{name:"نوع الجلسة"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"برنامج المراجعة المتباعدة"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"البطاقة القرآنية للطالب"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"نقاط تحتاج تركيزًا اليوم"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"حفظ جماعي للحلقة"})).not.toBeInTheDocument();
+  });
+  test("student card contains overview without entry form or review program",async()=>{
+    render(<Memorization section="student-card"/>);
+    expect(await screen.findByRole("heading",{name:"البطاقة القرآنية للطالب"})).toBeInTheDocument();
+    expect(screen.getByRole("heading",{name:"نقاط تحتاج تركيزًا اليوم"})).toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"برنامج المراجعة المتباعدة"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button",{name:"حفظ المتابعة"})).not.toBeInTheDocument();
   });
   test("group has its own entry view", async () => {
     render(<Memorization section="group" />);

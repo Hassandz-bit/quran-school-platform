@@ -718,7 +718,8 @@ export async function fetchStudentMemorizationRecords(
   classId: string,
   studentId: string,
   recordDate: string | null,
-  client: SupabaseClient = getSupabaseClient()
+  client: SupabaseClient = getSupabaseClient(),
+  sessionTypes?: readonly MemorizationSessionType[]
 ): Promise<MemorizationRecord[]> {
   await assertViewOrManage(client, schoolId, branchId, classId);
 
@@ -736,6 +737,7 @@ export async function fetchStudentMemorizationRecords(
     .limit(20);
 
   if (recordDate) query = query.eq("record_date", recordDate);
+  if (sessionTypes?.length) query = query.in("session_type", [...sessionTypes]);
 
   const { data, error } = await query;
   if (error) throw error;

@@ -45,6 +45,7 @@ export type AppNavigationItem = {
     | "teacher-revision"
     | "teacher-assessment"
     | "teacher-group"
+    | "teacher-quran-card"
     | "academic-reports"
     | "school-track"
     | "finance"
@@ -157,6 +158,7 @@ export function getAppNavigation({
       { id: "teacher-revision" as const, label: locale === "ar" ? "المراجعة" : "Revision", path: "/memorization/revision", group: "learning" as const, icon: Repeat },
       { id: "teacher-assessment" as const, label: locale === "ar" ? "التقييمات" : "Assessments", path: "/memorization/assessment", group: "learning" as const, icon: Star },
       { id: "teacher-group" as const, label: locale === "ar" ? "الحفظ الجماعي" : "Group memorization", path: "/memorization/group", group: "learning" as const, icon: Users },
+      { id: "teacher-quran-card" as const, label: locale === "ar" ? "البطاقة القرآنية" : "Quran progress card", path: "/memorization/student-card", group: "learning" as const, icon: BookOpen },
     ] : []),
     ...(canViewAcademicReports
       ? [

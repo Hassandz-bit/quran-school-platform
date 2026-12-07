@@ -259,7 +259,7 @@ test("loads append-only audit history", () => {
 });
 
 test("does not render editing controls for view-only records", () => {
-  assert.match(page, /\{canManageSelectedClass && workspace\.teachers\.length > 0 && \(/);
+  assert.match(page, /\{individualSection && canManageSelectedClass && workspace\.teachers\.length > 0 && \(/);
   assert.match(page, /const canEdit =\s+canManageSelectedClass/);
   assert.match(page, /\{canEdit && \(/);
   assert.match(page, /!canManageSelectedClass/);

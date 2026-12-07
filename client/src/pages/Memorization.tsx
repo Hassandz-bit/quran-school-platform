@@ -169,15 +169,28 @@ function getChangedLabels(entry: MemorizationAuditEntry): string[] {
   });
 }
 
-type TeacherSection = "hifz" | "recitation" | "revision" | "assessment" | "group";
-const sectionTypes = { hifz: ["new_hifz"], recitation: ["new_memorization"], revision: ["near_revision", "distant_revision"], assessment: ["assessment"], group: MEMORIZATION_SESSION_TYPES } as const;
-const sectionTitles = { hifz: "حفظ الجديد", recitation: "التسميع الجديد", revision: "المراجعة", assessment: "التقييمات", group: "الحفظ الجماعي" } as const;
+type TeacherSection = "hifz" | "recitation" | "revision" | "assessment" | "group" | "student-card";
+const sectionTypes = { hifz: ["new_hifz"], recitation: ["new_memorization"], revision: ["near_revision", "distant_revision"], assessment: ["assessment"], group: MEMORIZATION_SESSION_TYPES, "student-card": MEMORIZATION_SESSION_TYPES } as const;
+const sectionTitles = { hifz: "حفظ الجديد", recitation: "التسميع الجديد", revision: "المراجعة", assessment: "التقييمات", group: "الحفظ الجماعي", "student-card": "البطاقة القرآنية" } as const;
 export default function Memorization({ section }: { section?: TeacherSection } = {}) {
   const allowedTypes: readonly MemorizationDraft["sessionType"][] = section ? sectionTypes[section] : MEMORIZATION_SESSION_TYPES;
+  const cardOnly = section === "student-card";
+  const individualSection = section !== "group" && !cardOnly;
+  const showOverview = !section || cardOnly;
+  const showReviewPlan = section === "revision";
+  const sectionCopy = section === "hifz"
+    ? { form: "تسجيل الحفظ الجديد", rating: "درجة الحفظ الجديد", result: "نتيجة الحفظ", errors: "أخطاء الحفظ", notes: "ملاحظات الحفظ", assignment: "تكليف الحفظ القادم", history: "سجل الحفظ الجديد" }
+    : section === "recitation"
+    ? { form: "تسجيل التسميع الجديد", rating: "درجة التسميع", result: "نتيجة التسميع", errors: "أخطاء التسميع", notes: "ملاحظات التسميع", assignment: "تكليف التسميع القادم", history: "سجل التسميع الجديد" }
+    : section === "revision"
+    ? { form: "تسجيل المراجعة", rating: "درجة المراجعة", result: "نتيجة المراجعة", errors: "أخطاء المراجعة", notes: "ملاحظات المراجعة", assignment: "تكليف المراجعة القادمة", history: "سجل المراجعة" }
+    : section === "assessment"
+    ? { form: "تسجيل التقييم", rating: "درجة الاختبار", result: "نتيجة الاختبار", errors: "أخطاء الاختبار", notes: "ملاحظات الاختبار", assignment: "التكليف القادم", history: "سجل التقييمات" }
+    : { form: "تسجيل متابعة جديدة", rating: "درجة الحفظ أو المراجعة", result: "نتيجة الجلسة", errors: "عدد الأخطاء", notes: "ملاحظة عامة للجلسة", assignment: "الواجب القادم", history: "سجل الطالب السابق" };
   const accepts = (type: MemorizationDraft["sessionType"]) => allowedTypes.includes(type);
   const newDraft = (date: string, teacherId = ""): MemorizationDraft => {
     const draft = createMemorizationDraft(date, teacherId);
-    const sessionType = section && section !== "group" ? allowedTypes[0] : draft.sessionType;
+    const sessionType = section && individualSection ? allowedTypes[0] : draft.sessionType;
     return { ...draft, sessionType, recitationResult: getDefaultMemorizationResult(sessionType) };
   };
   const draftKey = section ? `individual:${section}` : "individual";
@@ -210,6 +223,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [records, setRecords] = useState<MemorizationRecord[]>([]);
   const [cardRecords, setCardRecords] = useState<MemorizationRecord[]>([]);
+  const [cardLoading, setCardLoading] = useState(false);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState<string | null>(null);
   const [recordsReload, setRecordsReload] = useState(0);
@@ -440,7 +454,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   ]);
 
   useEffect(() => {
-    if (!school?.id || !branchId || !classId || !selectedStudentId) {
+    if (!individualSection || !school?.id || !branchId || !classId || !selectedStudentId) {
       setRecords([]);
       setRecordsLoading(false);
       return;
@@ -458,11 +472,13 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       branchId,
       classId,
       selectedStudentId,
-      showAllHistory ? null : recordDate
+      showAllHistory ? null : recordDate,
+      undefined,
+      section ? allowedTypes : undefined
     )
       .then(nextRecords => {
         if (active) setRecords(nextRecords);
-        if (user?.id && school?.id) {
+        if (user?.id && school?.id && !section) {
           const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school.id, branchId, classId, recordDate };
           void saveTeacherMemorizationRecords(offlineScope, selectedStudentId, nextRecords).catch(() => undefined);
         }
@@ -479,7 +495,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
           ? await getTeacherMemorizationRecords(offlineScope, selectedStudentId).catch(() => null)
           : null;
         if (cached) {
-          setRecords(cached.payload);
+          setRecords(cached.payload.filter(record => accepts(record.sessionType) && (showAllHistory || record.recordDate === recordDate)).slice(0, 20));
           setRecordsError("سجل محفوظ محليًا؛ قد لا يتضمن آخر التعديلات التي أُجريت على جهاز آخر.");
         } else {
           setRecordsError(getMemorizationErrorMessage(error));
@@ -504,11 +520,14 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   ]);
 
   useEffect(() => {
-    if (!school?.id || !branchId || !classId || !selectedStudentId) {
+    if (section === "group" || !school?.id || !branchId || !classId || !selectedStudentId) {
       setCardRecords([]);
+      setCardLoading(false);
       return;
     }
     let active = true;
+    setCardRecords([]);
+    setCardLoading(true);
     void fetchAllStudentMemorizationRecords(school.id, branchId, classId, selectedStudentId)
       .then(nextRecords => {
         if (active) setCardRecords(nextRecords);
@@ -525,7 +544,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
           ? await getTeacherMemorizationRecords(offlineScope, selectedStudentId).catch(() => null)
           : null;
         if (active) setCardRecords(cached?.payload ?? []);
-      });
+      }).finally(() => { if (active) setCardLoading(false); });
     return () => { active = false; };
   }, [branchId, classId, recordsReload, school?.id, selectedStudentId, workspaceReload, user?.id]);
 
@@ -583,7 +602,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       !classId ||
       !selectedStudentId ||
       !draft.teacherId ||
-      !accepts(draft.sessionType) || section === "group" ||
+      !accepts(draft.sessionType) || !individualSection ||
       saving
     ) {
       return;
@@ -699,7 +718,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       }
       const stored = draftsInScope
         .filter(item =>
-          accepts(item.draft.sessionType) && section !== "group" &&
+          accepts(item.draft.sessionType) && individualSection &&
           item.studentId === selectedStudentId &&
           !item.draftId.startsWith("group:")
         )
@@ -783,7 +802,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
             });
             await deleteTeacherMemorizationDraft(itemScope, stored.studentId, stored.draftId);
             savedCount += 1;
-            if (stored.studentId === selectedStudentId && accepts(stored.draft.sessionType) && !stored.draftId.startsWith("group:") && section !== "group") {
+            if (stored.studentId === selectedStudentId && accepts(stored.draft.sessionType) && !stored.draftId.startsWith("group:") && individualSection) {
               setDraft({ ...stored.draft, recordId: result.recordId });
               setDirty(false);
             }
@@ -939,7 +958,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       <div className="mx-auto max-w-6xl space-y-4 px-4 py-5 md:px-6">
         {!navigator.onLine && (
           <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-            أنت تعمل دون اتصال. يمكنك تسجيل متابعة فردية أو جماعية للطلاب المحمّلة بياناتهم على هذا الجهاز؛ تعديل السجلات السابقة يحتاج إلى اتصال. تُزامَن سجلات المجموعة فرديًا عند عودة الاتصال مع إعادة التحقق من الصلاحيات.
+            {section === "group" ? "أنت تعمل دون اتصال. يمكن تسجيل المجموعة للطلاب المحمّلة بياناتهم، وتُزامَن عند عودة الاتصال." : cardOnly ? "أنت تعمل دون اتصال. تُعرض البيانات المحفوظة على الجهاز." : "أنت تعمل دون اتصال. يمكنك تسجيل متابعة الطلاب المحمّلة بياناتهم؛ تعديل السجلات السابقة يحتاج إلى اتصال."}
           </div>
         )}
         {section && <h1 className="text-xl font-extrabold text-[#173B2D]">{sectionTitles[section]}</h1>}
@@ -949,7 +968,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
             <div>
               <h2 className="font-bold text-[#2C3E50]">نطاق المتابعة</h2>
               <p className="text-xs text-gray-500">
-                اختر التاريخ والفرع والحلقة والطالب ضمن صلاحياتك.
+                {section === "group" ? "اختر التاريخ والحلقة للتسجيل الجماعي." : cardOnly ? "اختر الحلقة والطالب لعرض مساره القرآني." : "اختر التاريخ والفرع والحلقة والطالب ضمن صلاحياتك."}
               </p>
             </div>
           </div>
@@ -995,7 +1014,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
 
             <HierarchyClassPicker classes={availableClasses} value={classId} onChange={setClassId} />
 
-            <fieldset hidden={section === "group"} className="min-w-0 space-y-2">
+            {section !== "group" && <fieldset className="min-w-0 space-y-2">
               <legend className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">
                 <UserRound size={16} className="text-[#0B4738]" />
                 الطالب
@@ -1027,7 +1046,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                   ))}
                 </div>
               )}
-            </fieldset>
+            </fieldset>}
           </div>
         </Card>
 
@@ -1076,7 +1095,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               </div>
             )}
 
-            {canManageSelectedClass && workspace.teachers.length === 0 && (
+            {!cardOnly && canManageSelectedClass && workspace.teachers.length === 0 && (
               <StateCard
                 kind="forbidden"
                 title="لا يوجد معلم معيّن للحلقة"
@@ -1084,7 +1103,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               />
             )}
 
-            {canManageSelectedClass && workspace.teachers.length > 0 && (
+            {!cardOnly && canManageSelectedClass && workspace.teachers.length > 0 && (
               <>
                 {!section && <div
                   role="tablist"
@@ -1114,7 +1133,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                     حفظ جماعي
                   </button>
                 </div>}
-                <div hidden={!showGroupEntry}>
+                {showGroupEntry && <div>
                   <GroupMemorizationEntry
                     key={`${school?.id}:${branchId}:${classId}:${recordDate}`}
                     schoolId={school?.id ?? ""}
@@ -1137,19 +1156,19 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                       setHasUnresolvedOfflineDrafts(true);
                     }}
                   />
-                </div>
+                </div>}
               </>
             )}
 
-            <div hidden={showGroupEntry || section === "group"} className="space-y-4">
-            {canManageSelectedClass && workspace.teachers.length > 0 && (
+            {!showGroupEntry && section !== "group" && <div className="space-y-4">
+            {individualSection && canManageSelectedClass && workspace.teachers.length > 0 && (
               <Card className="border border-gray-100 p-4 shadow-sm">
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="flex items-center gap-2 font-bold text-[#2C3E50]">
                         <BookOpenCheck size={20} className="text-[#0B4738]" />
-                        {draft.recordId ? "تعديل سجل المتابعة" : "تسجيل متابعة جديدة"}
+                        {draft.recordId ? "تعديل سجل المتابعة" : sectionCopy.form}
                       </h2>
                       {draft.recordId && (
                         <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
@@ -1211,9 +1230,9 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                     )}
                   </label>
 
-                  <label className="space-y-2">
+                  {(!section || section === "revision") && <label className="space-y-2">
                     <span className="text-sm font-semibold text-[#2C3E50]">
-                      نوع الجلسة
+                      {section === "revision" ? "نوع المراجعة" : "نوع الجلسة"}
                     </span>
                     <select
                       value={draft.sessionType}
@@ -1232,7 +1251,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                         </option>
                       ))}
                     </select>
-                  </label>
+                  </label>}
 
                   <label className="space-y-2">
                     <span className="text-sm font-semibold text-[#2C3E50]">
@@ -1295,7 +1314,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                       ayahEnd={draft.ayahEnd}
                       rating={draft.rating}
                       studentName={selectedStudent?.fullName}
-                      annotationScope={`${selectedStudentId}:${recordDate}`}
+                      annotationScope={`${selectedStudentId}:${recordDate}:${draft.sessionType}`}
                       notes={draft.notes}
                       onNotesChange={notes => updateDraft({ notes })}
                     />
@@ -1303,7 +1322,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
 
                   <label className="space-y-2">
                     <span className="text-sm font-semibold text-[#2C3E50]">
-                      عدد الأخطاء
+                      {sectionCopy.errors}
                     </span>
                     <Input
                       type="number"
@@ -1320,12 +1339,12 @@ export default function Memorization({ section }: { section?: TeacherSection } =
 
                 <div className="mt-4 space-y-2">
                   <span className="text-sm font-semibold text-[#2C3E50]">
-                    درجة الحفظ أو المراجعة
+                    {sectionCopy.rating}
                   </span>
                   <div
                     className="grid grid-cols-2 gap-2 sm:grid-cols-5"
                     role="group"
-                    aria-label="درجة الحفظ أو المراجعة"
+                    aria-label={sectionCopy.rating}
                   >
                     {MEMORIZATION_RATING_OPTIONS.map(option => (
                       <button
@@ -1354,7 +1373,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
 
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
                   <label className="space-y-2">
-                    <span className="text-sm font-semibold text-[#2C3E50]">نتيجة الجلسة</span>
+                    <span className="text-sm font-semibold text-[#2C3E50]">{sectionCopy.result}</span>
                     <select
                       value={draft.recitationResult ?? ""}
                       onChange={event => updateDraft({ recitationResult: event.target.value ? event.target.value as MemorizationDraft["recitationResult"] : null })}
@@ -1372,13 +1391,13 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
                   <label className="space-y-2">
                     <span className="text-sm font-semibold text-[#2C3E50]">
-                      ملاحظة عامة للجلسة
+                      {sectionCopy.notes}
                     </span>
                     <Textarea
                       value={draft.notes}
                       maxLength={1000}
                       rows={3}
-                      placeholder="ملخص عام اختياري — ويمكن إدراج عدة ملاحظات مفصلة في سجل الملاحظات أسفل النموذج"
+                      placeholder={section ? "ملاحظة مختصرة خاصة بهذه الجلسة" : "ملخص عام اختياري — ويمكن إدراج عدة ملاحظات مفصلة في سجل الملاحظات أسفل النموذج"}
                       onChange={event => updateDraft({ notes: event.target.value })}
                       className="resize-none"
                     />
@@ -1386,7 +1405,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
 
                   <label className="space-y-2">
                     <span className="text-sm font-semibold text-[#2C3E50]">
-                      الواجب القادم
+                      {sectionCopy.assignment}
                     </span>
                     <Textarea
                       value={draft.nextAssignment}
@@ -1422,7 +1441,9 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               </div>
             )}
 
-            <MemorizationFocusNotes
+            {(showOverview || (individualSection && Boolean(draft.recordId))) && <MemorizationFocusNotes
+              key={`${selectedStudentId}:${cardOnly ? "overview" : draft.recordId ?? "general"}`}
+              sessionOnly={Boolean(section && !cardOnly)}
               schoolId={school?.id ?? ""}
               branchId={branchId}
               classId={classId}
@@ -1436,25 +1457,27 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                   : draft.teacherId || workspace.teachers[0]?.id || ""
               }
               teacherSelectionLocked={teacherRestrictedToOwnRecords}
-              sourceRecordId={draft.recordId}
+              sourceRecordId={cardOnly ? null : draft.recordId}
               observedOn={recordDate}
               suggestedSurahNumber={draft.surahNumber}
               suggestedAyahStart={draft.ayahStart}
               suggestedAyahEnd={draft.ayahEnd}
-            />
+            />}
 
-            <StudentQuranCard
+            {(showOverview || showReviewPlan) && <StudentQuranCard
+              key={`${selectedStudentId}:${section ?? "all"}`}
+              mode={showReviewPlan ? "review" : cardOnly ? "overview" : "all"}
               studentName={selectedStudent?.fullName ?? ""}
               records={cardRecords}
-              loading={recordsLoading}
-            />
+              loading={cardLoading}
+            />}
 
-            <section aria-label="السجل السابق" className="space-y-3">
+            {individualSection && <section aria-label={sectionCopy.history} className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 font-bold text-[#2C3E50]">
                     <History size={19} className="text-[#0B4738]" />
-                    سجل الطالب السابق
+                    {sectionCopy.history}
                   </h2>
                   <p className="mt-1 text-xs text-gray-500">
                     {showAllHistory
@@ -1496,7 +1519,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                   title="لا توجد سجلات متابعة"
                   description={
                     showAllHistory
-                      ? "لم يُسجل لهذا الطالب حفظ أو مراجعة أو اختبار حتى الآن."
+                      ? section ? "لا توجد سجلات لهذا النوع من المتابعة." : "لم يُسجل لهذا الطالب حفظ أو مراجعة أو اختبار حتى الآن."
                       : "لا توجد سجلات لهذا الطالب في التاريخ المحدد."
                   }
                 />
@@ -1652,13 +1675,13 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                   );
                 })
               )}
-            </section>
-            </div>
+            </section>}
+            </div>}
           </>
         )}
       </div>
 
-      {section !== "group" && !showGroupEntry && canManageSelectedClass &&
+      {individualSection && !showGroupEntry && canManageSelectedClass &&
         workspace &&
         workspace.teachers.length > 0 &&
         selectedStudentId && (
@@ -1675,7 +1698,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 type="button"
                 onClick={() => void handleSave()}
                 disabled={!dirty || !draft.teacherId || saving}
-                className="h-11 min-w-40 bg-[#0B4738] text-white hover:bg-[#08382D]"
+                className="h-11 min-w-0 shrink-0 bg-[#0B4738] text-white hover:bg-[#08382D]"
               >
                 {saving ? (
                   <Loader2 size={18} className="animate-spin" />

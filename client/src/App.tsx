@@ -473,6 +473,9 @@ function Router() {
         <Route path="/memorization/assessment">
           <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="assessment" section="assessment" /></Suspense></Shell></MemorizationRoute>
         </Route>
+        <Route path="/memorization/student-card">
+          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="student-card" section="student-card" /></Suspense></Shell></MemorizationRoute>
+        </Route>
         <Route path="/memorization/group">
           <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="group" section="group" /></Suspense></Shell></MemorizationRoute>
         </Route>

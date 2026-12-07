@@ -78,6 +78,7 @@ test("navigation labels switch to English without changing authorization", () =>
       ["teacher-revision", "Revision"],
       ["teacher-assessment", "Assessments"],
       ["teacher-group", "Group memorization"],
+      ["teacher-quran-card", "Quran progress card"],
       ["notifications", "Notifications"],
     ]
   );
