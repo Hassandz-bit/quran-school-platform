@@ -111,7 +111,7 @@ export default function SmartPaperRegistration() {
   void archiveStudentPdf(studentId);
  };
  const sendGuardianInvitation = async () => {
-  if (!registeredId || !school?.id || !submitted || inviteStatus==="sending" || inviteStatus==="sent" || archiveStatus!=="archived") return;
+  if (!registeredId || !school?.id || !submitted || inviteStatus==="sending" || inviteStatus==="sent" || inviteStatus==="failed" || archiveStatus!=="archived") return;
   if (!validPaperGuardianInvite(submitted.guardianEmail, emailConfirmation, emailApproved)) {
    setIntakeError(locale==="ar" ? "يجب تأكيد البريد الإلكتروني والموافقة قبل إرسال الدعوة." : "Confirm the email and approve sending before inviting.");
    return;
@@ -217,8 +217,8 @@ export default function SmartPaperRegistration() {
       {inviteStatus==="sent" ? <p role="status" className="text-sm text-emerald-800">{ui.sent}</p> : <>
        <label className="block text-sm font-semibold">{ui.confirm}<input type="email" dir="ltr" autoComplete="off" value={emailConfirmation} onChange={e=>setEmailConfirmation(e.target.value)} className="mt-1 block w-full rounded-lg border p-2"/></label>
        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={emailApproved} onChange={e=>setEmailApproved(e.target.checked)} />{ui.agree}</label>
-       <Button disabled={archiveStatus!=="archived" || inviteStatus==="sending" || !validPaperGuardianInvite(submitted.guardianEmail,emailConfirmation,emailApproved)} onClick={()=>void sendGuardianInvitation()}>{inviteStatus==="sending"?ui.sending:ui.send}</Button>
-       {inviteStatus==="failed"&&<p role="status" className="text-sm text-red-700">{ui.failed}</p>}
+       <Button disabled={archiveStatus!=="archived" || inviteStatus==="sending" || inviteStatus==="failed" || !validPaperGuardianInvite(submitted.guardianEmail,emailConfirmation,emailApproved)} onClick={()=>void sendGuardianInvitation()}>{inviteStatus==="sending"?ui.sending:ui.send}</Button>
+       {inviteStatus==="failed"&&<p role="status" className="text-sm text-red-700">{ui.failed} <a className="font-semibold underline" href="/guardians">{locale === "ar" ? "افتح إدارة الأولياء لمعالجة الدعوة أو إعادة إرسالها." : "Open Guardian Management to resolve or resend the invitation."}</a></p>}
       </>}
      </> : <p className="text-sm text-amber-700">{ui.missing}</p>}
     </div>}
