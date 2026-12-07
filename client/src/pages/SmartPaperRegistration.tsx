@@ -43,7 +43,7 @@ export default function SmartPaperRegistration() {
  }, [file]);
  useEffect(() => { return () => { request.current += 1; }; }, []);
  const selectFile = async (next: File | null) => {
-  if (registeredId) return;
+  if (registeredId || singleStudentConfirmed) return;
   setIntakeError(""); setPossibleDuplicateId(null); setSingleStudentConfirmed(false);
   const current = ++request.current;
   setFile(null); setError(false);
@@ -178,10 +178,10 @@ export default function SmartPaperRegistration() {
    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
    <section className="rounded-xl border bg-white p-4 space-y-3">
     <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
-    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={Boolean(registeredId)} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={Boolean(registeredId) || singleStudentConfirmed} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
     <p className="text-xs text-slate-600">{copy.local}</p>
     {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}
-    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{file.name}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button disabled={Boolean(registeredId)} variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
+    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{file.name}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button disabled={Boolean(registeredId) || singleStudentConfirmed} variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
     <Button disabled={Boolean(registeredId)} variant="outline" onClick={() => setLocation("/students/new")}>{copy.manual}</Button>
     {intakeError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{intakeError} {possibleDuplicateId && <a className="font-bold underline" href={"/students/" + possibleDuplicateId}>{ui.link}</a>}</p>}
    </section>
@@ -190,6 +190,7 @@ export default function SmartPaperRegistration() {
     <p className="text-sm text-amber-800">{ui.noOcr}</p>
     <p className="text-sm text-gray-600">{ui.photoManual}</p>
     <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={singleStudentConfirmed} onChange={e=>setSingleStudentConfirmed(e.target.checked)}/>{ui.oneStudent}</label>
+    {singleStudentConfirmed && <button type="button" className="text-sm text-amber-700 underline" onClick={()=>setSingleStudentConfirmed(false)}>{locale==="ar"?"إعادة اختيار الملف (سيفقد النموذج غير المحفوظ)":"Change PDF (unsaved form edits will be lost)"}</button>}
     {singleStudentConfirmed && <AddStudentForm beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} />}
    </section>}
    {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>
