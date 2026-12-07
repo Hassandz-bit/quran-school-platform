@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
-import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, findPaperDuplicateStudent, validPaperGuardianInvite } from "@/lib/smart-paper-registration";
-import { fetchDocumentsAccess, uploadDocument } from "@/lib/documents";
+import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, registerPaperStudent, paperPdfDigest, paperSubmissionIdFromDigest, PaperDuplicateStudentError, validPaperGuardianInvite } from "@/lib/smart-paper-registration";
+import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
 import { inviteGuardian, guardianInviteErrorMessage, GuardianInviteError, type GuardianRelationshipType } from "@/lib/guardians";
 import type { StudentFormValues } from "@/lib/students";
 import AddStudentForm from "@/pages/AddStudentForm";
@@ -64,23 +64,36 @@ export default function SmartPaperRegistration() {
     setIntakeError(locale === "ar" ? "لا توجد صلاحية لأرشفة وثيقة الطالب. اطلب تفعيل إدارة الوثائق." : "Document management permission is required to archive this PDF.");
     return false;
    }
-   const duplicate = await findPaperDuplicateStudent(school.id, values);
-   if (duplicate) {
-    setPossibleDuplicateId(duplicate);
-    setIntakeError(locale === "ar" ? "يوجد تلميذ بالاسم وتاريخ الميلاد نفسيهما. راجع ملفه قبل إنشاء سجل جديد." : "A student with this name and date of birth already exists. Review the existing record.");
-    return false;
-   }
    return true;
   } catch {
    setIntakeError(locale === "ar" ? "تعذر التحقق من التكرار والصلاحيات. لم تُنشأ بيانات جديدة." : "Could not verify duplicates or permissions. No new record was created.");
    return false;
   }
  };
+ const createPaperStudent = async (values: StudentFormValues): Promise<string> => {
+  if (!file || !school?.id) throw new Error("paper_pdf_missing");
+  try {
+   const digest = await paperPdfDigest(file);
+   return await registerPaperStudent(school.id, values, paperSubmissionIdFromDigest(digest));
+  } catch (error) {
+   if (error instanceof PaperDuplicateStudentError) {
+    setPossibleDuplicateId(error.studentId);
+    setIntakeError(locale==="ar" ? "يبدو أن التلميذ مسجل من قبل. راجع ملفه." : "A possible duplicate student already exists. Review the record.");
+   } else {
+    setIntakeError(locale==="ar" ? "تعذر تأكيد الحفظ. لا تُنشئ سجلاً جديدًا يدويًا؛ أعد المحاولة بالملف نفسه فقط." : "Could not confirm the save. Retry with the same PDF to avoid creating a duplicate.");
+   }
+   throw error;
+  }
+ };
  const archiveStudentPdf = async (studentId: string) => {
   if (!school?.id || !file) return;
   setArchiveStatus("uploading");
   try {
-   await uploadDocument({schoolId:school.id, subjectType:"student", subjectId:studentId, category:"registration_form", file});
+   const digest=await paperPdfDigest(file);
+   const marker="QOS-PAPER-SHA256:"+digest;
+   const existing=await listDocumentRecords(school.id,"student",studentId);
+   const alreadyArchived=existing.some(record=>record.category==="registration_form" && record.notes===marker && record.status!=="missing" && record.status!=="rejected");
+   if(!alreadyArchived) await uploadDocument({schoolId:school.id, subjectType:"student", subjectId:studentId, category:"registration_form", file, notes:marker});
    setArchiveStatus("archived");
   } catch { setArchiveStatus("failed"); }
  };
@@ -169,7 +182,7 @@ export default function SmartPaperRegistration() {
    {!registeredId && file && <section className="rounded-xl border bg-white p-4 space-y-3" aria-label={ui.review}>
     <h2 className="font-black text-lg text-[#0B4738]">{ui.review}</h2>
     <p className="text-sm text-amber-800">{ui.noOcr}</p>
-    <AddStudentForm beforeCreate={beforeCreate} onSaved={handleStudentSaved} />
+    <AddStudentForm beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} />
    </section>}
    {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>
     <h2 className="text-xl font-black text-emerald-800">{ui.done}</h2>
