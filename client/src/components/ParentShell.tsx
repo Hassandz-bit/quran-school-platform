@@ -8,6 +8,8 @@ import { fetchUnreadNotificationCount } from "@/lib/notifications";
 import { fetchMyGuardianSchoolLogo, listMyGuardianStudents, type ParentStudent } from "@/lib/parent-portal";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
 import SchoolIdentity from "./SchoolIdentity";
+import PortalHeading from "./PortalHeading";
+import {getParentWindowLabel,parentSectionLabels} from "@/lib/portal-heading";
 import { ParentNavigationContext, type ParentSection } from "./ParentNavigationContext";
 
 const SECTION_KEY = "quranos:parent-section";
@@ -41,7 +43,7 @@ function studentFromPath(path: string) {
 export default function ParentShell({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
   const { signOut, profile, user, school } = useAuth();
-  const { direction, currency, t } = useLocale();
+  const { direction, currency, locale, t } = useLocale();
   const [section, setSectionState] = useState<ParentSection>(() => {
     const stored = readStorage(sessionStorage, SECTION_KEY, "today");
     return sections.find(item => item.id === stored)?.id ?? "today";
@@ -54,6 +56,8 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const [linkedStudents, setLinkedStudents] = useState<ParentStudent[]>([]);
   const [guardianSchoolLogo, setGuardianSchoolLogo] = useState<{ schoolId: string; path: string | null } | null>(null);
   const currentStudentId = studentFromPath(location);
+  const currentWindowLabel = getParentWindowLabel(location,section,locale);
+  const sectionLabel = (id:ParentSection) => parentSectionLabels[id][locale==="ar"?0:1];
   const selectedStudentId = currentStudentId || (linkedStudents.some(item => item.studentId === lastStudentId) ? lastStudentId : linkedStudents.length === 1 ? linkedStudents[0].studentId : "");
   const selectedStudent = linkedStudents.find(item => item.studentId === selectedStudentId);
   const visibleSchool = selectedStudent ?? (linkedStudents.length && linkedStudents.every(item => item.schoolId === linkedStudents[0].schoolId) ? linkedStudents[0] : null);
@@ -152,7 +156,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
       {sections.map((item, index) => <div key={item.id}>
         {index === 2 && (!compact ? <p className="px-3 pb-1 pt-4 text-[11px] font-bold text-[#D7C78A]">المتابعة القرآنية</p> : <div className="my-2 border-t border-white/20" />)}
         {index === 9 && (!compact ? <p className="px-3 pb-1 pt-4 text-[11px] font-bold text-[#D7C78A]">المتابعة المدرسية</p> : <div className="my-2 border-t border-white/20" />)}
-        {navButton(item.label, item.icon, Boolean(currentStudentId) && section === item.id, () => openSection(item.id), compact)}
+        {navButton(sectionLabel(item.id), item.icon, Boolean(currentStudentId) && section === item.id, () => openSection(item.id), compact)}
       </div>)}
     </>}
     <div className="my-3 border-t border-white/20" />
@@ -161,7 +165,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
 
   return <ParentNavigationContext.Provider value={{ section, setSection }}>
     <div className="min-h-screen overflow-x-clip bg-[#F7F5EF] text-[#173B2D]" dir={direction}>
-      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-1.5 border-b border-[#164F3B] bg-[#0B4738] px-2 text-white sm:px-5">
+      <header className="sticky top-0 z-40 flex min-h-20 py-1.5 md:py-1 items-center justify-between gap-1.5 border-b border-[#164F3B] bg-[#0B4738] px-2 text-white sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
           <button type="button" onClick={toggleExpanded} aria-expanded={expanded} aria-controls="parent-desktop-nav" aria-label={expanded ? "طي الشريط الجانبي" : "توسيع الشريط الجانبي"} className="hidden size-10 shrink-0 place-items-center rounded-lg text-white/90 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:grid">
             {expanded ? <CollapseIcon size={22} /> : <ExpandIcon size={22} />}
@@ -169,7 +173,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
           <button type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-label="فتح قائمة بوابة ولي الأمر" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:hidden"><Menu size={22} /></button>
           <button type="button" onClick={() => navigate("/parent")} className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5 text-start md:flex-row md:items-center md:gap-3">
             {schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light className="w-full gap-1.5 md:w-auto md:max-w-[36vw]" /> : <img src="/pwa-icon-192.svg" alt="" className="size-6 shrink-0 rounded-lg bg-white object-cover md:size-9" />}
-            <span className="min-w-0 max-w-full"><span className="block truncate text-[11px] leading-tight font-extrabold md:text-xs">{t("parent.title")}</span><span className="hidden truncate text-[10px] text-white/70 md:block">{profile?.full_name?.trim() || user?.email || t("shell.account")}</span></span>
+            <span className="min-w-0 max-w-full flex-1"><PortalHeading portal={t("parent.title")} windowLabel={currentWindowLabel} light/><span className="hidden truncate text-[10px] text-white/70 md:block">{profile?.full_name?.trim() || user?.email || t("shell.account")}</span></span>
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -178,7 +182,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
           <span className="hidden border-s border-white/20 ps-3 text-sm font-extrabold sm:inline" dir="ltr">Quran<span className="text-[#E3B854]">OS</span></span>
         </div>
       </header>
-      <aside id="parent-desktop-nav" className={`fixed bottom-0 top-16 z-30 hidden flex-col border-t border-white/5 bg-[#0B4738] px-2.5 py-5 transition-[width] duration-200 motion-reduce:transition-none md:flex ${direction === "rtl" ? "right-0" : "left-0"} ${expanded ? "w-64" : "w-20"}`}>
+      <aside id="parent-desktop-nav" className={`fixed bottom-0 top-20 z-30 hidden flex-col border-t border-white/5 bg-[#0B4738] px-2.5 py-5 transition-[width] duration-200 motion-reduce:transition-none md:flex ${direction === "rtl" ? "right-0" : "left-0"} ${expanded ? "w-64" : "w-20"}`}>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{navigation(!expanded)}</div>
         <div className="border-t border-white/15 pt-3">
           <button type="button" onClick={() => void handleSignOut()} disabled={isSigningOut} aria-label={t("shell.signOut")} title={!expanded ? t("shell.signOut") : undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white/80 hover:bg-red-400/15 hover:text-white ${!expanded ? "justify-center" : ""}`}>
@@ -187,13 +191,10 @@ export default function ParentShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <div className={`min-w-0 transition-[margin] duration-200 motion-reduce:transition-none ${direction === "rtl" ? expanded ? "md:mr-64" : "md:mr-20" : expanded ? "md:ml-64" : "md:ml-20"}`}>
-        <div className="flex min-h-12 items-center gap-2 border-b border-[#E2E9E3] bg-white px-4 text-sm text-[#607368] sm:px-6 md:px-8">
-          <span>{t("parent.title")}</span><span aria-hidden="true" className="text-[#B9C7BE]">/</span><span className="font-bold text-[#173B2D]">{location === "/parent/notifications" ? t("parent.notifications") : currentStudentId ? sections.find(item => item.id === section)?.label : t("parent.children")}</span>
-        </div>
         <main className="min-w-0 px-3 py-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 md:px-8 md:py-7 md:pb-8"><div key={currency} className="mx-auto w-full max-w-7xl">{children}</div></main>
       </div>
       <nav aria-label="أقسام بوابة ولي الأمر" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-[#DFE8E0] bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
-        {([{id:"children",label:t("parent.children"),icon:Home,active:location==="/parent",action:()=>navigate("/parent")},{id:"today",label:sections[0].label,icon:LayoutDashboard,active:Boolean(currentStudentId)&&section==="today",action:()=>selectedStudentId?openSection("today"):navigate("/parent")},{id:"notifications",label:t("parent.notifications"),icon:Bell,active:location==="/parent/notifications",action:()=>navigate("/parent/notifications")},{id:"more",label:t("shell.more"),icon:Menu,active:drawerOpen,action:()=>setDrawerOpen(true)}]).map(item=><button key={item.id} type="button" onClick={item.action} aria-current={item.active?"page":undefined} className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[11px] leading-tight font-bold ${item.active?"bg-[#E9F4EC] text-[#17663B]":"text-[#607368]"}`}><item.icon size={20} aria-hidden="true"/><span className="max-w-full whitespace-normal text-center break-words">{item.label}</span></button>)}
+        {([{id:"children",label:t("parent.children"),icon:Home,active:location==="/parent",action:()=>navigate("/parent")},{id:"today",label:sectionLabel("today"),icon:LayoutDashboard,active:Boolean(currentStudentId)&&section==="today",action:()=>selectedStudentId?openSection("today"):navigate("/parent")},{id:"notifications",label:t("parent.notifications"),icon:Bell,active:location==="/parent/notifications",action:()=>navigate("/parent/notifications")},{id:"more",label:t("shell.more"),icon:Menu,active:drawerOpen,action:()=>setDrawerOpen(true)}]).map(item=><button key={item.id} type="button" onClick={item.action} aria-current={item.active?"page":undefined} className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[11px] leading-tight font-bold ${item.active?"bg-[#E9F4EC] text-[#17663B]":"text-[#607368]"}`}><item.icon size={20} aria-hidden="true"/><span className="max-w-full whitespace-normal text-center break-words">{item.label}</span></button>)}
       </nav>
       {drawerOpen && <div className="fixed inset-0 z-50 md:hidden" role="presentation">
         <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق قائمة بوابة ولي الأمر" className="absolute inset-0 w-full bg-[#10261D]/50" />
