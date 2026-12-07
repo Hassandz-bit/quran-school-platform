@@ -5,6 +5,8 @@ import SmartPaperRegistration from "@/pages/SmartPaperRegistration";
 import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
 import { inviteGuardian } from "@/lib/guardians";
 import { registerPaperStudent } from "@/lib/smart-paper-registration";
+const {branchDocumentsRights}=vi.hoisted(()=>({branchDocumentsRights:vi.fn()}));
+vi.mock("@/lib/supabase",()=>({getSupabaseClient:()=>({rpc:branchDocumentsRights})}));
 
 vi.mock("wouter",()=>({useLocation:()=>["/students/smart-registration",vi.fn()]}));
 vi.mock("@/contexts/AuthContext",()=>({useAuth:()=>({school:{id:"s1",name:"مدرسة الاختبار",logo_path:null}})}));
@@ -42,6 +44,7 @@ beforeEach(()=>{
  vi.clearAllMocks();
  vi.stubGlobal("crypto",{randomUUID:()=> "11111111-1111-4111-8111-111111111111"});
  vi.mocked(fetchDocumentsAccess).mockResolvedValue({canManage:true,canView:true});
+ branchDocumentsRights.mockResolvedValue({data:true,error:null});
  vi.mocked(listDocumentRecords).mockResolvedValue([]);
  vi.mocked(uploadDocument).mockResolvedValue("document1");
  vi.mocked(inviteGuardian).mockResolvedValue();
@@ -90,6 +93,17 @@ describe("reviewed paper enrollment UI",()=>{
   await waitFor(()=>expect(screen.getByText(/حُفظت الاستمارة داخل وثائق التلميذ الخاصة/)).toBeInTheDocument());
   expect(registerPaperStudent).toHaveBeenCalledTimes(1);
   expect(uploadDocument).toHaveBeenCalledTimes(2);
+ });
+ test("a manager authorized in another branch cannot register without archive permission in the chosen branch",async()=>{
+  branchDocumentsRights.mockResolvedValue({data:false,error:null});
+  render(<SmartPaperRegistration/>);
+  await choosePdfAndConfirm();
+  fireEvent.click(screen.getByText("محاكاة حفظ التلميذ"));
+  await waitFor(()=>expect(screen.getByRole("alert")).toHaveTextContent("لا توجد صلاحية لأرشفة وثيقة الطالب"));
+  expect(registerPaperStudent).not.toHaveBeenCalled();
+  expect(branchDocumentsRights).toHaveBeenCalledWith("has_branch_permission",{
+   target_school_id:"s1",target_branch_id:"b1",target_permission_code:"documents.manage",
+  });
  });
  test("staff cannot submit if PDF archive permissions are denied",async()=>{
   vi.mocked(fetchDocumentsAccess).mockResolvedValue({canManage:false,canView:false});
