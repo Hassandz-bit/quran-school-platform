@@ -167,7 +167,7 @@ test("surfaces focus notes inside the existing memorization workspace", () => {
 });
 
 test("links an observation to the current memorization record only when available", () => {
-  assert.match(page, /sourceRecordId=\{draft\.recordId\}/);
+  assert.match(page, /sourceRecordId=\{cardOnly \? null : draft\.recordId\}/);
   assert.match(data, /target_source_record_id: input\.sourceRecordId/);
   assert.match(migration, /MEMORIZATION_FOLLOW_UP_SOURCE_RECORD_SCOPE_INVALID/);
   assert.match(
