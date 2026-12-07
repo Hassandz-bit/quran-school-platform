@@ -50,6 +50,18 @@ describe("paper PDF and guardian privacy rules",()=>{
  });
 });
 
+function completePaperValues(overrides: Record<string,unknown> = {}) {
+ return {
+  branchId:"branchA",classId:"",firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01",
+  gender:"male",nationalId:"",phone:"",email:"",address:"",previousSchool:"",
+  educationLevel:"",educationYear:"",guardianName:"ولي الاختبار",
+  guardianRelation:"father",guardianPhone:"0550000000",guardianEmail:"guardian@example.org",
+  guardianJob:"",startDate:"2026-12-07",birthCertificateProvided:false,
+  photosProvided:false,medicalReportProvided:false,previousCertificateProvided:false,
+  ...overrides,
+ };
+}
+
 describe("tenant idempotency and non-silent conflict handling",()=>{
  test("a PDF digest always maps to the same RFC-style UUID",()=>{
   const x=paperSubmissionIdFromDigest("a".repeat(64));
@@ -59,8 +71,7 @@ describe("tenant idempotency and non-silent conflict handling",()=>{
  });
  test("registration invokes the atomic school/branch-scoped RPC, not client INSERT",async()=>{
   const client={rpc:vi.fn().mockResolvedValue({data:"record1",error:null})};
-  const values={branchId:"branchA",firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01",
-    guardianName:"ولي",guardianRelation:"father",guardianPhone:"0550000000",guardianEmail:"guardian@example.org"};
+  const values=completePaperValues();
   const result=await registerPaperStudent("schoolA",values as never,"11111111-1111-4111-8111-111111111111",client as never);
   expect(result).toBe("record1");
   expect(client.rpc).toHaveBeenCalledTimes(1);
@@ -72,7 +83,7 @@ describe("tenant idempotency and non-silent conflict handling",()=>{
  });
  test("server-rejected conflicting reused paper token never creates a new student",async()=>{
   const client={rpc:vi.fn().mockResolvedValue({data:null,error:{code:"23505",message:"paper_submission_conflict"}})};
-  const values={branchId:"branchA",firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01"};
+  const values=completePaperValues();
   await expect(registerPaperStudent("schoolA",values as never,"token",client as never))
     .rejects.toMatchObject({message:"paper_submission_conflict"});
   expect(client.rpc).toHaveBeenCalledTimes(1);
