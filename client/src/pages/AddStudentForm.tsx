@@ -28,6 +28,7 @@ import {
   type EducationLevel,
   type GuardianRelation,
   type StudentGender,
+  type StudentFormValues,
 } from "@/lib/students";
 import { toast } from "sonner";
 
@@ -62,7 +63,12 @@ interface FormData {
   previousCertificate: boolean;
 }
 
-const AddStudentForm: React.FC = () => {
+type AddStudentFormProps = {
+  beforeCreate?: (values: StudentFormValues) => Promise<boolean>;
+  onSaved?: (studentId: string, values: StudentFormValues) => void;
+};
+
+const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, onSaved }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const { locale: language, direction } = useLocale();
   const [isDirty, setIsDirty] = useState(false);
@@ -459,7 +465,7 @@ const AddStudentForm: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const studentId = await addStudent(school.id, {
+      const paperValues: StudentFormValues = {
         branchId: formData.branchId,
         classId: formData.classId,
         firstName: formData.firstName,
@@ -483,7 +489,9 @@ const AddStudentForm: React.FC = () => {
         photosProvided: formData.photos || Boolean(photoFile),
         medicalReportProvided: formData.medicalReport,
         previousCertificateProvided: formData.previousCertificate,
-      });
+      };
+      if (beforeCreate && !(await beforeCreate(paperValues))) return;
+      const studentId = await addStudent(school.id, paperValues);
 
       if (photoFile) {
         try {
@@ -493,14 +501,16 @@ const AddStudentForm: React.FC = () => {
           toast.warning(
             `${t.photoSavedStudent} ${getStudentSaveErrorMessage(error)}`
           );
-          setLocation(`/students/${studentId}`);
+          if (onSaved) onSaved(studentId, paperValues);
+          else setLocation(`/students/${studentId}`);
           return;
         }
       }
 
       setIsDirty(false);
       toast.success("تمت إضافة الطالب بنجاح.");
-      setLocation(`/students/${studentId}`);
+      if (onSaved) onSaved(studentId, paperValues);
+      else setLocation(`/students/${studentId}`);
     } catch (error) {
       toast.error(getStudentSaveErrorMessage(error));
     } finally {
