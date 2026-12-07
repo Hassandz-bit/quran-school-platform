@@ -40,6 +40,7 @@ vi.mock("@/pages/AddStudentForm",()=>({
 
 beforeEach(()=>{
  vi.clearAllMocks();
+ vi.stubGlobal("crypto",{randomUUID:()=> "11111111-1111-4111-8111-111111111111"});
  vi.mocked(fetchDocumentsAccess).mockResolvedValue({canManage:true,canView:true});
  vi.mocked(listDocumentRecords).mockResolvedValue([]);
  vi.mocked(uploadDocument).mockResolvedValue("document1");
