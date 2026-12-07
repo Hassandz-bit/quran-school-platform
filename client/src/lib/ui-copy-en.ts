@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "تعذر التحقق من صلاحيات المستندات. لم تُنشأ بيانات جديدة.": "Could not check document permissions. No new record was created.",
   "الاستمارة الأصلية للمقارنة أثناء الإدخال": "Original form for side-by-side review",
   "معاينة استمارة PDF": "PDF form preview",
   "إن لم يظهر الملف في المعاينة المضمنة، افتحه من زر المعاينة بالأعلى. لا تُرسل البيانات إلى أي خدمة OCR خارجية.": "If the embedded viewer is unavailable, open the PDF using the button above. No data is sent to external OCR.",
