@@ -46,7 +46,7 @@ beforeEach(()=>{
  vi.clearAllMocks();
  renderPage.mockImplementation(async(page:number)=>({page,total:2,digest:(page===1?"a":"b").repeat(64),image:new Blob(["image"]),pdf:new File(["isolated-"+page],"registration-page-"+page+".pdf",{type:"application/pdf"}),width:1200,height:1700}));
  closeBatch.mockResolvedValue(undefined);
- openBatch.mockResolvedValue({total:2,render:renderPage,close:closeBatch});
+ openBatch.mockResolvedValue({total:2,render:renderPage,close:closeBatch,digestForPage:async(page:number)=>(page===1?"a":"b").repeat(64)});
  vi.stubGlobal("crypto",{randomUUID:()=> "11111111-1111-4111-8111-111111111111"});
  vi.mocked(fetchDocumentsAccess).mockResolvedValue({canManage:true,canView:true});
  branchDocumentsRights.mockResolvedValue({data:true,error:null});
