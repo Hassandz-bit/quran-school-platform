@@ -57,21 +57,34 @@ describe("tenant idempotency and non-silent conflict handling",()=>{
   expect(paperSubmissionIdFromDigest("a".repeat(64))).toBe(x);
   expect(()=>paperSubmissionIdFromDigest("not-a-hash")).toThrow();
  });
- test("same submission returns existing student and never inserts another row",async()=>{
-  const row={id:"record1",first_name:"محمد",last_name:"العابد",birth_date:"2015-01-01",guardian_email:"guardian@example.org"};
-  const q={eq:vi.fn().mockReturnThis(),maybeSingle:vi.fn().mockResolvedValue({data:row,error:null})};
-  const client={from:vi.fn().mockReturnValue({select:vi.fn().mockReturnValue(q)})};
-  const values={firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01",guardianEmail:"guardian@example.org"};
-  expect(await registerPaperStudent("schoolA",values as never,"submission",client as never)).toBe("record1");
-  expect(client.from).toHaveBeenCalledTimes(1);
+ test("registration invokes the atomic school/branch-scoped RPC, not client INSERT",async()=>{
+  const client={rpc:vi.fn().mockResolvedValue({data:"record1",error:null})};
+  const values={branchId:"branchA",firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01",
+    guardianName:"ولي",guardianRelation:"father",guardianPhone:"0550000000",guardianEmail:"guardian@example.org"};
+  const result=await registerPaperStudent("schoolA",values as never,"11111111-1111-4111-8111-111111111111",client as never);
+  expect(result).toBe("record1");
+  expect(client.rpc).toHaveBeenCalledTimes(1);
+  expect(client.rpc).toHaveBeenCalledWith("register_paper_student",expect.objectContaining({
+   target_school_id:"schoolA",target_branch_id:"branchA",
+   target_submission_id:"11111111-1111-4111-8111-111111111111",
+   target_student:expect.objectContaining({first_name:"محمد",last_name:"العابد",guardian_email:"guardian@example.org"}),
+  }));
+ });
+ test("server-rejected conflicting reused paper token never creates a new student",async()=>{
+  const client={rpc:vi.fn().mockResolvedValue({data:null,error:{code:"23505",message:"paper_submission_conflict"}})};
+  const values={branchId:"branchA",firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01"};
+  await expect(registerPaperStudent("schoolA",values as never,"token",client as never))
+    .rejects.toMatchObject({message:"paper_submission_conflict"});
+  expect(client.rpc).toHaveBeenCalledTimes(1);
+ });
+ test("duplicate error looks up only an authorized student to surface an existing-record link",async()=>{
+  const q={eq:vi.fn().mockReturnThis(),limit:vi.fn().mockResolvedValue({data:[{id:"existing",first_name:"محمد",last_name:"العابد"}],error:null})};
+  const client={rpc:vi.fn().mockResolvedValue({data:null,error:{code:"23505",message:"paper_student_duplicate"}}),
+    from:vi.fn().mockReturnValue({select:vi.fn().mockReturnValue(q)})};
+  const values={branchId:"branchA",firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01"};
+  await expect(registerPaperStudent("schoolA",values as never,"token",client as never))
+    .rejects.toMatchObject({studentId:"existing"});
   expect(q.eq).toHaveBeenCalledWith("school_id","schoolA");
-  expect(q.eq).toHaveBeenCalledWith("paper_submission_id","submission");
  });
- test("same PDF with changed guardian email is rejected rather than silently linking another guardian",async()=>{
-  const row={id:"record1",first_name:"محمد",last_name:"العابد",birth_date:"2015-01-01",guardian_email:"guardian@example.org"};
-  const q={eq:vi.fn().mockReturnThis(),maybeSingle:vi.fn().mockResolvedValue({data:row,error:null})};
-  const client={from:vi.fn().mockReturnValue({select:vi.fn().mockReturnValue(q)})};
-  const values={firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01",guardianEmail:"other@example.org"};
-  await expect(registerPaperStudent("schoolA",values as never,"submission",client as never)).rejects.toThrow("paper_submission_conflict");
- });
+
 });
