@@ -59,7 +59,7 @@ export default function PaperScanReview({page,locked,onFields,onPhoto}:Props){
   if(name==="width")next.width=Math.min(v,1-next.x);
   if(name==="height")next.height=Math.min(v,1-next.y);
   if(next.width>=.005&&next.height>=.005)setRegion(next);
-  setCandidate(null);setPhoto(null);setAcceptedPhoto(false);onPhoto(null);
+  setCandidate(null);if(field==="photo"){setPhoto(null);setAcceptedPhoto(false);onPhoto(null);}
  };
  const selectTemplate=()=>{
   try{setRegion(getTemplateRegion(field==="photo"?"student_photo":templateIds[field]));setCandidate(null);setError("");}
@@ -89,7 +89,7 @@ export default function PaperScanReview({page,locked,onFields,onPhoto}:Props){
   const p={x:Math.max(0,Math.min(1,(event.clientX-box.left)/box.width)),y:Math.max(0,Math.min(1,(event.clientY-box.top)/box.height))};
   if(!point){setPoint(p);return;}
   const next={x:Math.min(p.x,point.x),y:Math.min(p.y,point.y),width:Math.abs(p.x-point.x),height:Math.abs(p.y-point.y)};
-  if(next.width>=.005&&next.height>=.005){setRegion(next);setCandidate(null);}
+  if(next.width>=.005&&next.height>=.005){setRegion(next);setCandidate(null);if(field==="photo"){setPhoto(null);setAcceptedPhoto(false);onPhoto(null);}}
   setPoint(null);
  };
  return <section className="space-y-3 rounded-xl border bg-white p-3 sm:p-4" aria-label={t("استخراج البيانات محليًا","Local field extraction")}>
