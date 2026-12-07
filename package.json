@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "node scripts/prepare-paper-ocr-assets.mjs && vite",
-    "build": "node --experimental-strip-types --test tests/*.test.mjs && node --experimental-strip-types --test tests/memorization-interface.test.mjs && node --experimental-strip-types --test tests/memorization-database.test.mjs && pnpm test:runtime && tsc --noEmit && node scripts/prepare-paper-ocr-assets.mjs && vite build && git diff --check",
+    "build": "node --experimental-strip-types --test tests/*.test.mjs && node --experimental-strip-types --test tests/memorization-interface.test.mjs && node --experimental-strip-types --test tests/memorization-database.test.mjs && pnpm test:runtime && tsc --noEmit && node scripts/prepare-paper-ocr-assets.mjs && node scripts/paper-ocr-smoke.mjs && vite build && git diff --check",
     "preview": "vite preview",
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
@@ -30,7 +30,8 @@
     "test:documents:migration": "bash tests/run-documents-management-migration-test.sh",
     "test:student-import:function": "deno test --allow-env --allow-sys=umask --config supabase/functions/import-students/deno.json supabase/functions/import-students/index.test.ts supabase/functions/import-students/guardian-import.test.ts && deno check --config supabase/functions/import-students/deno.json supabase/functions/import-students/index.ts supabase/functions/import-students/handler.ts supabase/functions/import-students/services.ts supabase/functions/import-students/guardian-import.ts",
     "test:guardian-notifications:function": "deno test --config supabase/functions/dispatch-guardian-notifications/deno.json supabase/functions/dispatch-guardian-notifications/index.test.ts && deno check --config supabase/functions/dispatch-guardian-notifications/deno.json supabase/functions/dispatch-guardian-notifications/index.ts supabase/functions/dispatch-guardian-notifications/services.ts",
-    "test:school-track:function": "deno test --config supabase/functions/analyze-school-track/deno.json supabase/functions/analyze-school-track/index.test.ts && deno check --config supabase/functions/analyze-school-track/deno.json supabase/functions/analyze-school-track/index.ts supabase/functions/analyze-school-track/handler.ts supabase/functions/analyze-school-track/services.ts"
+    "test:school-track:function": "deno test --config supabase/functions/analyze-school-track/deno.json supabase/functions/analyze-school-track/index.test.ts && deno check --config supabase/functions/analyze-school-track/deno.json supabase/functions/analyze-school-track/index.ts supabase/functions/analyze-school-track/handler.ts supabase/functions/analyze-school-track/services.ts",
+    "test:paper:smoke": "node scripts/prepare-paper-ocr-assets.mjs && node scripts/paper-ocr-smoke.mjs"
   },
   "dependencies": {
     "@capacitor/app": "8.1.2",
