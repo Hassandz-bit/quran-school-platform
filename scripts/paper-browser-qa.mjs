@@ -3,9 +3,10 @@
 // All requests are restricted to the loopback Vite test server.
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
-import {writeFileSync,rmSync} from "node:fs";
-import {resolve} from "node:path";
-import {createServer} from "vite";
+import {writeFileSync,rmSync,readFileSync,existsSync,statSync} from "node:fs";
+import {createServer as httpServer} from "node:http";
+import {resolve,extname} from "node:path";
+import {build} from "vite";
 import {PDFDocument} from "pdf-lib";
 const require=createRequire(import.meta.url);
 const browserRequire=createRequire(resolve(process.env.QOS_BROWSER_QA_DIR||"/tmp/qos-browser-qa","package.json"));
@@ -14,6 +15,7 @@ const chromiumPkg=browserRequire("@sparticuz/chromium");
 const executable=chromiumPkg.default??chromiumPkg;
 const {createCanvas}=createRequire(require.resolve("pdfjs-dist"))("@napi-rs/canvas");
 const html=resolve("client/paper-qa-fixture.html"),entry=resolve("client/paper-qa-fixture.tsx");
+const mockAuth=resolve("client/paper-qa-auth.ts"),mockLocale=resolve("client/paper-qa-locale.ts"),mockDb=resolve("client/paper-qa-db.ts"),out=resolve("/tmp/qos-paper-browser-build");
 const fixtureCode='import React from "react";import {createRoot} from "react-dom/client";import SmartPaperRegistration from "./src/pages/SmartPaperRegistration";import "./src/index.css";createRoot(document.getElementById("root")!).render(<SmartPaperRegistration/>);';
 let browser,server;
 try{
@@ -22,21 +24,36 @@ try{
  const auth='export const useAuth=()=>({school:{id:"synthetic-school",name:"مدرسة الاختبار",logo_path:null}});';
  const locale='export const useLocale=()=>({locale:"ar",direction:"rtl"});';
  const supabase='export function getSupabaseClient(){const chain={select:()=>chain,eq:()=>chain,in:async()=>({data:[],error:null})};return {from:()=>chain,rpc:async()=>{throw Error("QA must never write to a real database");}}}';
- server=await createServer({server:{host:"127.0.0.1",port:4179,strictPort:true},plugins:[{
-  name:"qa-only-mocks",enforce:"pre",
-  resolveId(id){if(id==="@/contexts/AuthContext")return "\0qa-auth";if(id==="@/contexts/LocaleContext")return "\0qa-locale";if(id==="@/lib/supabase"||id==="./supabase"||id==="./supabase.ts")return "\0qa-supabase";},
-  load(id){return id==="\0qa-auth"?auth:id==="\0qa-locale"?locale:id==="\0qa-supabase"?supabase:undefined;}
- }]});
- await server.listen();
+ writeFileSync(mockAuth,auth);writeFileSync(mockLocale,locale);writeFileSync(mockDb,supabase);
+ await build({
+  resolve:{alias:[
+   {find:"@/contexts/AuthContext",replacement:mockAuth},
+   {find:"@/contexts/LocaleContext",replacement:mockLocale},
+   {find:"@/lib/supabase",replacement:mockDb},
+   {find:/^\.\/supabase(?:\.ts)?$/,replacement:mockDb},
+  ]},
+  build:{outDir:out,emptyOutDir:true,rollupOptions:{input:html}},
+ });
+ console.log("QOS_BROWSER_QA: isolated fixture bundle built");
+ const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".wasm":"application/wasm",".png":"image/png",".svg":"image/svg+xml"};
+ server=httpServer((req,res)=>{
+  const path=resolve(out,"."+new URL(req.url,"http://127.0.0.1").pathname);
+  if(!path.startsWith(out+"/")||!existsSync(path)||!statSync(path).isFile()){res.writeHead(404);res.end();return;}
+  res.setHeader("Content-Type",mime[extname(path)]||"application/octet-stream");res.end(readFileSync(path));
+ });
+ await new Promise((ok,fail)=>server.once("error",fail).listen(4179,"127.0.0.1",ok));
  browser=await chromium.launch({executablePath:await executable.executablePath(),args:executable.args,headless:true});
  const context=await browser.newContext({viewport:{width:1280,height:900}});
  const page=await context.newPage();
- const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const errors=[];page.on("pageerror",e=>{errors.push(e.message);console.log("QOS_BROWSER_PAGE_ERROR:",e.message);});
+ page.on("response",r=>{if(r.status()>=400&&r.url().startsWith("http://127.0.0.1:4179/"))console.log("QOS_BROWSER_HTTP_ERROR:",r.status(),new URL(r.url()).pathname);});
  await context.route("**/*",route=>{
   const url=route.request().url();
   return url.startsWith("http://127.0.0.1:4179/")||url.startsWith("blob:")||url.startsWith("data:")?route.continue():route.abort();
  });
- await page.goto("http://127.0.0.1:4179/paper-qa-fixture.html",{waitUntil:"domcontentloaded",timeout:60000});
+ const navigation=await page.goto("http://127.0.0.1:4179/paper-qa-fixture.html",{waitUntil:"domcontentloaded",timeout:30000});
+ assert.equal(navigation?.status(),200);
+ console.log("QOS_BROWSER_QA: fixture navigated");
  await page.locator(".smart-sheet").waitFor({timeout:60000});
  for(const width of [320,360,393,430,1280]){
   await page.setViewportSize({width,height:900});
@@ -74,6 +91,6 @@ try{
  console.log("QOS_BROWSER_OCR: actual local Chromium worker extracted synthetic phone; blank-page skip, region review and no remote data requests passed");
 }finally{
  await browser?.close().catch(()=>undefined);
- await server?.close().catch(()=>undefined);
- rmSync(html,{force:true});rmSync(entry,{force:true});
+ if(server)await new Promise(ok=>server.close(ok));
+ for(const p of [html,entry,mockAuth,mockLocale,mockDb])rmSync(p,{force:true});rmSync(out,{recursive:true,force:true});
 }
