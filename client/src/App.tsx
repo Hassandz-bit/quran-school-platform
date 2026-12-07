@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch, Redirect } from "wouter";
+import { isPaperWebAvailable } from "./lib/paper-web-only";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ProtectedRoute from "./components/ProtectedRoute";
 import PlatformOwnerRoute from "./components/PlatformOwnerRoute";
@@ -275,7 +276,7 @@ function Router() {
           </StudentsRoute>
         </Route>
         <Route path="/students/smart-registration">
-          <StudentsRoute requireManage><SmartPaperRegistration /></StudentsRoute>
+          {isPaperWebAvailable() ? <StudentsRoute requireManage><SmartPaperRegistration /></StudentsRoute> : <Redirect to="/students" />}
         </Route>
         <Route path="/students/registration-form">
           <StudentsRoute requireManage>
