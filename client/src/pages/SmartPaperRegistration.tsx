@@ -33,6 +33,7 @@ export default function SmartPaperRegistration() {
  const [reviewedFields,setReviewedFields]=useState<PaperReviewedFields>({});
  const [reviewedPhoto,setReviewedPhoto]=useState<File|null>(null);
  const [finishedPages,setFinishedPages]=useState<Record<number,string>>({});
+ const [existingPages,setExistingPages]=useState<Record<number,string>>({});
  const [sourceName,setSourceName]=useState("");
  const scanErrorText=locale==="ar"?"تعذر قراءة صفحات الملف أو تجاوز حدود المعالجة. استخدم PDF واضحًا وغير مشفر (30 صفحة كحد أقصى).":"Unable to read this PDF or processing limits exceeded. Use a clear unencrypted PDF (up to 30 pages).";
  const [url, setUrl] = useState("");
@@ -66,20 +67,38 @@ export default function SmartPaperRegistration() {
   const batch=batchRef.current;
   if(!batch||scanLoading||saving||inviteStatus==="sending"||(!registeredId&&singleStudentConfirmed)||(registeredId&&archiveStatus!=="archived"))return;
   const token=++request.current;
-  setScanLoading(true);setError(false);setFile(null);setScanPage(null);clearPageReview();
+  setScanLoading(true);setError(false);
   try{
    const rendered=await batch.render(pageNumber,rotation);
    if(token!==request.current)return;
-   setScanPage(rendered);setFile(rendered.pdf);setTurns(rotation);
+   clearPageReview();setScanPage(rendered);setFile(rendered.pdf);setTurns(rotation);
   }catch{
    if(token===request.current){setError(true);setIntakeError(scanErrorText);}
   }finally{if(token===request.current)setScanLoading(false);}
+ };
+ const restoreBatchProgress=async(batch:OpenPaperBatch,token:number)=>{
+  if(!school?.id)return;
+  try{
+   const pages=await Promise.all(Array.from({length:batch.total},async(_,i)=>({page:i+1,digest:await batch.digestForPage(i+1)})));
+   const keys=pages.map(p=>paperSubmissionIdFromDigest(p.digest));
+   const result=await getSupabaseClient().from("students").select("id,paper_submission_id").eq("school_id",school.id).in("paper_submission_id",keys);
+   if(result.error||token!==request.current)return;
+   const existing:Record<number,string>={},archived:Record<number,string>={};
+   for(const row of result.data??[]){
+    const page=pages.find(p=>paperSubmissionIdFromDigest(p.digest)===row.paper_submission_id);
+    if(!page)continue;
+    existing[page.page]=String(row.id);
+    const docs=await listDocumentRecords(school.id,"student",String(row.id)).catch(()=>[]);
+    if(docs.some(d=>d.category==="registration_form"&&d.notes==="QOS-PAPER-SHA256:"+page.digest&&Boolean(d.objectPath)&&(d.status==="uploaded"||d.status==="verified")))archived[page.page]=String(row.id);
+   }
+   if(token===request.current){setExistingPages(existing);setFinishedPages(archived);}
+  }catch{/* Recovery is advisory; the transactional RPC still prevents duplicate enrollment. */}
  };
  const selectFile = async (next: File | null) => {
   if (saving || scanLoading || (!registeredId&&singleStudentConfirmed) || (registeredId&&archiveStatus!=="archived") || inviteStatus==="sending") return;
   const token = ++request.current;
   const old=batchRef.current;batchRef.current=null;void old?.close();
-  clearPageReview();setFile(null);setScanPage(null);setFinishedPages({});setTurns(0);setError(false);setSourceName(next?.name??"");
+  clearPageReview();setFile(null);setScanPage(null);setFinishedPages({});setExistingPages({});setTurns(0);setError(false);setSourceName(next?.name??"");
   if (!next) return;
   setScanLoading(true);
   let batch:OpenPaperBatch|null=null;
@@ -91,6 +110,7 @@ export default function SmartPaperRegistration() {
    if(token!==request.current){await batch.close();return;}
    batchRef.current=batch;
    setScanPage(first);setFile(first.pdf);
+   void restoreBatchProgress(batch,token);
   }catch{
    await batch?.close().catch(()=>undefined);
    if(token===request.current){setError(true);setIntakeError(scanErrorText);if(input.current)input.current.value="";}
@@ -144,11 +164,13 @@ export default function SmartPaperRegistration() {
    if(!alreadyArchived) await uploadDocument({schoolId:school.id, subjectType:"student", subjectId:studentId, category:"registration_form", file, notes:marker});
    setArchiveStatus("archived");
    setFinishedPages(old=>({...old,[scanPage.page]:studentId}));
+   setExistingPages(old=>({...old,[scanPage.page]:studentId}));
   } catch { setArchiveStatus("failed"); }
  };
  const handleStudentSaved = (studentId: string, values: StudentFormValues) => {
   // Registration already committed: do not insert another student when an external step fails.
   setRegisteredId(studentId);
+  if(scanPage)setExistingPages(old=>({...old,[scanPage.page]:studentId}));
   setSubmitted(values);
   setIntakeError("");
   void archiveStudentPdf(studentId);
@@ -240,11 +262,12 @@ export default function SmartPaperRegistration() {
     </div>
     <div className="flex flex-wrap items-center gap-2">
      <select aria-label={locale==="ar"?"اختيار الصفحة":"Select page"} value={scanPage.page} disabled={saving||scanLoading||(!registeredId&&singleStudentConfirmed)||Boolean(registeredId&&archiveStatus!=="archived")||inviteStatus==="sending"} onChange={e=>void renderBatchPage(Number(e.target.value),0)} className="rounded-md border p-2 text-sm">
-      {Array.from({length:scanPage.total},(_,index)=>index+1).map(n=><option key={n} value={n}>{n} {finishedPages[n]?"✓":""}</option>)}
+      {Array.from({length:scanPage.total},(_,index)=>index+1).map(n=><option key={n} value={n}>{n} {finishedPages[n]?"✓":existingPages[n]?"…":""}</option>)}
      </select>
      <Button variant="outline" disabled={saving||scanLoading||singleStudentConfirmed||Boolean(registeredId)} onClick={()=>void renderBatchPage(scanPage.page,(turns+1)%4)}>{locale==="ar"?"تدوير الصفحة":"Rotate page"}</Button>
      {registeredId&&archiveStatus==="archived"&&scanPage.page<scanPage.total&&<Button disabled={saving||inviteStatus==="sending"||scanLoading} onClick={()=>void renderBatchPage(scanPage.page+1,0)}>{locale==="ar"?"متابعة الصفحة التالية":"Review next page"}</Button>}
     </div>
+    {existingPages[scanPage.page]&&!registeredId&&<p className="rounded-lg bg-amber-50 p-2 text-sm">{locale==="ar"?"هذه الصفحة مرتبطة بتلميذ مسجل سابقًا. افحص سجله قبل إعادة الاعتماد.":"This page is linked to a previously registered student. Inspect the record before approving again."} <a className="underline font-semibold" href={"/students/"+existingPages[scanPage.page]}>{ui.link}</a></p>}
     <p className="text-xs text-slate-600">{locale==="ar"?"تُفصل الصفحات قبل الأرشفة؛ لا تُرفق بيانات تلاميذ آخرين بملف التلميذ. إعادة اختيار الملف نفسه تحافظ على مفتاح التسجيل.":"Pages are isolated before archiving; other students' pages are never attached. Re-selecting the same file preserves registration keys."}</p>
    </section>}
    {scanPage&&!registeredId&&<Suspense fallback={<p role="status">{locale==="ar"?"جارٍ تجهيز أدوات القراءة...":"Loading scan tools..."}</p>}><PaperScanReview key={scanPage.digest+":"+turns} page={scanPage} locked={singleStudentConfirmed||saving} onFields={setReviewedFields} onPhoto={setReviewedPhoto}/></Suspense>}
