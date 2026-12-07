@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Printer, FileText, ScanLine } from "lucide-react";
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
+import { useLocale } from "@/contexts/LocaleContext";
+import { getInstitutionLogoUrl } from "@/lib/institution-settings";
+import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf } from "@/lib/smart-paper-registration";
+
+function Field({ id, label, wide = false }: { id: string; label: string; wide?: boolean }) {
+ return <div data-paper-field={id} className={wide ? "smart-field smart-wide" : "smart-field"}><strong>{label}</strong><div className="smart-writing" /></div>;
+}
+
+export default function SmartPaperRegistration() {
+ const { school } = useAuth();
+ const { locale, direction } = useLocale();
+ const copy = smartPaperCopy[locale];
+ const [, setLocation] = useLocation();
+ const [file, setFile] = useState<File | null>(null);
+ const [url, setUrl] = useState("");
+ const [error, setError] = useState(false);
+ const input = useRef<HTMLInputElement>(null);
+ const request = useRef(0);
+ useEffect(() => {
+  if (!file) { setUrl(""); return; }
+  const objectUrl = URL.createObjectURL(file);
+  setUrl(objectUrl);
+  return () => URL.revokeObjectURL(objectUrl);
+ }, [file]);
+ useEffect(() => { return () => { request.current += 1; }; }, []);
+ const selectFile = async (next: File | null) => {
+  const current = ++request.current;
+  setFile(null); setError(false);
+  if (!next) return;
+  const valid = await isSmartPaperPdf(next);
+  if (current !== request.current) return;
+  if (valid) setFile(next);
+  else { setError(true); if (input.current) input.current.value = ""; }
+ };
+ const logo = getInstitutionLogoUrl(school?.logo_path);
+ return <main dir={direction} className="smart-paper-view min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-5">
+  <style>{`
+    .smart-sheet { box-sizing:border-box; width:196mm; min-height:281mm; margin:0 auto; padding:5mm; color:#173b2d; background:white; font:11px/1.4 Cairo,sans-serif; border:1px solid #dce7df; }
+    .smart-sheet * {box-sizing:border-box}
+    .smart-sheet h2 {font-size:13px;font-weight:800;border-bottom:1px solid #0b4738;margin:0 0 2mm;padding-bottom:1mm}
+    .smart-section {border:1px solid #aabbb0;border-radius:2mm;padding:2.5mm;margin-top:2mm;break-inside:avoid}
+    .smart-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 4mm}
+    .smart-field {min-width:0}
+    .smart-field strong {display:block;font-weight:600}
+    .smart-writing {height:7mm;border-bottom:1px solid #64748b}
+    .smart-wide {grid-column:1/-1}
+    .smart-photo {width:35mm;height:45mm;flex:none;border:1.5px solid #173b2d;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2mm}
+    @media print {
+      @page {size:A4 portrait;margin:7mm}
+      html,body,#root {margin:0!important;padding:0!important;background:white!important}
+      body * {visibility:hidden!important}
+      .smart-paper-view,.smart-paper-view * {visibility:visible!important}
+      .smart-paper-view {position:absolute!important;inset:0 auto auto 0!important;width:100%!important;padding:0!important;margin:0!important;background:white!important}
+      .smart-no-print {display:none!important}
+      .smart-sheet {width:196mm!important;min-height:0!important;margin:0!important;box-shadow:none!important;border:none!important}
+    }
+  `}</style>
+  <div className="smart-no-print mx-auto mb-5 max-w-5xl space-y-4">
+   <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-extrabold text-[#0B4738] sm:text-2xl">{copy.title}</h1><Button variant="outline" onClick={() => setLocation("/students")} className="gap-2"><ArrowLeft size={16}/>{copy.back}</Button></div>
+   <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
+   <section className="rounded-xl border bg-white p-4 space-y-3">
+    <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <p className="text-xs text-slate-600">{copy.local}</p>
+    {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}
+    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{file.name}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
+    <Button variant="outline" onClick={() => setLocation("/students/new")}>{copy.manual}</Button>
+   </section>
+   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-bold"><FileText size={18}/>{copy.preview}</h2><Button className="gap-2 bg-[#0B4738] text-white" onClick={() => window.print()}><Printer size={18}/>{copy.print}</Button></div>
+  </div>
+  <div className="mx-auto max-w-full overflow-x-auto print:overflow-visible">
+  <article className="smart-sheet" aria-label={copy.paper} data-template-version={SMART_PAPER_VERSION}>
+   <header className="flex items-start justify-between gap-3 border-b-2 border-[#0B4738] pb-2">
+    {logo && <img src={logo} alt="" className="size-12 shrink-0 object-contain"/>}
+    <div className="min-w-0 flex-1"><strong>{copy.school}: {school?.name}</strong><h1 className="text-lg font-black">{copy.paper}</h1><p>{copy.instructions}</p></div>
+    <div className="w-[32mm] shrink-0"><p>{copy.formCode}: <b dir="ltr">{SMART_PAPER_VERSION}</b></p><Field id="form_id" label={copy.formId}/></div>
+   </header>
+   <section className="smart-section"><h2>{copy.student}</h2>
+    <div className="flex items-start gap-4"><div className="smart-fields min-w-0 flex-1">
+     <Field id="first_name" label={copy.first}/><Field id="last_name" label={copy.last}/><Field id="birth_date" label={copy.birth}/>
+     <div data-paper-field="gender" className="smart-field"><strong>{copy.gender}</strong><div className="flex gap-3 pt-2"><span>□ {copy.male}</span><span>□ {copy.female}</span></div></div>
+     <Field id="education_level" label={copy.education}/><Field id="education_year" label={copy.year}/><Field id="previous_school" label={copy.previous} wide/>
+    </div><div className="smart-photo" data-paper-field="student_photo"><strong>{copy.photo}</strong><span>{copy.photoHint}</span></div></div>
+   </section>
+   <section className="smart-section"><h2>{copy.guardian}</h2><div className="smart-fields">
+    <Field id="guardian_name" label={copy.name}/><Field id="guardian_relation" label={copy.relation}/><Field id="guardian_phone" label={copy.phone}/><Field id="guardian_job" label={copy.job}/>
+    <div className="smart-wide" dir="ltr"><Field id="guardian_email" label={copy.email}/><p className="text-[9px]">{copy.emailHint}</p></div>
+   </div></section>
+   <section className="smart-section"><h2>{copy.office}</h2><div className="smart-fields"><Field id="branch" label={copy.branch}/><Field id="class" label={copy.cohort}/><Field id="start_date" label={copy.start}/></div></section>
+   <section className="smart-section"><p>{copy.declaration}</p><div className="smart-fields mt-2"><Field id="guardian_signature" label={copy.signature}/><Field id="signed_date" label={copy.date}/></div></section>
+   <footer className="mt-3 border-t pt-2 text-[9px]">{copy.privacy}</footer>
+  </article>
+  </div>
+ </main>;
+}
