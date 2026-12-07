@@ -6,6 +6,13 @@ alter table public.students add column if not exists paper_submission_id uuid;
 create unique index if not exists students_school_paper_submission_unique
   on public.students (school_id, paper_submission_id)
   where paper_submission_id is not null;
+
+-- Prevent two concurrent paper imports of the same normalized identity, even with
+-- distinct files or two branch admins. Existing manual enrollments are unaffected.
+create unique index if not exists students_school_paper_identity_unique
+  on public.students (school_id, pg_catalog.lower(pg_catalog.btrim(first_name)),
+    pg_catalog.lower(pg_catalog.btrim(last_name)), birth_date)
+  where paper_submission_id is not null;
 grant insert (paper_submission_id) on public.students to authenticated;
 comment on column public.students.paper_submission_id is
   'Opaque deterministic token from scanned PDF digest; nullable for existing/manual/Excel students.';
@@ -69,6 +76,9 @@ begin
        or v_existing.first_name <> v_first_name
        or v_existing.last_name <> v_last_name
        or v_existing.birth_date <> v_birth_date
+       or v_existing.gender <> (target_student->>'gender')
+       or v_existing.class_id is distinct from nullif(target_student->>'class_id','')::uuid
+       or v_existing.guardian_relation <> (target_student->>'guardian_relation')
        or v_existing.guardian_name <> v_guardian_name
        or v_existing.guardian_phone <> v_guardian_phone
        or pg_catalog.lower(coalesce(v_existing.guardian_email,'')) <> v_email
