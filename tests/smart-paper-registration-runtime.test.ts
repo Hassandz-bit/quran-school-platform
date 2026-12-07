@@ -92,7 +92,7 @@ describe("tenant idempotency and non-silent conflict handling",()=>{
   const q={eq:vi.fn().mockReturnThis(),limit:vi.fn().mockResolvedValue({data:[{id:"existing",first_name:"محمد",last_name:"العابد"}],error:null})};
   const client={rpc:vi.fn().mockResolvedValue({data:null,error:{code:"23505",message:"paper_student_duplicate"}}),
     from:vi.fn().mockReturnValue({select:vi.fn().mockReturnValue(q)})};
-  const values={branchId:"branchA",firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01"};
+  const values=completePaperValues();
   await expect(registerPaperStudent("schoolA",values as never,"token",client as never))
     .rejects.toMatchObject({studentId:"existing"});
   expect(q.eq).toHaveBeenCalledWith("school_id","schoolA");
