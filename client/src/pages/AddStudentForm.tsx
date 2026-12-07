@@ -68,9 +68,12 @@ type AddStudentFormProps = {
   createStudent?: (values: StudentFormValues) => Promise<string>;
   onSaved?: (studentId: string, values: StudentFormValues) => void;
   embedded?: boolean;
+  initialPaperValues?: Partial<Pick<FormData,"firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob">>;
+  initialPaperPhoto?: File | null;
+  onSavingChange?: (saving:boolean)=>void;
 };
 
-const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved, embedded = false }) => {
+const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved, embedded = false, initialPaperValues, initialPaperPhoto, onSavingChange }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const { locale: language, direction } = useLocale();
   const [isDirty, setIsDirty] = useState(false);
@@ -83,7 +86,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
   const [isLoadingClasses, setIsLoadingClasses] = useState(false);
   const [branchLoadError, setBranchLoadError] = useState(false);
   const [classLoadError, setClassLoadError] = useState(false);
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(()=>initialPaperPhoto && !validateStudentPhoto(initialPaperPhoto) ? initialPaperPhoto : null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [, setLocation] = useLocation();
   const { school } = useAuth();
@@ -112,6 +115,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
     photos: false,
     medicalReport: false,
     previousCertificate: false,
+    ...(initialPaperValues??{}),
   });
 
   const photoPreview = useMemo(
@@ -465,6 +469,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
     }
 
     setIsSubmitting(true);
+    onSavingChange?.(true);
 
     try {
       const paperValues: StudentFormValues = {
@@ -517,6 +522,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
       toast.error(getStudentSaveErrorMessage(error));
     } finally {
       setIsSubmitting(false);
+      onSavingChange?.(false);
     }
   };
 

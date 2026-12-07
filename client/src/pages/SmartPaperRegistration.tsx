@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Printer, FileText, ScanLine } from "lucide-react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
-import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, registerPaperStudent, paperPdfDigest, paperSubmissionIdFromDigest, PaperDuplicateStudentError, validPaperGuardianInvite } from "@/lib/smart-paper-registration";
+import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, registerPaperStudent, paperSubmissionIdFromDigest, PaperDuplicateStudentError, validPaperGuardianInvite } from "@/lib/smart-paper-registration";
 import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
 import { inviteGuardian, guardianInviteErrorMessage, GuardianInviteError, type GuardianRelationshipType } from "@/lib/guardians";
 import type { StudentFormValues } from "@/lib/students";
 import { getSupabaseClient } from "@/lib/supabase";
 import AddStudentForm from "@/pages/AddStudentForm";
+import type { OpenPaperBatch, ScannedPaperPage } from "@/lib/paper-local-scan";
+import type { PaperReviewedFields } from "@/components/PaperScanReview";
+const PaperScanReview=lazy(()=>import("@/components/PaperScanReview"));
 
 function Field({ id, label, wide = false }: { id: string; label: string; wide?: boolean }) {
  return <div data-paper-field={id} className={wide ? "smart-field smart-wide" : "smart-field"}><strong>{label}</strong><div className="smart-writing" /></div>;
@@ -22,6 +25,17 @@ export default function SmartPaperRegistration() {
  const copy = smartPaperCopy[locale];
  const [, setLocation] = useLocation();
  const [file, setFile] = useState<File | null>(null);
+ const batchRef=useRef<OpenPaperBatch|null>(null);
+ const [scanPage,setScanPage]=useState<ScannedPaperPage|null>(null);
+ const [scanLoading,setScanLoading]=useState(false);
+ const [saving,setSaving]=useState(false);
+ const [turns,setTurns]=useState(0);
+ const [reviewedFields,setReviewedFields]=useState<PaperReviewedFields>({});
+ const [reviewedPhoto,setReviewedPhoto]=useState<File|null>(null);
+ const [finishedPages,setFinishedPages]=useState<Record<number,string>>({});
+ const [existingPages,setExistingPages]=useState<Record<number,string>>({});
+ const [sourceName,setSourceName]=useState("");
+ const scanErrorText=locale==="ar"?"تعذر قراءة صفحات الملف أو تجاوز حدود المعالجة. استخدم PDF واضحًا وغير مشفر (30 صفحة كحد أقصى).":"Unable to read this PDF or processing limits exceeded. Use a clear unencrypted PDF (up to 30 pages).";
  const [url, setUrl] = useState("");
  const [error, setError] = useState(false);
  const [registeredId, setRegisteredId] = useState<string | null>(null);
@@ -42,22 +56,70 @@ export default function SmartPaperRegistration() {
   setUrl(objectUrl);
   return () => URL.revokeObjectURL(objectUrl);
  }, [file]);
- useEffect(() => { return () => { request.current += 1; }; }, []);
+ useEffect(() => { return () => { request.current += 1; void batchRef.current?.close(); }; }, []);
+ const clearPageReview=()=>{
+  setRegisteredId(null);setSubmitted(null);setArchiveStatus("idle");setInviteStatus("pending");
+  setEmailConfirmation("");setEmailApproved(false);setSingleStudentConfirmed(false);
+  setReviewedFields({});setReviewedPhoto(null);setIntakeError("");setPossibleDuplicateId(null);
+  invitationKey.current=crypto.randomUUID();
+ };
+ const renderBatchPage=async(pageNumber:number,rotation:number)=>{
+  const batch=batchRef.current;
+  if(!batch||scanLoading||saving||inviteStatus==="sending"||(!registeredId&&singleStudentConfirmed)||(registeredId&&archiveStatus!=="archived"))return;
+  const token=++request.current;
+  setScanLoading(true);setError(false);
+  try{
+   const rendered=await batch.render(pageNumber,rotation);
+   if(token!==request.current)return;
+   clearPageReview();setScanPage(rendered);setFile(rendered.pdf);setTurns(rotation);
+  }catch{
+   if(token===request.current){setError(true);setIntakeError(scanErrorText);}
+  }finally{if(token===request.current)setScanLoading(false);}
+ };
+ const restoreBatchProgress=async(batch:OpenPaperBatch,token:number)=>{
+  if(!school?.id)return;
+  try{
+   const pages=await Promise.all(Array.from({length:batch.total},async(_,i)=>({page:i+1,digest:await batch.digestForPage(i+1)})));
+   const keys=pages.map(p=>paperSubmissionIdFromDigest(p.digest));
+   const result=await getSupabaseClient().from("students").select("id,paper_submission_id").eq("school_id",school.id).in("paper_submission_id",keys);
+   if(result.error||token!==request.current)return;
+   const existing:Record<number,string>={},archived:Record<number,string>={};
+   for(const row of result.data??[]){
+    const page=pages.find(p=>paperSubmissionIdFromDigest(p.digest)===row.paper_submission_id);
+    if(!page)continue;
+    existing[page.page]=String(row.id);
+    const docs=await listDocumentRecords(school.id,"student",String(row.id)).catch(()=>[]);
+    if(docs.some(d=>d.category==="registration_form"&&d.notes==="QOS-PAPER-SHA256:"+page.digest&&Boolean(d.objectPath)&&(d.status==="uploaded"||d.status==="verified")))archived[page.page]=String(row.id);
+   }
+   if(token===request.current){setExistingPages(existing);setFinishedPages(archived);}
+  }catch{/* Recovery is advisory; the transactional RPC still prevents duplicate enrollment. */}
+ };
  const selectFile = async (next: File | null) => {
-  if (registeredId || singleStudentConfirmed) return;
-  setIntakeError(""); setPossibleDuplicateId(null); setSingleStudentConfirmed(false);
-  const current = ++request.current;
-  setFile(null); setError(false);
+  if (saving || scanLoading || (!registeredId&&singleStudentConfirmed) || (registeredId&&archiveStatus!=="archived") || inviteStatus==="sending") return;
+  const token = ++request.current;
+  const old=batchRef.current;batchRef.current=null;void old?.close();
+  clearPageReview();setFile(null);setScanPage(null);setFinishedPages({});setExistingPages({});setTurns(0);setError(false);setSourceName(next?.name??"");
   if (!next) return;
-  const valid = await isSmartPaperPdf(next);
-  if (current !== request.current) return;
-  if (valid) setFile(next);
-  else { setError(true); if (input.current) input.current.value = ""; }
+  setScanLoading(true);
+  let batch:OpenPaperBatch|null=null;
+  try{
+   if(!(await isSmartPaperPdf(next)))throw new Error("invalid_pdf");
+   const {openPaperBatch}=await import("@/lib/paper-local-scan");
+   batch=await openPaperBatch(next);
+   const first=await batch.render(1);
+   if(token!==request.current){await batch.close();return;}
+   batchRef.current=batch;
+   setScanPage(first);setFile(first.pdf);
+   void restoreBatchProgress(batch,token);
+  }catch{
+   await batch?.close().catch(()=>undefined);
+   if(token===request.current){setError(true);setIntakeError(scanErrorText);if(input.current)input.current.value="";}
+  }finally{if(token===request.current)setScanLoading(false);}
  };
  const beforeCreate = async (values: StudentFormValues): Promise<boolean> => {
   setIntakeError("");
   if (!singleStudentConfirmed) return false; setPossibleDuplicateId(null);
-  if (!school?.id || !file || !(await isSmartPaperPdf(file))) {
+  if (!school?.id || !file || !scanPage || !(await isSmartPaperPdf(file))) {
    setIntakeError(locale === "ar" ? "اختر استمارة PDF صالحة قبل التسجيل." : "Choose a valid PDF form before registration.");
    return false;
   }
@@ -77,9 +139,9 @@ export default function SmartPaperRegistration() {
   }
  };
  const createPaperStudent = async (values: StudentFormValues): Promise<string> => {
-  if (!file || !school?.id) throw new Error("paper_pdf_missing");
+  if (!file || !scanPage || !school?.id) throw new Error("paper_pdf_missing");
   try {
-   const digest = await paperPdfDigest(file);
+   const digest = scanPage.digest;
    return await registerPaperStudent(school.id, values, paperSubmissionIdFromDigest(digest));
   } catch (error) {
    if (error instanceof PaperDuplicateStudentError) {
@@ -92,20 +154,23 @@ export default function SmartPaperRegistration() {
   }
  };
  const archiveStudentPdf = async (studentId: string) => {
-  if (!school?.id || !file) return;
+  if (!school?.id || !file || !scanPage) return;
   setArchiveStatus("uploading");
   try {
-   const digest=await paperPdfDigest(file);
+   const digest=scanPage.digest;
    const marker="QOS-PAPER-SHA256:"+digest;
    const existing=await listDocumentRecords(school.id,"student",studentId);
-   const alreadyArchived=existing.some(record=>record.category==="registration_form" && record.notes===marker && record.status!=="missing" && record.status!=="rejected");
+   const alreadyArchived=existing.some(record=>record.category==="registration_form" && record.notes===marker && Boolean(record.objectPath) && (record.status==="uploaded"||record.status==="verified"));
    if(!alreadyArchived) await uploadDocument({schoolId:school.id, subjectType:"student", subjectId:studentId, category:"registration_form", file, notes:marker});
    setArchiveStatus("archived");
+   setFinishedPages(old=>({...old,[scanPage.page]:studentId}));
+   setExistingPages(old=>({...old,[scanPage.page]:studentId}));
   } catch { setArchiveStatus("failed"); }
  };
  const handleStudentSaved = (studentId: string, values: StudentFormValues) => {
   // Registration already committed: do not insert another student when an external step fails.
   setRegisteredId(studentId);
+  if(scanPage)setExistingPages(old=>({...old,[scanPage.page]:studentId}));
   setSubmitted(values);
   setIntakeError("");
   void archiveStudentPdf(studentId);
@@ -139,9 +204,9 @@ export default function SmartPaperRegistration() {
   sent:"أُرسلت الدعوة بنجاح.", failed:"تعذر إرسال الدعوة. راجع العنوان أو الصلاحيات.",
   missing:"لم يُدخل بريد لولي الأمر. يمكن إرسال الدعوة لاحقًا من إدارة الأولياء.",
   independent:"فشل الأرشفة أو البريد لا يلغي تسجيل الطالب ولا ينشئ تلميذًا آخر.",
-  noOcr:"لا يوجد استخراج آلي للخط اليدوي في هذه النسخة. انقل البيانات من PDF المعروض إلى الحقول بنفسك، وراجعها قبل الحفظ.",
-  oneStudent:"أؤكد أن الملف يمثل استمارة تلميذ واحد فقط. الملفات متعددة التلاميذ تُفصل قبل التسجيل.",
-  photoManual:"الصورة لا تُقص تلقائيًا من PDF حاليًا. يمكنك إرفاق صورة الطالب في خطوة البيانات الأساسية.",
+  noOcr:"يمكن استعمال اقتراحات OCR المحلية أو الإدخال اليدوي. يجب التحقق من كل حقل قبل اعتماد التسجيل.",
+  oneStudent:"أؤكد أن الصفحة المحددة تخص تلميذًا واحدًا، وأنني راجعت معلوماته وصورته.",
+  photoManual:"يمكن قص الصورة من الصفحة واعتمادها، أو إرفاق صورة منفصلة في نموذج التسجيل.",
  } : {
   review:"Transcribe and review before registering", archive:"PDF archive",done:"Student registered",link:"Open student record",
   archived:"The paper form was saved in this student's private documents.",archiving:"Archiving the PDF...",
@@ -151,9 +216,9 @@ export default function SmartPaperRegistration() {
   sent:"Invitation successfully sent.",failed:"The invitation failed. Review the address or permissions.",
   missing:"No guardian email entered. An invitation may be sent later from guardian management.",
   independent:"An archive or delivery failure does not undo registration or create a duplicate student.",
-  noOcr:"Handwriting OCR is not available in this release. Transcribe the PDF into the fields and review before saving.",
-  oneStudent:"I confirm this PDF represents one student only. Split multi-student scans before registering.",
-  photoManual:"Photo extraction from PDF is not yet automated. You may attach the student photo in the first step.",
+  noOcr:"Use local OCR suggestions or manual entry. Verify every field before approving registration.",
+  oneStudent:"I confirm that the selected page belongs to one student and I reviewed their details and photo.",
+  photoManual:"Crop and approve the photo from the page, or attach a separate image in the registration form.",
  };
  return <main dir={direction} className="smart-paper-view min-h-screen bg-slate-100 px-3 py-5 text-slate-900 sm:px-5">
   <style>{`
@@ -182,19 +247,36 @@ export default function SmartPaperRegistration() {
    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
    <section className="rounded-xl border bg-white p-4 space-y-3">
     <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
-    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={Boolean(registeredId) || singleStudentConfirmed} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={saving || scanLoading || (!registeredId&&singleStudentConfirmed) || Boolean(registeredId&&archiveStatus!=="archived") || inviteStatus==="sending"} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
     <p className="text-xs text-slate-600">{copy.local}</p>
+    {scanLoading && <p role="status" className="text-sm text-slate-700">{locale==="ar"?"جارٍ تجهيز الصفحة على جهازك...":"Preparing page locally..."}</p>}
     {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}
-    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{file.name}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button disabled={Boolean(registeredId) || singleStudentConfirmed} variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
-    <Button disabled={Boolean(registeredId)} variant="outline" onClick={() => setLocation("/students/new")}>{copy.manual}</Button>
+    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{sourceName}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button disabled={saving || scanLoading || singleStudentConfirmed || Boolean(registeredId&&archiveStatus!=="archived")} variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
+    <Button disabled={saving||Boolean(registeredId)} variant="outline" onClick={() => setLocation("/students/new")}>{copy.manual}</Button>
     {intakeError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{intakeError} {possibleDuplicateId && <a className="font-bold underline" href={"/students/" + possibleDuplicateId}>{ui.link}</a>}</p>}
    </section>
+   {scanPage && <section className="rounded-xl border bg-white p-3 space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+     <h2 className="font-bold">{locale==="ar"?"صفحات الدفعة":"Batch pages"} · {scanPage.page}/{scanPage.total}</h2>
+     <span className="text-xs">{locale==="ar"?"الصفحات المؤرشفة":"Archived pages"}: {Object.keys(finishedPages).length}</span>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+     <select aria-label={locale==="ar"?"اختيار الصفحة":"Select page"} value={scanPage.page} disabled={saving||scanLoading||(!registeredId&&singleStudentConfirmed)||Boolean(registeredId&&archiveStatus!=="archived")||inviteStatus==="sending"} onChange={e=>void renderBatchPage(Number(e.target.value),0)} className="rounded-md border p-2 text-sm">
+      {Array.from({length:scanPage.total},(_,index)=>index+1).map(n=><option key={n} value={n}>{n} {finishedPages[n]?"✓":existingPages[n]?"…":""}</option>)}
+     </select>
+     <Button variant="outline" disabled={saving||scanLoading||singleStudentConfirmed||Boolean(registeredId)} onClick={()=>void renderBatchPage(scanPage.page,(turns+1)%4)}>{locale==="ar"?"تدوير الصفحة":"Rotate page"}</Button>
+     {registeredId&&archiveStatus==="archived"&&scanPage.page<scanPage.total&&<Button disabled={saving||inviteStatus==="sending"||scanLoading} onClick={()=>void renderBatchPage(scanPage.page+1,0)}>{locale==="ar"?"متابعة الصفحة التالية":"Review next page"}</Button>}
+    </div>
+    {existingPages[scanPage.page]&&!registeredId&&<p className="rounded-lg bg-amber-50 p-2 text-sm">{locale==="ar"?"هذه الصفحة مرتبطة بتلميذ مسجل سابقًا. افحص سجله قبل إعادة الاعتماد.":"This page is linked to a previously registered student. Inspect the record before approving again."} <a className="underline font-semibold" href={"/students/"+existingPages[scanPage.page]}>{ui.link}</a></p>}
+    <p className="text-xs text-slate-600">{locale==="ar"?"تُفصل الصفحات قبل الأرشفة؛ لا تُرفق بيانات تلاميذ آخرين بملف التلميذ. إعادة اختيار الملف نفسه تحافظ على مفتاح التسجيل.":"Pages are isolated before archiving; other students' pages are never attached. Re-selecting the same file preserves registration keys."}</p>
+   </section>}
+   {scanPage&&!registeredId&&<Suspense fallback={<p role="status">{locale==="ar"?"جارٍ تجهيز أدوات القراءة...":"Loading scan tools..."}</p>}><PaperScanReview key={scanPage.digest+":"+turns} page={scanPage} locked={singleStudentConfirmed||saving} onFields={setReviewedFields} onPhoto={setReviewedPhoto}/></Suspense>}
    {!registeredId && file && <section className="rounded-xl border bg-white p-4 space-y-3" aria-label={ui.review}>
     <h2 className="font-black text-lg text-[#0B4738]">{ui.review}</h2>
     <p className="text-sm text-amber-800">{ui.noOcr}</p>
     <p className="text-sm text-gray-600">{ui.photoManual}</p>
-    <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={singleStudentConfirmed} onChange={e=>setSingleStudentConfirmed(e.target.checked)}/>{ui.oneStudent}</label>
-    {singleStudentConfirmed && <button type="button" className="text-sm text-amber-700 underline" onClick={()=>setSingleStudentConfirmed(false)}>{locale==="ar"?"إعادة اختيار الملف (سيفقد النموذج غير المحفوظ)":"Change PDF (unsaved form edits will be lost)"}</button>}
+    <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={singleStudentConfirmed} disabled={saving||scanLoading} onChange={e=>setSingleStudentConfirmed(e.target.checked)}/>{ui.oneStudent}</label>
+    {singleStudentConfirmed && <button type="button" disabled={saving} className="text-sm text-amber-700 underline" onClick={()=>setSingleStudentConfirmed(false)}>{locale==="ar"?"إعادة اختيار الملف (سيفقد النموذج غير المحفوظ)":"Change PDF (unsaved form edits will be lost)"}</button>}
     {singleStudentConfirmed && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
       <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 lg:sticky lg:top-4">
        <p className="border-b px-3 py-2 text-sm font-semibold">{locale === "ar" ? "الاستمارة الأصلية للمقارنة أثناء الإدخال" : "Original form for side-by-side review"}</p>
@@ -202,7 +284,7 @@ export default function SmartPaperRegistration() {
         sandbox="" referrerPolicy="no-referrer" className="h-[360px] w-full sm:h-[520px] lg:h-[680px]"/>}
        <p className="p-2 text-xs text-slate-600">{locale === "ar" ? "إن لم يظهر الملف في المعاينة المضمنة، افتحه من زر المعاينة بالأعلى. لا تُرسل البيانات إلى أي خدمة OCR خارجية." : "If the embedded viewer is unavailable, open the PDF using the button above. No data is sent to external OCR."}</p>
       </div>
-      <div className="min-w-0"><AddStudentForm embedded beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} /></div>
+      <div className="min-w-0"><AddStudentForm key={scanPage?.digest} embedded initialPaperValues={reviewedFields} initialPaperPhoto={reviewedPhoto} onSavingChange={setSaving} beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} /></div>
      </div>}
    </section>}
    {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>

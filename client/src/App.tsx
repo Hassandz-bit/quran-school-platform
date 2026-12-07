@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch, Redirect } from "wouter";
+import { isPaperWebAvailable } from "./lib/paper-web-only";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ProtectedRoute from "./components/ProtectedRoute";
 import PlatformOwnerRoute from "./components/PlatformOwnerRoute";
@@ -171,7 +172,7 @@ captureGuardianInviteSession();
 
 function Router() {
   const { locale } = useLocale();
-  const { user, loading } = useAuth();
+  const { user, school, loading } = useAuth();
   const offlineSession =
     typeof navigator !== "undefined" &&
     !navigator.onLine &&
@@ -275,7 +276,7 @@ function Router() {
           </StudentsRoute>
         </Route>
         <Route path="/students/smart-registration">
-          <StudentsRoute requireManage><SmartPaperRegistration /></StudentsRoute>
+          {isPaperWebAvailable() ? <StudentsRoute requireManage><SmartPaperRegistration key={(user?.id??"anonymous")+":"+(school?.id??"no-school")} /></StudentsRoute> : <Redirect to="/students" />}
         </Route>
         <Route path="/students/registration-form">
           <StudentsRoute requireManage>

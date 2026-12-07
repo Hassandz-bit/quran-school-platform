@@ -5,7 +5,9 @@ import SmartPaperRegistration from "@/pages/SmartPaperRegistration";
 import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
 import { inviteGuardian } from "@/lib/guardians";
 import { registerPaperStudent } from "@/lib/smart-paper-registration";
-const {branchDocumentsRights}=vi.hoisted(()=>({branchDocumentsRights:vi.fn()}));
+const {branchDocumentsRights,renderPage,closeBatch,openBatch}=vi.hoisted(()=>({branchDocumentsRights:vi.fn(),renderPage:vi.fn(),closeBatch:vi.fn(),openBatch:vi.fn()}));
+vi.mock("@/lib/paper-local-scan",()=>({openPaperBatch:openBatch}));
+vi.mock("@/components/PaperScanReview",()=>({default:()=>null}));
 vi.mock("@/lib/supabase",()=>({getSupabaseClient:()=>({rpc:branchDocumentsRights})}));
 
 vi.mock("wouter",()=>({useLocation:()=>["/students/smart-registration",vi.fn()]}));
@@ -42,6 +44,9 @@ vi.mock("@/pages/AddStudentForm",()=>({
 
 beforeEach(()=>{
  vi.clearAllMocks();
+ renderPage.mockImplementation(async(page:number)=>({page,total:2,digest:(page===1?"a":"b").repeat(64),image:new Blob(["image"]),pdf:new File(["isolated-"+page],"registration-page-"+page+".pdf",{type:"application/pdf"}),width:1200,height:1700}));
+ closeBatch.mockResolvedValue(undefined);
+ openBatch.mockResolvedValue({total:2,render:renderPage,close:closeBatch,digestForPage:async(page:number)=>(page===1?"a":"b").repeat(64)});
  vi.stubGlobal("crypto",{randomUUID:()=> "11111111-1111-4111-8111-111111111111"});
  vi.mocked(fetchDocumentsAccess).mockResolvedValue({canManage:true,canView:true});
  branchDocumentsRights.mockResolvedValue({data:true,error:null});
@@ -56,8 +61,8 @@ beforeEach(()=>{
 async function choosePdfAndConfirm(){
  const input=screen.getByLabelText("اختيار PDF") as HTMLInputElement;
  fireEvent.change(input,{target:{files:[new File(["%PDF-1.7\n%%EOF"],"test.pdf",{type:"application/pdf"})]}});
- await waitFor(()=>expect(screen.getByText("أؤكد أن الملف يمثل استمارة تلميذ واحد فقط. الملفات متعددة التلاميذ تُفصل قبل التسجيل.")).toBeInTheDocument());
- fireEvent.click(screen.getByLabelText("أؤكد أن الملف يمثل استمارة تلميذ واحد فقط. الملفات متعددة التلاميذ تُفصل قبل التسجيل."));
+ await waitFor(()=>expect(screen.getByText("أؤكد أن الصفحة المحددة تخص تلميذًا واحدًا، وأنني راجعت معلوماته وصورته.")).toBeInTheDocument());
+ fireEvent.click(screen.getByLabelText("أؤكد أن الصفحة المحددة تخص تلميذًا واحدًا، وأنني راجعت معلوماته وصورته."));
 }
 describe("reviewed paper enrollment UI",()=>{
  test("file is local until explicit staff completion, then archive, then confirmed invitation",async()=>{
@@ -80,6 +85,23 @@ describe("reviewed paper enrollment UI",()=>{
   expect(vi.mocked(inviteGuardian).mock.calls[0][0]).toMatchObject({
    schoolId:"s1",studentId:"student1",email:"guardian@example.org",relationshipType:"father",
   });
+ });
+ test("batch archives only the isolated current page and permits a separately reviewed next page",async()=>{
+  render(<SmartPaperRegistration/>);
+  await choosePdfAndConfirm();
+  fireEvent.click(screen.getByText("محاكاة حفظ التلميذ"));
+  await waitFor(()=>expect(screen.getByText(/حُفظت الاستمارة داخل وثائق التلميذ الخاصة/)).toBeInTheDocument());
+  expect(vi.mocked(uploadDocument).mock.calls[0][0].file.name).toBe("registration-page-1.pdf");
+  fireEvent.click(screen.getByRole("button",{name:"متابعة الصفحة التالية"}));
+  await waitFor(()=>expect(screen.getByLabelText("اختيار الصفحة")).toHaveValue("2"));
+  expect(screen.queryByText("محاكاة حفظ التلميذ")).not.toBeInTheDocument();
+  expect(registerPaperStudent).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByLabelText("أؤكد أن الصفحة المحددة تخص تلميذًا واحدًا، وأنني راجعت معلوماته وصورته."));
+  fireEvent.click(screen.getByText("محاكاة حفظ التلميذ"));
+  await waitFor(()=>expect(uploadDocument).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(uploadDocument).mock.calls[1][0].file.name).toBe("registration-page-2.pdf");
+  expect(vi.mocked(registerPaperStudent).mock.calls[0][2]).not.toBe(vi.mocked(registerPaperStudent).mock.calls[1][2]);
+  expect(inviteGuardian).not.toHaveBeenCalled();
  });
  test("archiving failure never repeats creation and can retry archive only",async()=>{
   vi.mocked(uploadDocument).mockRejectedValueOnce(new Error("network")).mockResolvedValue("doc1");
