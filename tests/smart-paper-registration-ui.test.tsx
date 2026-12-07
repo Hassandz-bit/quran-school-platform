@@ -103,6 +103,18 @@ describe("reviewed paper enrollment UI",()=>{
   expect(vi.mocked(registerPaperStudent).mock.calls[0][2]).not.toBe(vi.mocked(registerPaperStudent).mock.calls[1][2]);
   expect(inviteGuardian).not.toHaveBeenCalled();
  });
+ test("a blank first page cannot register and does not block the next page",async()=>{
+  renderPage.mockImplementation(async(page:number)=>({page,total:2,digest:(page===1?"a":"b").repeat(64),image:new Blob(["image"]),pdf:new File(["isolated-"+page],"registration-page-"+page+".pdf",{type:"application/pdf"}),width:1200,height:1700,blank:page===1}));
+  render(<SmartPaperRegistration/>);
+  fireEvent.change(screen.getByLabelText("اختيار PDF"),{target:{files:[new File(["%PDF-1.7\n%%EOF"],"test.pdf",{type:"application/pdf"})]}});
+  await waitFor(()=>expect(screen.getByText("الصفحة تبدو فارغة. لا يمكن تسجيلها؛ انتقل إلى صفحة أخرى.")).toBeInTheDocument());
+  expect(screen.queryByText("محاكاة حفظ التلميذ")).not.toBeInTheDocument();
+  expect(registerPaperStudent).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"متابعة الصفحة التالية"}));
+  await waitFor(()=>expect(screen.getByLabelText("اختيار الصفحة")).toHaveValue("2"));
+  expect(screen.getByLabelText("أؤكد أن الصفحة المحددة تخص تلميذًا واحدًا، وأنني راجعت معلوماته وصورته.")).toBeInTheDocument();
+  expect(uploadDocument).not.toHaveBeenCalled();
+ });
  test("archiving failure never repeats creation and can retry archive only",async()=>{
   vi.mocked(uploadDocument).mockRejectedValueOnce(new Error("network")).mockResolvedValue("doc1");
   render(<SmartPaperRegistration/>);
