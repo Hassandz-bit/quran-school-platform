@@ -52,6 +52,7 @@ type Props = {
   defaultTeacherId: string;
   teacherSelectionLocked: boolean;
   sourceRecordId: string | null;
+  sessionOnly?: boolean;
   observedOn: string;
   suggestedSurahNumber: number;
   suggestedAyahStart: number;
@@ -229,7 +230,7 @@ export function MemorizationFocusNotes(props: Props) {
   }, [props.branchId, props.classId, props.defaultTeacherId, props.studentId]);
 
   useEffect(() => {
-    if (!props.schoolId || !props.branchId || !props.classId || !props.studentId) {
+    if (props.sessionOnly || !props.schoolId || !props.branchId || !props.classId || !props.studentId) {
       setFocusNotes([]);
       setLoading(false);
       return;
@@ -257,10 +258,10 @@ export function MemorizationFocusNotes(props: Props) {
     return () => {
       active = false;
     };
-  }, [props.branchId, props.classId, props.schoolId, props.studentId, reload]);
+  }, [props.branchId, props.classId, props.schoolId, props.studentId, reload, props.sessionOnly]);
 
   useEffect(() => {
-    if (!showHistory) return;
+    if (props.sessionOnly || !showHistory) return;
 
     let active = true;
     setHistoryLoading(true);
@@ -391,20 +392,20 @@ export function MemorizationFocusNotes(props: Props) {
   };
 
   return (
-    <section aria-label="نقاط تحتاج تركيزًا اليوم" className="space-y-3">
+    <section aria-label={props.sessionOnly ? "ملاحظات الجلسة" : "نقاط تحتاج تركيزًا اليوم"} className="space-y-3">
       <Card className="border border-[#C8A26A]/35 bg-[#C8A26A]/5 p-4 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 font-bold text-[#2C3E50]">
               <Target size={20} className="text-[#0B4738]" />
-              نقاط تحتاج تركيزًا اليوم
+              {props.sessionOnly ? "ملاحظات الجلسة" : "نقاط تحتاج تركيزًا اليوم"}
             </h2>
-            <p className="mt-1 text-xs leading-6 text-gray-600">
+            {!props.sessionOnly && <p className="mt-1 text-xs leading-6 text-gray-600">
               أحدث نقاط الضعف المفتوحة للطالب {props.studentName || "المحدد"}. التكرار محسوب من سجل الملاحظات ولا يُدخل يدويًا.
-            </p>
+            </p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
+            {!props.sessionOnly && <Button
               type="button"
               size="sm"
               variant="outline"
@@ -412,7 +413,7 @@ export function MemorizationFocusNotes(props: Props) {
             >
               <History size={15} />
               {showHistory ? "إخفاء سجل الملاحظات" : "سجل الملاحظات المتعدد"}
-            </Button>
+            </Button>}
             {props.canManage && props.teachers.length > 0 && (
               <Button
                 type="button"
@@ -440,7 +441,7 @@ export function MemorizationFocusNotes(props: Props) {
         {showForm && props.canManage && (
           <div className="mt-4 rounded-xl border border-gray-200 bg-white p-4">
             <h3 className="text-sm font-bold text-[#2C3E50]">
-              {props.sourceRecordId ? "إضافة ملاحظة إلى جلسة التسميع" : "ملاحظة متابعة جديدة"}
+              {props.sourceRecordId ? "إضافة ملاحظة إلى الجلسة" : "ملاحظة متابعة جديدة"}
             </h3>
             <p className="mt-1 text-xs text-gray-500">
               إذا تكرر نفس النوع في نفس نطاق الآيات لاحقًا فسيزيد عداد التكرار تلقائيًا.
@@ -540,7 +541,7 @@ export function MemorizationFocusNotes(props: Props) {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-gray-500">
                 {props.sourceRecordId
-                  ? `سترتبط الملاحظة بسجل التسميع الحالي. الملاحظات المدرجة: ${sessionNotes.length}`
+                  ? `سترتبط الملاحظة بسجل الجلسة الحالي. الملاحظات المدرجة: ${sessionNotes.length}`
                   : "يمكن إضافة الملاحظة مستقلة عن سجل جلسة محدد."}
               </p>
               <Button
@@ -559,7 +560,7 @@ export function MemorizationFocusNotes(props: Props) {
         {props.sourceRecordId && sessionNotes.length > 0 && (
           <div className="mt-4 rounded-xl border border-[#17663B]/20 bg-[#F5FBF7] p-3">
             <h3 className="text-sm font-bold text-[#173B2D]">
-              ملاحظات جلسة التسميع الحالية ({sessionNotes.length})
+              ملاحظات الجلسة الحالية ({sessionNotes.length})
             </h3>
             <p className="mt-1 text-xs text-gray-600">
               يمكن إدراج أكثر من ملاحظة في الجلسة نفسها، ويُحفظ كل بند مستقلًا في السجل.
@@ -580,7 +581,7 @@ export function MemorizationFocusNotes(props: Props) {
           </div>
         )}
 
-        <div className="mt-4 space-y-2">
+        {!props.sessionOnly && <div className="mt-4 space-y-2">
           {loading ? (
             <div className="flex items-center gap-2 py-4 text-sm text-gray-500" role="status">
               <Loader2 size={16} className="animate-spin" />
@@ -601,10 +602,10 @@ export function MemorizationFocusNotes(props: Props) {
               />
             ))
           )}
-        </div>
+        </div>}
       </Card>
 
-      {showHistory && (
+      {!props.sessionOnly && showHistory && (
         <Card className="border border-gray-100 p-4 shadow-sm">
           <div>
             <h3 className="flex items-center gap-2 text-sm font-bold text-[#2C3E50]">
