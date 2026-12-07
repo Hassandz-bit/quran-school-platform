@@ -34,10 +34,11 @@ import { fetchDocumentsAccess } from "@/lib/documents";
 import { fetchSchoolTrackScope } from "@/lib/school-track";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
 import SchoolIdentity from "@/components/SchoolIdentity";
+import PortalHeading from "@/components/PortalHeading";
+import {getStaffPortalHeading} from "@/lib/portal-heading";
 import {
   getAppNavigation,
   getBottomNavigation,
-  getCurrentPageLabel,
   type AppNavigationItem,
 } from "@/lib/app-navigation";
 import { cn } from "@/lib/utils";
@@ -334,7 +335,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     () => getBottomNavigation(navigation),
     [navigation]
   );
-  const currentPageLabel = getCurrentPageLabel(location, navigation);
+  const currentHeading = getStaffPortalHeading(location,navigation,activeRoleCodes,isSchoolAdmin,locale);
   const groupLabels = useMemo(
     () => ({
       school: t("group.school"),
@@ -464,7 +465,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             : sidebarExpanded ? "md:ml-64" : "md:ml-20"
         )}
       >
-        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-1 border-b border-[#E2E9E3] bg-[#FDFEFA]/95 px-2 backdrop-blur md:px-7">
+        <header className="sticky top-0 z-20 flex min-h-16 py-1.5 items-center justify-between gap-1 border-b border-[#E2E9E3] bg-[#FDFEFA]/95 px-2 backdrop-blur md:px-7">
           <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
             <button
               type="button"
@@ -476,10 +477,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </button>
             <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5 md:flex-row md:items-center md:gap-2">
               <SchoolIdentity name={school?.name ?? fallbackSchoolName} logoUrl={schoolLogoUrl} size="sm" className="w-full gap-1.5 md:w-auto md:max-w-[28vw]" />
-              <div className="min-w-0 max-w-full">
-                <p className="truncate text-xs leading-tight font-extrabold md:text-sm text-[#173B2D]">
-                  {activeRoleCodes.includes("teacher") ? t("teacher.title") : currentPageLabel}
-                </p>
+              <div className="min-w-0 max-w-full flex-1">
+                <PortalHeading portal={currentHeading.portal} windowLabel={currentHeading.window}/>
                 <p className="hidden truncate text-[11px] text-[#718377] md:block">
                   {profile?.full_name?.trim() || user?.email || t("shell.account")}
                 </p>
