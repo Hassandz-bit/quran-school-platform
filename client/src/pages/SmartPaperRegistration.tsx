@@ -173,7 +173,7 @@ export default function SmartPaperRegistration() {
       .smart-sheet {width:196mm!important;min-height:0!important;margin:0!important;box-shadow:none!important;border:none!important}
     }
   `}</style>
-  <div className="smart-no-print mx-auto mb-5 max-w-5xl space-y-4">
+  <div className="smart-no-print mx-auto mb-5 max-w-[1280px] space-y-4">
    <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-extrabold text-[#0B4738] sm:text-2xl">{copy.title}</h1><Button variant="outline" onClick={() => setLocation("/students")} className="gap-2"><ArrowLeft size={16}/>{copy.back}</Button></div>
    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
    <section className="rounded-xl border bg-white p-4 space-y-3">
@@ -191,7 +191,15 @@ export default function SmartPaperRegistration() {
     <p className="text-sm text-gray-600">{ui.photoManual}</p>
     <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={singleStudentConfirmed} onChange={e=>setSingleStudentConfirmed(e.target.checked)}/>{ui.oneStudent}</label>
     {singleStudentConfirmed && <button type="button" className="text-sm text-amber-700 underline" onClick={()=>setSingleStudentConfirmed(false)}>{locale==="ar"?"إعادة اختيار الملف (سيفقد النموذج غير المحفوظ)":"Change PDF (unsaved form edits will be lost)"}</button>}
-    {singleStudentConfirmed && <AddStudentForm beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} />}
+    {singleStudentConfirmed && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 lg:sticky lg:top-4">
+       <p className="border-b px-3 py-2 text-sm font-semibold">{locale === "ar" ? "الاستمارة الأصلية للمقارنة أثناء الإدخال" : "Original form for side-by-side review"}</p>
+       {url && <iframe title={locale === "ar" ? "معاينة استمارة PDF" : "PDF form preview"} src={url}
+        sandbox="" referrerPolicy="no-referrer" className="h-[360px] w-full sm:h-[520px] lg:h-[680px]"/>}
+       <p className="p-2 text-xs text-slate-600">{locale === "ar" ? "إن لم يظهر الملف في المعاينة المضمنة، افتحه من زر المعاينة بالأعلى. لا تُرسل البيانات إلى أي خدمة OCR خارجية." : "If the embedded viewer is unavailable, open the PDF using the button above. No data is sent to external OCR."}</p>
+      </div>
+      <div className="min-w-0"><AddStudentForm embedded beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} /></div>
+     </div>}
    </section>}
    {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>
     <h2 className="text-xl font-black text-emerald-800">{ui.done}</h2>
