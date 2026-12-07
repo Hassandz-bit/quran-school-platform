@@ -65,10 +65,11 @@ interface FormData {
 
 type AddStudentFormProps = {
   beforeCreate?: (values: StudentFormValues) => Promise<boolean>;
+  createStudent?: (values: StudentFormValues) => Promise<string>;
   onSaved?: (studentId: string, values: StudentFormValues) => void;
 };
 
-const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, onSaved }) => {
+const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const { locale: language, direction } = useLocale();
   const [isDirty, setIsDirty] = useState(false);
@@ -491,7 +492,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, onSaved }
         previousCertificateProvided: formData.previousCertificate,
       };
       if (beforeCreate && !(await beforeCreate(paperValues))) return;
-      const studentId = await addStudent(school.id, paperValues);
+      const studentId = createStudent ? await createStudent(paperValues) : await addStudent(school.id, paperValues);
 
       if (photoFile) {
         try {
