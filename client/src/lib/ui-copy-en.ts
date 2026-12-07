@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "افتح إدارة الأولياء لمعالجة الدعوة أو إعادة إرسالها.": "Open Guardian Management to resolve or resend the invitation.",
   "تعذر التحقق من صلاحيات المستندات. لم تُنشأ بيانات جديدة.": "Could not check document permissions. No new record was created.",
   "الاستمارة الأصلية للمقارنة أثناء الإدخال": "Original form for side-by-side review",
   "معاينة استمارة PDF": "PDF form preview",
