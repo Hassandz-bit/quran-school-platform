@@ -9,7 +9,7 @@ export const smartPaperCopy = {
  }
 } as const;
 
-import type { StudentFormValues } from "./students";
+import { buildStudentInsert, type StudentFormValues } from "./students";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase";
 
@@ -46,4 +46,53 @@ export async function isSmartPaperPdf(file: File): Promise<boolean> {
   if (/\/(?:Encrypt|JavaScript|JS|Launch|EmbeddedFile)\b/i.test(scan)) return false;
   return true;
  } catch { return false; }
+}
+
+export class PaperDuplicateStudentError extends Error {
+ constructor(public readonly studentId: string) { super("paper_student_duplicate"); this.name="PaperDuplicateStudentError"; }
+}
+
+export async function paperPdfDigest(file: File): Promise<string> {
+ if (!(await isSmartPaperPdf(file))) throw new Error("invalid_paper_pdf");
+ const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer()));
+ return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+export function paperSubmissionIdFromDigest(digest: string): string {
+ if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error("invalid_paper_hash");
+ const parts = digest.slice(0,32).split("");
+ // Deterministic UUID with RFC 4122 v4 version and variant bits; no document bytes are sent.
+ parts[12]="4";
+ parts[16]=((parseInt(parts[16],16)&3)|8).toString(16);
+ return [parts.slice(0,8).join(""),parts.slice(8,12).join(""),parts.slice(12,16).join(""),parts.slice(16,20).join(""),parts.slice(20,32).join("")].join("-");
+}
+
+function samePaperStudent(row: Record<string,unknown>,values:StudentFormValues):boolean {
+ return normalizePaperName(String(row.first_name))===normalizePaperName(values.firstName)
+  && normalizePaperName(String(row.last_name))===normalizePaperName(values.lastName)
+  && String(row.birth_date)===values.birthDate
+  && String(row.guardian_email??"").trim().toLowerCase()===values.guardianEmail.trim().toLowerCase();
+}
+
+export async function registerPaperStudent(
+ schoolId: string, values: StudentFormValues, submissionId: string, client: SupabaseClient=getSupabaseClient(),
+):Promise<string> {
+ const base=()=>client.from("students").select("id,first_name,last_name,birth_date,guardian_email").eq("school_id",schoolId).eq("paper_submission_id",submissionId).maybeSingle();
+ const prior=await base();
+ if(prior.error) throw prior.error;
+ if(prior.data) {
+  if(!samePaperStudent(prior.data as Record<string,unknown>,values))throw new Error("paper_submission_conflict");
+  return String(prior.data.id);
+ }
+ const duplicateId=await findPaperDuplicateStudent(schoolId,values,client);
+ if(duplicateId)throw new PaperDuplicateStudentError(duplicateId);
+ const {data,error}=await client.from("students").insert({...buildStudentInsert(schoolId,values),paper_submission_id:submissionId}).select("id").single();
+ if(data?.id && !error) return String(data.id);
+ // The INSERT may have committed even if the client lost the response. Retry only the scoped lookup.
+ const after=await base();
+ if(!after.error&&after.data) {
+  if(!samePaperStudent(after.data as Record<string,unknown>,values))throw new Error("paper_submission_conflict");
+  return String(after.data.id);
+ }
+ throw error??after.error??new Error("paper_registration_uncertain");
 }
