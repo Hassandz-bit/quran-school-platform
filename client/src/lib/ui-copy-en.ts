@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "الصفحة تبدو فارغة. لا يمكن تسجيلها؛ انتقل إلى صفحة أخرى.": "This page appears blank and cannot be registered. Select another page.",
   "تعذر تحليل القالب بالكامل. استخدم استخراج الحقول منفردة.": "Full template analysis failed. Read individual fields instead.",
   "اقتراح جميع الحقول والصورة": "Suggest all fields and photo",
   "تقدم القراءة": "Reading progress",

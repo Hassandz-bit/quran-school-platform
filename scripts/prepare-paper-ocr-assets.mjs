@@ -10,7 +10,7 @@ function copy(source,dest){
 }
 mkdirSync(resolve(out,"core"),{recursive:true});
 mkdirSync(resolve(out,"lang"),{recursive:true});
-copy(resolve(node,"pdfjs-dist/build/pdf.worker.min.mjs"),resolve(out,"pdf.worker.min.mjs"));
+copy(resolve(node,"pdfjs-dist/legacy/build/pdf.worker.min.mjs"),resolve(out,"pdf.worker.min.mjs"));
 copy(resolve(node,"tesseract.js/dist/worker.min.js"),resolve(out,"worker.min.js"));
 const core=resolve(node,"tesseract.js-core");
 const files=readdirSync(core).filter(name=>/^tesseract-core.*\.(?:js|wasm)$/.test(name));

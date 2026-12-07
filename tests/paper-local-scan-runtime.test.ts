@@ -1,5 +1,5 @@
 import {describe,expect,test,vi} from "vitest";
-import {checkedRegion,boundedPaperScale,paperPageDigest,reviewedCandidateValue,MAX_PAGE_PIXELS} from "@/lib/paper-local-scan";
+import {checkedRegion,boundedPaperScale,estimatePaperSkew,paperPageDigest,reviewedCandidateValue,MAX_PAGE_PIXELS} from "@/lib/paper-local-scan";
 import {isPaperWebAvailable} from "@/lib/paper-web-only";
 const {platform,native}=vi.hoisted(()=>({platform:vi.fn(),native:vi.fn()}));
 vi.mock("@capacitor/core",()=>({Capacitor:{getPlatform:platform,isNativePlatform:native}}));
@@ -34,4 +34,21 @@ describe("web-only paper scan constraints",()=>{
   expect(reviewedCandidateValue("guardianPhone","abc")).toBe("");
   expect(reviewedCandidateValue("firstName"," محمد ")).toBe("محمد");
  });
+});
+
+test("deskew estimates positive and negative synthetic baselines but leaves blank and horizontal crops alone",()=>{
+ const w=400,h=120;
+ const make=(angle:number)=>{
+  const m=new Uint8Array(w*h);
+  for(const baseline of [25,60,90])for(let x=10;x<w-10;x++){
+   if(x%23>17)continue;
+   const y=Math.round(baseline+Math.tan(angle*Math.PI/180)*(x-w/2));
+   for(let k=-1;k<=1;k++)if(y+k>=0&&y+k<h)m[(y+k)*w+x]=1;
+  }
+  return m;
+ };
+ for(const a of [-4,3,5])expect(Math.abs(estimatePaperSkew(make(a),w,h)-a)).toBeLessThanOrEqual(1);
+ expect(estimatePaperSkew(make(0),w,h)).toBe(0);
+ expect(estimatePaperSkew(new Uint8Array(w*h),w,h)).toBe(0);
+ expect(estimatePaperSkew(new Uint8Array(1),w,h)).toBe(0);
 });
