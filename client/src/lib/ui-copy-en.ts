@@ -2,6 +2,8 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "أؤكد أن الملف يمثل استمارة تلميذ واحد فقط. الملفات متعددة التلاميذ تُفصل قبل التسجيل.": "I confirm this PDF represents one student only. Split multi-student scans before registering.",
+  "الصورة لا تُقص تلقائيًا من PDF حاليًا. يمكنك إرفاق صورة الطالب في خطوة البيانات الأساسية.": "Photo extraction from PDF is not yet automated. You may attach the student photo in the first step.",
   "يبدو أن التلميذ مسجل من قبل. راجع ملفه.": "A possible duplicate student already exists. Review the record.",
   "تعذر تأكيد الحفظ. لا تُنشئ سجلاً جديدًا يدويًا؛ أعد المحاولة بالملف نفسه فقط.": "Could not confirm the save. Retry with the same PDF to avoid creating a duplicate.",
   "اختر استمارة PDF صالحة قبل التسجيل.": "Choose a valid PDF form before registration.",
