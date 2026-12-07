@@ -159,12 +159,36 @@ export default function SmartPaperRegistration() {
    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
    <section className="rounded-xl border bg-white p-4 space-y-3">
     <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
-    <label className="block text-sm font-semibold">{copy.select}<input ref={input} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={Boolean(registeredId)} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
     <p className="text-xs text-slate-600">{copy.local}</p>
     {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}
-    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{file.name}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
-    <Button variant="outline" onClick={() => setLocation("/students/new")}>{copy.manual}</Button>
+    {file && url && <div className="flex flex-wrap items-center gap-2"><span className="break-all text-sm">{file.name}</span><a className="rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]" href={url} target="_blank" rel="noopener noreferrer">{copy.open}</a><Button disabled={Boolean(registeredId)} variant="outline" onClick={() => { void selectFile(null); if (input.current) input.current.value = ""; }}>{copy.clear}</Button></div>}
+    <Button disabled={Boolean(registeredId)} variant="outline" onClick={() => setLocation("/students/new")}>{copy.manual}</Button>
+    {intakeError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{intakeError} {possibleDuplicateId && <a className="font-bold underline" href={"/students/" + possibleDuplicateId}>{ui.link}</a>}</p>}
    </section>
+   {!registeredId && file && <section className="rounded-xl border bg-white p-4 space-y-3" aria-label={ui.review}>
+    <h2 className="font-black text-lg text-[#0B4738]">{ui.review}</h2>
+    <p className="text-sm text-amber-800">{ui.noOcr}</p>
+    <AddStudentForm beforeCreate={beforeCreate} onSaved={handleStudentSaved} />
+   </section>}
+   {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>
+    <h2 className="text-xl font-black text-emerald-800">{ui.done}</h2>
+    <a href={"/students/" + registeredId} className="inline-block rounded-lg border px-3 py-2 text-sm font-bold text-[#0B4738]">{ui.link}</a>
+    <p className="text-sm font-semibold">{ui.archive}: {archiveStatus==="archived" ? ui.archived : archiveStatus==="uploading" ? ui.archiving : ui.archiveFailed}</p>
+    {archiveStatus==="failed" && <Button variant="outline" onClick={()=>void archiveStudentPdf(registeredId)}>{ui.retry}</Button>}
+    <p className="text-xs text-amber-800">{ui.independent}</p>
+    {submitted && <div className="space-y-3 border-t pt-3">
+     <h3 className="font-bold">{ui.invite}</h3>
+     {submitted.guardianEmail.trim() ? <><p className="break-all text-sm">{ui.email}: <b dir="ltr">{submitted.guardianEmail}</b></p>
+      {inviteStatus==="sent" ? <p role="status" className="text-sm text-emerald-800">{ui.sent}</p> : <>
+       <label className="block text-sm font-semibold">{ui.confirm}<input type="email" dir="ltr" autoComplete="off" value={emailConfirmation} onChange={e=>setEmailConfirmation(e.target.value)} className="mt-1 block w-full rounded-lg border p-2"/></label>
+       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={emailApproved} onChange={e=>setEmailApproved(e.target.checked)} />{ui.agree}</label>
+       <Button disabled={archiveStatus!=="archived" || inviteStatus==="sending" || !validPaperGuardianInvite(submitted.guardianEmail,emailConfirmation,emailApproved)} onClick={()=>void sendGuardianInvitation()}>{inviteStatus==="sending"?ui.sending:ui.send}</Button>
+       {inviteStatus==="failed"&&<p role="status" className="text-sm text-red-700">{ui.failed}</p>}
+      </>}
+     </> : <p className="text-sm text-amber-700">{ui.missing}</p>}
+    </div>}
+   </section>}
    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-bold"><FileText size={18}/>{copy.preview}</h2><Button className="gap-2 bg-[#0B4738] text-white" onClick={() => window.print()}><Printer size={18}/>{copy.print}</Button></div>
   </div>
   <div className="mx-auto max-w-full overflow-x-auto print:overflow-visible">
