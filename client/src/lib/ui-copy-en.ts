@@ -2,6 +2,12 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "تعذر تحليل القالب بالكامل. استخدم استخراج الحقول منفردة.": "Full template analysis failed. Read individual fields instead.",
+  "اقتراح جميع الحقول والصورة": "Suggest all fields and photo",
+  "تقدم القراءة": "Reading progress",
+  "نتائج القالب المقترحة": "Template suggestions",
+  "اختر كل نتيجة وافحص موضعها وصححها ثم اعتمدها منفردة.": "Select each suggestion, inspect its source region, correct and accept it separately.",
+  "هذه الصفحة مرتبطة بتلميذ مسجل سابقًا. افحص سجله قبل إعادة الاعتماد.": "This page is linked to a previously registered student. Inspect the record before approving again.",
   "تعذر قراءة صفحات الملف أو تجاوز حدود المعالجة. استخدم PDF واضحًا وغير مشفر (30 صفحة كحد أقصى).": "Unable to read this PDF or processing limits exceeded. Use a clear unencrypted PDF (up to 30 pages).",
   "جارٍ تجهيز الصفحة على جهازك...": "Preparing page locally...",
   "صفحات الدفعة": "Batch pages",
