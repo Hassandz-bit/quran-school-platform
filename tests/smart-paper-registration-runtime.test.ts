@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { SMART_PAPER_MAX_BYTES, normalizePaperName, isSmartPaperPdf, validPaperGuardianInvite, findPaperDuplicateStudent } from "@/lib/smart-paper-registration";
+import { SMART_PAPER_MAX_BYTES, normalizePaperName, isSmartPaperPdf, validPaperGuardianInvite, findPaperDuplicateStudent, paperSubmissionIdFromDigest, registerPaperStudent } from "@/lib/smart-paper-registration";
 
 function pdfMock(name: string, payload: string, size = payload.length) {
  const bytes = new TextEncoder().encode(payload);
@@ -47,5 +47,31 @@ describe("paper PDF and guardian privacy rules",()=>{
   const limit=vi.fn().mockResolvedValue({data:Array.from({length:501},()=>({id:"a"})),error:null});
   const query={eq:vi.fn().mockReturnThis(),limit};const client={from:vi.fn().mockReturnValue({select:vi.fn().mockReturnValue(query)})};
   await expect(findPaperDuplicateStudent("A",{firstName:"x",lastName:"y",birthDate:"2015-01-01"} as never,client as never)).rejects.toThrow("duplicate_search_incomplete");
+ });
+});
+
+describe("tenant idempotency and non-silent conflict handling",()=>{
+ test("a PDF digest always maps to the same RFC-style UUID",()=>{
+  const x=paperSubmissionIdFromDigest("a".repeat(64));
+  expect(x).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(paperSubmissionIdFromDigest("a".repeat(64))).toBe(x);
+  expect(()=>paperSubmissionIdFromDigest("not-a-hash")).toThrow();
+ });
+ test("same submission returns existing student and never inserts another row",async()=>{
+  const row={id:"record1",first_name:"محمد",last_name:"العابد",birth_date:"2015-01-01",guardian_email:"guardian@example.org"};
+  const q={eq:vi.fn().mockReturnThis(),maybeSingle:vi.fn().mockResolvedValue({data:row,error:null})};
+  const client={from:vi.fn().mockReturnValue({select:vi.fn().mockReturnValue(q)})};
+  const values={firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01",guardianEmail:"guardian@example.org"};
+  expect(await registerPaperStudent("schoolA",values as never,"submission",client as never)).toBe("record1");
+  expect(client.from).toHaveBeenCalledTimes(1);
+  expect(q.eq).toHaveBeenCalledWith("school_id","schoolA");
+  expect(q.eq).toHaveBeenCalledWith("paper_submission_id","submission");
+ });
+ test("same PDF with changed guardian email is rejected rather than silently linking another guardian",async()=>{
+  const row={id:"record1",first_name:"محمد",last_name:"العابد",birth_date:"2015-01-01",guardian_email:"guardian@example.org"};
+  const q={eq:vi.fn().mockReturnThis(),maybeSingle:vi.fn().mockResolvedValue({data:row,error:null})};
+  const client={from:vi.fn().mockReturnValue({select:vi.fn().mockReturnValue(q)})};
+  const values={firstName:"محمد",lastName:"العابد",birthDate:"2015-01-01",guardianEmail:"other@example.org"};
+  await expect(registerPaperStudent("schoolA",values as never,"submission",client as never)).rejects.toThrow("paper_submission_conflict");
  });
 });
