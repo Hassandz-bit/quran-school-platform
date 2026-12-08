@@ -74,6 +74,7 @@ const Guardians = lazy(() => import("./pages/Guardians"));
 const GuardianBulkImport = lazy(() => import("./pages/GuardianBulkImport"));
 const Registrations = lazy(() => import("./pages/Registrations"));
 const Documents = lazy(() => import("./pages/Documents"));
+const ExcellenceRaces = lazy(() => import("./pages/ExcellenceRaces"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Student360 = lazy(() => import("./pages/Student360"));
 const StudentBulkImport = lazy(() => import("./pages/StudentBulkImport"));
@@ -172,7 +173,7 @@ captureGuardianInviteSession();
 
 function Router() {
   const { locale } = useLocale();
-  const { user, school, loading } = useAuth();
+  const { user, school, loading, isSchoolAdmin, activeRoleCodes } = useAuth();
   const offlineSession =
     typeof navigator !== "undefined" &&
     !navigator.onLine &&
@@ -438,6 +439,9 @@ function Router() {
         </Route>
         <Route path="/finance/reports">
           <FinanceRoute><Shell><FinancialReports /></Shell></FinanceRoute>
+        </Route>
+        <Route path="/excellence">
+          {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.includes("teacher")) ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><ExcellenceRaces key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
         </Route>
         <Route path="/attendance">
           <AttendanceRoute>
