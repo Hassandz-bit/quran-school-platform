@@ -76,7 +76,7 @@ begin
  select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'title',r.title,'kind',r.kind,'scope',r.scope,
  'startsOn',r.starts_on,'endsOn',r.ends_on,'status',case when r.status='scheduled' and (statement_timestamp() at time zone 'Africa/Algiers')::date between r.starts_on and r.ends_on then 'active' when r.status='scheduled' and (statement_timestamp() at time zone 'Africa/Algiers')::date>r.ends_on then 'review' else r.status end,'winnerCount',r.winner_count) order by r.created_at desc),'[]'::jsonb)
  into v_races from excellence_private.races r where r.school_id=target_school_id
- and (v_admin or (r.organizer_id=auth.uid() and excellence_private.owns_class(r.school_id,r.class_id)));
+ and (v_admin or excellence_private.can_manage_race(r) or excellence_private.can_view_assigned_race(r));
  return jsonb_build_object('races',v_races,'classes',v_classes,'categories',v_categories,
  'canSchool',v_admin,'canCreate',v_admin or jsonb_array_length(v_classes)>0);
 end;
@@ -172,6 +172,16 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function excellence_private.can_manage_race(excellence_private.races) from public,anon,authenticated;
 
+-- Staff running a school race can delegate judging to the currently
+-- assigned teacher, but never grant access to another class's participants.
+create function excellence_private.can_view_assigned_race(r excellence_private.races)
+returns boolean language sql stable security definer set search_path='' as $$
+ select r.organizer_role='school_admin' and r.status in ('scheduled','active','completed')
+ and exists(select 1 from excellence_private.participants p where p.race_id=r.id
+ and excellence_private.owns_class(r.school_id,p.class_id))
+$$;
+revoke all on function excellence_private.can_view_assigned_race(excellence_private.races) from public,anon,authenticated;
+
 create function excellence_private.lock_race(p_school uuid,p_race uuid)
 returns excellence_private.races language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype;
@@ -220,14 +230,18 @@ create function public.score_excellence_participant(
 ) returns boolean language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype; p excellence_private.participants%rowtype;
 begin
- r:=excellence_private.lock_race(target_school_id,target_race_id);
+ select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id for update;
+ if not found or not coalesce(excellence_private.can_manage_race(r) or excellence_private.can_view_assigned_race(r),false) then
+ raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
+ if not private.school_subscription_can_operate(target_school_id) then
+ raise exception using errcode='42501',message='SCHOOL_SUBSCRIPTION_READ_ONLY';end if;
  if r.status not in ('scheduled','active') or (statement_timestamp() at time zone 'Africa/Algiers')::date<r.starts_on
  or target_quality is null or target_quality not between 0 and 100
  or target_completion is null or target_completion not between 0 and 100
  or target_evidence is null or char_length(btrim(target_evidence)) not between 1 and 1000
  then raise exception using errcode='22023',message='EXCELLENCE_SCORE_INVALID';end if;
  select * into p from excellence_private.participants where race_id=r.id and student_id=target_student_id for update;
- if not found then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
+ if not found or not coalesce(excellence_private.can_manage_race(r) or excellence_private.owns_class(r.school_id,p.class_id),false) then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
  update excellence_private.participants set quality=target_quality,completion=target_completion,
  evidence=btrim(target_evidence),judged_by=auth.uid(),judged_at=statement_timestamp()
  where race_id=r.id and student_id=p.student_id;
@@ -283,15 +297,15 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare r excellence_private.races%rowtype;
 begin
  select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id;
- if not found or not coalesce(excellence_private.can_manage_race(r),false) then
+ if not found or not coalesce(excellence_private.can_manage_race(r) or excellence_private.can_view_assigned_race(r),false) then
  raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
- return jsonb_build_object('goal',r.goal,'status',r.status,
+ return jsonb_build_object('goal',r.goal,'status',r.status,'canManage',excellence_private.can_manage_race(r),
  'participants',coalesce((select jsonb_agg(jsonb_build_object('id',p.student_id,'name',p.student_name,'className',p.class_name,
  'quality',p.quality,'completion',p.completion,'evidence',p.evidence,'score',p.final_score,'rank',p.final_rank)
- order by p.final_rank nulls last,p.student_name,p.student_id) from excellence_private.participants p where p.race_id=r.id),'[]'::jsonb),
+ order by p.final_rank nulls last,p.student_name,p.student_id) from excellence_private.participants p where p.race_id=r.id and (excellence_private.can_manage_race(r) or excellence_private.owns_class(r.school_id,p.class_id))),'[]'::jsonb),
  'certificates',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'studentName',c.student_name,'raceTitle',c.race_title,
  'schoolName',c.school_name,'kind',c.competition_kind,'award',c.award_kind,'rank',c.awarded_rank,'issuedAt',c.issued_at)
- order by c.awarded_rank nulls last,c.student_name) from excellence_private.certificates c where c.race_id=r.id),'[]'::jsonb));
+ order by c.awarded_rank nulls last,c.student_name) from excellence_private.certificates c join excellence_private.participants p on p.race_id=c.race_id and p.student_id=c.student_id where c.race_id=r.id and (excellence_private.can_manage_race(r) or excellence_private.owns_class(r.school_id,p.class_id))),'[]'::jsonb));
 end;
 $$;
 revoke all on function public.get_excellence_race_detail(uuid,uuid) from public,anon,authenticated;
@@ -322,12 +336,12 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare r excellence_private.races%rowtype; p excellence_private.participants%rowtype; result jsonb;
 begin
  select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id;
- if not found or not coalesce(excellence_private.can_manage_race(r),false) then
+ if not found or not coalesce(excellence_private.can_manage_race(r) or excellence_private.can_view_assigned_race(r),false) then
   raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
  if r.status not in ('scheduled','active') or r.kind not in ('hifz','revision','recitation','surah') or r.target_surah is null then
   raise exception using errcode='22023',message='EXCELLENCE_EVIDENCE_UNAVAILABLE';end if;
  select * into p from excellence_private.participants where race_id=r.id and student_id=target_student_id;
- if not found then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
+ if not found or not coalesce(excellence_private.can_manage_race(r) or excellence_private.owns_class(r.school_id,p.class_id),false) then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
  with verses as (
   select generate_series(r.target_ayah_start::integer,r.target_ayah_end::integer) as ayah
  ), latest as (
