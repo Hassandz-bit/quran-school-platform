@@ -286,6 +286,23 @@ $;
 revoke all on function public.get_excellence_race_detail(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.get_excellence_race_detail(uuid,uuid) to authenticated;
 
+create function public.cancel_excellence_race(target_school_id uuid,target_race_id uuid,target_reason text)
+returns boolean language plpgsql security definer set search_path='' as $
+declare r excellence_private.races%rowtype;
+begin
+ r:=excellence_private.lock_race(target_school_id,target_race_id);
+ if r.status not in ('draft','scheduled','active') or target_reason is null
+ or char_length(btrim(target_reason)) not between 1 and 500
+ then raise exception using errcode='22023',message='EXCELLENCE_CANCEL_INVALID';end if;
+ update excellence_private.races set status='cancelled' where id=r.id;
+ insert into excellence_private.events(race_id,actor_id,event_type,details)
+ values(r.id,auth.uid(),'cancel',jsonb_build_object('reason',btrim(target_reason)));
+ return true;
+end;
+$;
+revoke all on function public.cancel_excellence_race(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.cancel_excellence_race(uuid,uuid,text) to authenticated;
+
 -- Review gates: integration with academic evidence, per-kind scoring rules,
 -- eligible exclusions, category comparability, guardian isolation, certificate
 -- revocation and verification, cancellation, and isolated behavior tests.
