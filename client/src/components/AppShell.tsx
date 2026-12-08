@@ -1,3 +1,4 @@
+import { isPaperWebAvailable } from "@/lib/paper-web-only";
 import {
   ChevronLeft,
   ChevronRight,
@@ -318,6 +319,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         canViewSchoolTrack,
         canViewRegistrations,
         canViewDocuments,
+        enableExcellence: isPaperWebAvailable(),
         locale,
       }),
     [
