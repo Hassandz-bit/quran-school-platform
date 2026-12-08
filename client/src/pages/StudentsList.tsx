@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -55,7 +56,7 @@ const StudentsList: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
   const [, setLocation] = useLocation();
-  const { school } = useAuth();
+  const { school, isSchoolAdmin, activeRoleCodes } = useAuth();
 
   const content = {
     ar: {
@@ -385,6 +386,7 @@ const StudentsList: React.FC = () => {
                       </td>
                       <td className="px-4 py-3">
                         {manageableBranches.has(student.branch_id) && <Button type="button" size="sm" variant="outline" aria-label={`${t.editStudent}: ${student.first_name} ${student.last_name}`} onClick={() => setLocation(`/students/${student.id}/edit`)}><Pencil size={14} />{t.editStudent}</Button>}
+                        {school?.id && (isSchoolAdmin || activeRoleCodes.includes("branch_manager")) && manageableBranches.has(student.branch_id) && <SafeEntityDeleteButton schoolId={school.id} kind="student" entityId={student.id} name={student.first_name+" "+student.last_name} onDeleted={()=>void loadStudents()} />}
                       </td>
                     </tr>
                   ))
@@ -435,6 +437,7 @@ const StudentsList: React.FC = () => {
                   {t.viewProfile}
                 </button>
                 {manageableBranches.has(student.branch_id) && <Button type="button" variant="outline" className="ms-3 mt-4 min-h-11" onClick={() => setLocation(`/students/${student.id}/edit`)}><Pencil size={15} />{t.editStudent}</Button>}
+                {school?.id && (isSchoolAdmin || activeRoleCodes.includes("branch_manager")) && manageableBranches.has(student.branch_id) && <SafeEntityDeleteButton schoolId={school.id} kind="student" entityId={student.id} name={student.first_name+" "+student.last_name} onDeleted={()=>void loadStudents()} />}
               </Card>
             ))
           ) : (
