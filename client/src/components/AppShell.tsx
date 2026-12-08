@@ -363,11 +363,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     window.addEventListener("online", onFocus);
+    window.addEventListener("quranos:notifications-read", onFocus);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onFocus);
+      window.removeEventListener("quranos:notifications-read", onFocus);
     };
   }, [notificationScope, notificationContext, user?.id, school?.id, location]);
 
