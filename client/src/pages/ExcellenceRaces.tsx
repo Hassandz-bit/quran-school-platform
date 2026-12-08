@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { Award, BookOpen, CalendarDays, Flag, Medal, Plus, RefreshCw, Repeat, ShieldCheck, Star, Target, Trophy } from "lucide-react";
+import { QURAN_SURAHS } from "@/lib/memorization";
 import ExcellenceRaceDetail from "@/components/ExcellenceRaceDetail";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -32,6 +33,10 @@ export default function ExcellenceRaces(){
  const [filter,setFilter]=useState("all");
  const [selectedRaceId,setSelectedRaceId]=useState<string|null>(null);
  const [title,setTitle]=useState(""); const [kind,setKind]=useState<string>("hifz");
+ const [surah,setSurah]=useState("1");const [fromAyah,setFromAyah]=useState("1");const [toAyah,setToAyah]=useState("7");
+ const quranTarget=["hifz","revision","recitation","surah"].includes(kind);
+ const maxAyah=QURAN_SURAHS.find(item=>item.number===Number(surah))?.ayahCount??0;
+ const validRange=!quranTarget||(maxAyah>0&&Number.isInteger(Number(fromAyah))&&Number.isInteger(Number(toAyah))&&Number(fromAyah)>=1&&Number(toAyah)>=Number(fromAyah)&&Number(toAyah)<=maxAyah);
  const [scope,setScope]=useState("class"); const [target,setTarget]=useState("");
  const [starts,setStarts]=useState(today); const [ends,setEnds]=useState(today);
  const [goal,setGoal]=useState(""); const [winners,setWinners]=useState("3");
@@ -46,13 +51,13 @@ export default function ExcellenceRaces(){
  },[school?.id,user?.id]);
  useEffect(()=>{void load();},[load]);
  const submit=async()=>{
-  if(!school?.id||saving||status!=="ready"||!workspace.canCreate||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target))return;
+  if(!school?.id||saving||status!=="ready"||!workspace.canCreate||!validRange||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target))return;
   setSaving(true);setMessage("");
   try {
    const {error}=await getSupabaseClient().rpc("create_excellence_race",{
     target_school_id:school.id,target_title:title.trim(),target_kind:kind,target_scope:scope,
     target_scope_id:scope==="school"?null:target,target_starts_on:starts,target_ends_on:ends,
-    target_goal:goal.trim(),target_winner_count:Number(winners),target_participation:participation
+    target_goal:goal.trim(),target_winner_count:Number(winners),target_participation:participation,target_surah:quranTarget?Number(surah):null,target_ayah_start:quranTarget?(kind==="surah"?1:Number(fromAyah)):null,target_ayah_end:quranTarget?(kind==="surah"?maxAyah:Number(toAyah)):null
    });
    if(error)throw error;
    setTitle("");setGoal("");setTab("races");await load();
@@ -84,7 +89,8 @@ export default function ExcellenceRaces(){
   {status==="ready"&&tab==="create"&&workspace.canCreate&&<Card className="space-y-4 p-4 sm:p-6">
    <h2 className="text-lg font-bold">{tr("إعداد سباق جديد","Create a competition")}</h2>
    <label className="block text-sm font-medium">{tr("اسم السباق","Title")}<Input className="mt-1" value={title} maxLength={120} onChange={e=>setTitle(e.target.value)}/></label>
-   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{kinds.map(k=><button key={k.id} type="button" aria-pressed={kind===k.id} className={"rounded-xl p-3 text-sm font-semibold "+k.style+(kind===k.id?" ring-2 ring-emerald-700":"")} onClick={()=>setKind(k.id)}><k.icon className="mx-auto mb-1" size={22}/>{tr(k.ar,k.en)}</button>)}</div>
+   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{kinds.map(k=><button key={k.id} type="button" aria-pressed={kind===k.id} className={"rounded-xl p-3 text-sm font-semibold "+k.style+(kind===k.id?" ring-2 ring-emerald-700":"")} onClick={()=>{setKind(k.id);if(k.id==="surah"){setFromAyah("1");setToAyah(String(maxAyah));}}}><k.icon className="mx-auto mb-1" size={22}/>{tr(k.ar,k.en)}</button>)}</div>
+   {quranTarget&&<div className="space-y-3 rounded-xl border p-3"><h3 className="font-semibold">{tr("المقطع القرآني الموحد","Common Quran target")}</h3><label className="block text-sm">{tr("السورة","Surah")}<select className={field} value={surah} onChange={e=>{const value=e.target.value;setSurah(value);setFromAyah("1");setToAyah(String(QURAN_SURAHS.find(q=>q.number===Number(value))?.ayahCount??1));}}>{QURAN_SURAHS.map(q=><option key={q.number} value={q.number}>{q.number} — {q.name}</option>)}</select></label><div className="grid grid-cols-2 gap-3"><label className="text-sm">{tr("من الآية","From verse")}<Input type="number" min={1} max={maxAyah} disabled={kind==="surah"} value={kind==="surah"?"1":fromAyah} onChange={e=>setFromAyah(e.target.value)}/></label><label className="text-sm">{tr("إلى الآية","To verse")}<Input type="number" min={1} max={maxAyah} disabled={kind==="surah"} value={kind==="surah"?String(maxAyah):toAyah} onChange={e=>setToAyah(e.target.value)}/></label></div><p className="text-xs text-muted-foreground">{tr("يُستخدم هذا المقطع لاستخراج اقتراح تقييم من السجلات الفعلية، مع مراجعة المعلم أو الإدارة.","This target is used for evidence-based score suggestions, subject to organizer review.")}</p></div>}
    <label className="block text-sm">{tr("نطاق السباق","Scope")}<select className={field} value={scope} onChange={e=>{setScope(e.target.value);setTarget("");}}><option value="class">{tr("حلقة واحدة","One class")}</option>{workspace.canSchool&&<><option value="category">{tr("فئة متقاربة","Class category")}</option><option value="school">{tr("كل المدرسة","Whole school")}</option></>}</select></label>
    {scope!=="school"&&<label className="block text-sm">{tr("المجموعة المشاركة","Participating group")}<select className={field} value={target} onChange={e=>setTarget(e.target.value)}><option value="">{tr("اختر","Select")}</option>{(scope==="category"?workspace.categories:workspace.classes).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
    <div className="grid grid-cols-2 gap-3"><label className="text-sm">{tr("من","From")}<Input type="date" value={starts} onChange={e=>setStarts(e.target.value)}/></label><label className="text-sm">{tr("إلى","To")}<Input type="date" min={starts} value={ends} onChange={e=>setEnds(e.target.value)}/></label></div>
@@ -93,7 +99,7 @@ export default function ExcellenceRaces(){
    <label className="flex gap-2 text-sm"><input type="checkbox" checked={participation} onChange={e=>setParticipation(e.target.checked)}/>{tr("شهادات مشاركة إضافية","Additional participation certificates")}</label>
    <p className="text-xs text-muted-foreground">{tr("تُنشأ شهادات الفائزين بعد اعتماد النتائج. قواعد التقييم تُثبت قبل إطلاق السباق.","Winner certificates are issued after final approval. Scoring rules are fixed before launch.")}</p>
    {message&&<p role="alert" className="text-sm text-red-700">{message}</p>}
-   <Button disabled={saving||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target)} onClick={()=>void submit()}>{tr("حفظ مسودة السباق","Save draft")}</Button>
+   <Button disabled={saving||!validRange||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target)} onClick={()=>void submit()}>{tr("حفظ مسودة السباق","Save draft")}</Button>
   </Card>}
   {status==="ready"&&tab==="awards"&&<Card className="space-y-3 p-6"><Award size={42} className="mx-auto text-amber-600"/><h2 className="text-center font-bold">{tr("أرشيف التتويج والشهادات","Awards and certificates")}</h2>{workspace.races.filter(r=>r.status==="completed").length===0?<p className="text-center text-sm text-muted-foreground">{tr("لا توجد مسابقات معتمدة بعد.","No finalized competitions yet.")}</p>:workspace.races.filter(r=>r.status==="completed").map(r=><div key={r.id} className="flex items-center justify-between gap-2 rounded-xl border p-3"><span>{r.title}</span><Button size="sm" variant="outline" onClick={()=>setSelectedRaceId(r.id)}>{tr("عرض الشهادات","View certificates")}</Button></div>)}</Card>}
  </div>;
