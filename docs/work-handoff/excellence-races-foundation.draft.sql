@@ -165,15 +165,15 @@ alter table excellence_private.events enable row level security;
 revoke all on excellence_private.participants,excellence_private.certificates,excellence_private.events from public,anon,authenticated;
 
 create function excellence_private.can_manage_race(r excellence_private.races)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select excellence_private.school_manager(r.school_id)
  or (r.organizer_role='teacher' and r.organizer_id=auth.uid()
  and excellence_private.owns_class(r.school_id,r.class_id))
-$;
+$$;
 revoke all on function excellence_private.can_manage_race(excellence_private.races) from public,anon,authenticated;
 
 create function excellence_private.lock_race(p_school uuid,p_race uuid)
-returns excellence_private.races language plpgsql security definer set search_path='' as $
+returns excellence_private.races language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype;
 begin
  select * into r from excellence_private.races where id=p_race and school_id=p_school for update;
@@ -183,11 +183,11 @@ begin
  raise exception using errcode='42501',message='SCHOOL_SUBSCRIPTION_READ_ONLY';end if;
  return r;
 end;
-$;
+$$;
 revoke all on function excellence_private.lock_race(uuid,uuid) from public,anon,authenticated;
 
 create function public.launch_excellence_race(target_school_id uuid,target_race_id uuid)
-returns integer language plpgsql security definer set search_path='' as $
+returns integer language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype; n integer;
 begin
  r:=excellence_private.lock_race(target_school_id,target_race_id);
@@ -207,7 +207,7 @@ begin
  values(r.id,auth.uid(),'launch',jsonb_build_object('participants',n,'scoring','manual_rubric_60_40_v1'));
  return n;
 end;
-$;
+$$;
 revoke all on function public.launch_excellence_race(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.launch_excellence_race(uuid,uuid) to authenticated;
 
@@ -217,7 +217,7 @@ grant execute on function public.launch_excellence_race(uuid,uuid) to authentica
 create function public.score_excellence_participant(
  target_school_id uuid,target_race_id uuid,target_student_id uuid,
  target_quality integer,target_completion integer,target_evidence text
-) returns boolean language plpgsql security definer set search_path='' as $
+) returns boolean language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype; p excellence_private.participants%rowtype;
 begin
  r:=excellence_private.lock_race(target_school_id,target_race_id);
@@ -236,12 +236,12 @@ begin
  'oldEvidence',p.evidence,'quality',target_quality,'completion',target_completion,'evidence',btrim(target_evidence)));
  return true;
 end;
-$;
+$$;
 revoke all on function public.score_excellence_participant(uuid,uuid,uuid,integer,integer,text) from public,anon,authenticated;
 grant execute on function public.score_excellence_participant(uuid,uuid,uuid,integer,integer,text) to authenticated;
 
 create function public.finalize_excellence_race(target_school_id uuid,target_race_id uuid)
-returns integer language plpgsql security definer set search_path='' as $
+returns integer language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype; n integer; v_school_name text;
 begin
  r:=excellence_private.lock_race(target_school_id,target_race_id);
@@ -274,12 +274,12 @@ begin
  values(r.id,auth.uid(),'finalize',jsonb_build_object('certificates',n,'scoring','manual_rubric_60_40_v1'));
  return n;
 end;
-$;
+$$;
 revoke all on function public.finalize_excellence_race(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.finalize_excellence_race(uuid,uuid) to authenticated;
 
 create function public.get_excellence_race_detail(target_school_id uuid,target_race_id uuid)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare r excellence_private.races%rowtype;
 begin
  select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id;
@@ -293,12 +293,12 @@ begin
  'schoolName',c.school_name,'kind',c.competition_kind,'award',c.award_kind,'rank',c.awarded_rank,'issuedAt',c.issued_at)
  order by c.awarded_rank nulls last,c.student_name) from excellence_private.certificates c where c.race_id=r.id),'[]'::jsonb));
 end;
-$;
+$$;
 revoke all on function public.get_excellence_race_detail(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.get_excellence_race_detail(uuid,uuid) to authenticated;
 
 create function public.cancel_excellence_race(target_school_id uuid,target_race_id uuid,target_reason text)
-returns boolean language plpgsql security definer set search_path='' as $
+returns boolean language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype;
 begin
  r:=excellence_private.lock_race(target_school_id,target_race_id);
@@ -310,7 +310,7 @@ begin
  values(r.id,auth.uid(),'cancel',jsonb_build_object('reason',btrim(target_reason)));
  return true;
 end;
-$;
+$$;
 revoke all on function public.cancel_excellence_race(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.cancel_excellence_race(uuid,uuid,text) to authenticated;
 
@@ -318,7 +318,7 @@ grant execute on function public.cancel_excellence_race(uuid,uuid,text) to authe
 -- evaluation in the frozen class, period and target. Repeated/overlapping
 -- passages never count twice. Missing coverage is displayed, not fabricated.
 create function public.suggest_excellence_quran_score(target_school_id uuid,target_race_id uuid,target_student_id uuid)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare r excellence_private.races%rowtype; p excellence_private.participants%rowtype; result jsonb;
 begin
  select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id;
@@ -356,14 +356,14 @@ begin
  into result from stats;
  return result;
 end;
-$;
+$$;
 revoke all on function public.suggest_excellence_quran_score(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.suggest_excellence_quran_score(uuid,uuid,uuid) to authenticated;
 
 -- Notify only currently linked, active guardians; no student notifications.
 -- Explicit send action, repeat calls cannot create duplicate inbox entries.
 create function public.notify_excellence_certificate(target_school_id uuid,target_certificate_id uuid)
-returns integer language plpgsql security definer set search_path='' as $
+returns integer language plpgsql security definer set search_path='' as $$
 declare r excellence_private.races%rowtype; c excellence_private.certificates%rowtype; g record; n integer:=0; v_notification uuid; v_student public.students%rowtype;
 begin
  select cert.* into c from excellence_private.certificates cert join excellence_private.races race on race.id=cert.race_id
@@ -387,14 +387,14 @@ begin
  values(r.id,auth.uid(),'notify_certificate',jsonb_build_object('certificateId',c.id,'newNotifications',n));
  return n;
 end;
-$;
+$$;
 revoke all on function public.notify_excellence_certificate(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.notify_excellence_certificate(uuid,uuid) to authenticated;
 
 -- Earned badges derive solely from finalized winner certificates. No free-form
 -- awards, cumulative point inflation, or fabricated participant achievements.
 create function public.get_excellence_badges(target_school_id uuid)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_admin boolean; result jsonb;
 begin
  if auth.uid() is null or not public.current_profile_is_active() or not public.is_active_school_member(target_school_id)
@@ -415,7 +415,7 @@ begin
  ) b;
  return result;
 end;
-$;
+$$;
 revoke all on function public.get_excellence_badges(uuid) from public,anon,authenticated;
 grant execute on function public.get_excellence_badges(uuid) to authenticated;
 
