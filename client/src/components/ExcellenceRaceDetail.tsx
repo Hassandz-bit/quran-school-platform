@@ -1,3 +1,4 @@
+import { printExcellenceCertificate, headings, type Certificate } from "@/lib/excellence-certificate";
 import { useCallback,useEffect,useState } from "react";
 import { Award, ArrowLeft, Medal, Printer, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,9 +8,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { getSupabaseClient } from "@/lib/supabase";
 type Race={id:string;title:string;status:string;startsOn:string;endsOn:string;kind:string};
 type Participant={id:string;name:string;className:string;quality:number|null;completion:number|null;evidence:string|null;score:number|null;rank:number|null};
-type Certificate={id:string;studentName:string;raceTitle:string;schoolName:string;kind:string;award:"winner"|"participation";rank:number|null;issuedAt:string};
+
 type Detail={goal:string;status:string;participants:Participant[];certificates:Certificate[]};
-const headings:Record<string,[string,string]>={hifz:["شهادة التميز في الحفظ","Memorization excellence"],revision:["شهادة الإتقان في المراجعة","Revision mastery"],recitation:["شهادة إجادة التسميع","Recitation excellence"],attendance:["شهادة المواظبة والانضباط","Attendance and commitment"],conduct:["شهادة حسن الخلق","Good conduct"],surah:["شهادة إنجاز قرآني","Quran achievement"]};
+
 export default function ExcellenceRaceDetail({schoolId,race,ar,onBack,onChanged}:{schoolId:string;race:Race;ar:boolean;onBack:()=>void;onChanged:()=>void}){
  const tr=(a:string,b:string)=>ar?a:b;
  const [detail,setDetail]=useState<Detail|null>(null);
@@ -62,27 +63,7 @@ export default function ExcellenceRaceDetail({schoolId,race,ar,onBack,onChanged}
   try{const {data,error}=await getSupabaseClient().rpc("notify_excellence_certificate",{target_school_id:schoolId,target_certificate_id:certificate.id});if(error)throw error;setNotice(Number(data)>0?tr("تم إنشاء إشعار للولي المرتبط.","Notification created for linked guardian."):tr("لم تُنشأ إشعارات جديدة: ربما أُرسلت سابقًا أو لا يوجد ولي مرتبط.","No new notifications: already sent or no linked guardian."));}catch{setError(tr("تعذر إنشاء إشعار الولي.","Unable to create guardian notification."));}finally{setBusy(false);}
  };
  const scored=detail?.participants.filter(p=>p.quality!==null).length??0;
- const printCertificate=()=>{
-  if(!certificate)return;
-  // Isolate printing from portal navigation and other students' records.
-  const w=window.open("","_blank","width=1000,height=750");
-  if(!w){setError(tr("اسمح بالنوافذ المنبثقة للطباعة.","Allow pop-ups for printing."));return;}
-  const d=w.document;
-  d.documentElement.lang=ar?"ar":"en";d.documentElement.dir=ar?"rtl":"ltr";
-  d.title=tr("شهادة سباق المتميزين","Excellence certificate");
-  const style=d.createElement("style");style.textContent="@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#124638;margin:0;padding:12px}.cert{border:8px double #b99a43;padding:24px;text-align:center;min-height:150mm;box-sizing:border-box}h1{font-size:32px}h2{font-size:30px}p{font-size:18px;line-height:1.7}small{font-size:11px;overflow-wrap:anywhere}";d.head.appendChild(style);
-  const root=d.createElement("main");root.className="cert";d.body.appendChild(root);
-  const add=(tag:string,value:string)=>{const el=d.createElement(tag);el.textContent=value;root.appendChild(el);};
-  add("p",certificate.schoolName);
-  add("h1",certificate.award==="participation"?tr("شهادة مشاركة","Participation certificate"):(headings[certificate.kind]?.[ar?0:1]??tr("شهادة تميز","Excellence certificate")));
-  add("p",tr("تُمنح هذه الشهادة إلى","Presented to"));
-  add("h2",certificate.studentName);
-  add("p",certificate.award==="winner"?tr("لحصوله على المركز "+certificate.rank,"For achieving rank "+certificate.rank):tr("تقديرًا لمشاركته","In recognition of participation"));
-  add("p",certificate.raceTitle);
-  add("p",tr("تاريخ الإصدار: ","Issued: ")+new Intl.DateTimeFormat(ar?"ar-DZ-u-nu-latn":"en-GB",{timeZone:"Africa/Algiers",dateStyle:"medium"}).format(new Date(certificate.issuedAt)));
-  add("small",tr("رقم الشهادة: ","Certificate ID: ")+certificate.id);
-  w.opener=null;w.focus();w.print();
- };
+ const printCertificate=()=>{if(certificate&&!printExcellenceCertificate(certificate,ar))setError(tr("اسمح بالنوافذ المنبثقة للطباعة.","Allow pop-ups for printing."));};
  return <div className="space-y-4">
   <Button variant="outline" onClick={onBack}><ArrowLeft size={16}/>{tr("عودة للمسابقات","Back to races")}</Button>
   <Card className="space-y-3 p-4"><div className="flex items-center gap-3"><Trophy className="text-amber-600"/><h2 className="text-xl font-bold">{race.title}</h2></div><p className="text-sm text-muted-foreground">{detail?.goal}</p><p className="text-xs">{race.startsOn} — {race.endsOn}</p>
