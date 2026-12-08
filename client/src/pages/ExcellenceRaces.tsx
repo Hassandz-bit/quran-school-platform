@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { Award, BookOpen, CalendarDays, Flag, Medal, Plus, RefreshCw, Repeat, ShieldCheck, Star, Target, Trophy } from "lucide-react";
+import ExcellenceRaceDetail from "@/components/ExcellenceRaceDetail";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ export default function ExcellenceRaces(){
  const [status,setStatus]=useState<"loading"|"ready"|"error">("loading");
  const [tab,setTab]=useState<"races"|"create"|"awards">("races");
  const [filter,setFilter]=useState("all");
+ const [selectedRaceId,setSelectedRaceId]=useState<string|null>(null);
  const [title,setTitle]=useState(""); const [kind,setKind]=useState<string>("hifz");
  const [scope,setScope]=useState("class"); const [target,setTarget]=useState("");
  const [starts,setStarts]=useState(today); const [ends,setEnds]=useState(today);
@@ -57,8 +59,10 @@ export default function ExcellenceRaces(){
   }catch{setMessage(tr("تعذر حفظ السباق. تحقق من البيانات والصلاحيات.","Unable to save the race. Check details and permissions."));}
   finally{setSaving(false);}
  };
+ const selectedRace=workspace.races.find(r=>r.id===selectedRaceId);
  const filtered=workspace.races.filter(r=>filter==="all"||r.status===filter);
  const field="mt-1 w-full rounded-xl border border-slate-200 bg-background p-2.5 text-sm";
+ if(selectedRace&&school?.id)return <div dir={direction} className="mx-auto max-w-6xl p-2 sm:p-5"><ExcellenceRaceDetail key={selectedRace.id} schoolId={school.id} race={selectedRace} ar={ar} onBack={()=>setSelectedRaceId(null)} onChanged={()=>void load()}/></div>;
  return <div dir={direction} className="mx-auto max-w-6xl space-y-5 p-2 sm:p-5">
   <section className="relative overflow-hidden rounded-3xl bg-gradient-to-bl from-[#064638] via-[#0b6554] to-[#18394c] p-5 text-white sm:p-8">
    <div className="pointer-events-none absolute end-3 top-3 opacity-10"><Trophy className="size-32 sm:size-48"/></div>
@@ -74,8 +78,8 @@ export default function ExcellenceRaces(){
    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{([["active","سباقات جارية","Active",Trophy],["scheduled","سباقات قادمة","Upcoming",CalendarDays],["completed","سباقات مكتملة","Completed",Medal],["draft","مسودات","Drafts",Target]] as const).map(([id,a,b,Icon])=><Card key={id} className="p-4"><Icon className="mb-2 text-emerald-700" size={22}/><div className="text-2xl font-bold">{workspace.races.filter(r=>r.status===id).length}</div><div className="text-xs text-muted-foreground">{tr(a,b)}</div></Card>)}</div>
    <h2 className="text-lg font-bold">{tr("مجالات التميز","Areas of excellence")}</h2>
    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{kinds.map(k=><div key={k.id} className={"flex items-center gap-3 rounded-2xl p-4 "+k.style}><k.icon size={23}/><span className="font-semibold text-sm">{tr(k.ar,k.en)}</span></div>)}</div>
-   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{tr("سجل المسابقات","Competitions")}</h2><select aria-label={tr("حالة السباق","Race status")} className="rounded-lg border bg-background p-2" value={filter} onChange={e=>setFilter(e.target.value)}>{[["all","الكل","All"],["active","جارية","Active"],["scheduled","قادمة","Upcoming"],["completed","مكتملة","Completed"],["draft","مسودة","Draft"]].map(([id,a,b])=><option key={id} value={id}>{tr(a,b)}</option>)}</select></div>
-   {filtered.length===0?<Card className="p-8 text-center"><Flag className="mx-auto mb-3 text-emerald-700"/><p>{tr("لا توجد مسابقات في هذا القسم بعد.","No competitions yet.")}</p></Card>:filtered.map(r=><Card key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-bold">{r.title}</p><p className="text-xs text-muted-foreground">{tr(kinds.find(k=>k.id===r.kind)?.ar??r.kind,kinds.find(k=>k.id===r.kind)?.en??r.kind)} · {r.startsOn} — {r.endsOn}</p></div><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-800">{tr(r.scope==="class"?"الحلقة":r.scope==="category"?"الفئة":"المدرسة",r.scope)}</span></Card>)}
+   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{tr("سجل المسابقات","Competitions")}</h2><select aria-label={tr("حالة السباق","Race status")} className="rounded-lg border bg-background p-2" value={filter} onChange={e=>setFilter(e.target.value)}>{[["all","الكل","All"],["active","جارية","Active"],["scheduled","قادمة","Upcoming"],["completed","مكتملة","Completed"],["review","بانتظار الاعتماد","Awaiting approval"],["draft","مسودة","Draft"]].map(([id,a,b])=><option key={id} value={id}>{tr(a,b)}</option>)}</select></div>
+   {filtered.length===0?<Card className="p-8 text-center"><Flag className="mx-auto mb-3 text-emerald-700"/><p>{tr("لا توجد مسابقات في هذا القسم بعد.","No competitions yet.")}</p></Card>:filtered.map(r=><Card key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-bold">{r.title}</p><p className="text-xs text-muted-foreground">{tr(kinds.find(k=>k.id===r.kind)?.ar??r.kind,kinds.find(k=>k.id===r.kind)?.en??r.kind)} · {r.startsOn} — {r.endsOn}</p></div><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-800">{tr(r.scope==="class"?"الحلقة":r.scope==="category"?"الفئة":"المدرسة",r.scope)}</span><Button variant="outline" size="sm" onClick={()=>setSelectedRaceId(r.id)}>{tr("فتح السباق","Open race")}</Button></Card>)}
   </>}
   {status==="ready"&&tab==="create"&&workspace.canCreate&&<Card className="space-y-4 p-4 sm:p-6">
    <h2 className="text-lg font-bold">{tr("إعداد سباق جديد","Create a competition")}</h2>
@@ -91,6 +95,6 @@ export default function ExcellenceRaces(){
    {message&&<p role="alert" className="text-sm text-red-700">{message}</p>}
    <Button disabled={saving||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target)} onClick={()=>void submit()}>{tr("حفظ مسودة السباق","Save draft")}</Button>
   </Card>}
-  {status==="ready"&&tab==="awards"&&<Card className="p-6 text-center"><Award size={42} className="mx-auto mb-3 text-amber-600"/><h2 className="font-bold">{tr("أرشيف التتويج والشهادات","Awards and certificates")}</h2><p className="mt-2 text-sm text-muted-foreground">{tr("إصدار الشهادات وربط النتائج قيد التطوير. لا تصدر شهادات قبل اعتماد نتائج حقيقية.","Certificate issuance and results are under development. No certificates are issued before verified results.")}</p></Card>}
+  {status==="ready"&&tab==="awards"&&<Card className="space-y-3 p-6"><Award size={42} className="mx-auto text-amber-600"/><h2 className="text-center font-bold">{tr("أرشيف التتويج والشهادات","Awards and certificates")}</h2>{workspace.races.filter(r=>r.status==="completed").length===0?<p className="text-center text-sm text-muted-foreground">{tr("لا توجد مسابقات معتمدة بعد.","No finalized competitions yet.")}</p>:workspace.races.filter(r=>r.status==="completed").map(r=><div key={r.id} className="flex items-center justify-between gap-2 rounded-xl border p-3"><span>{r.title}</span><Button size="sm" variant="outline" onClick={()=>setSelectedRaceId(r.id)}>{tr("عرض الشهادات","View certificates")}</Button></div>)}</Card>}
  </div>;
 }
