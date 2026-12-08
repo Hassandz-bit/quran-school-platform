@@ -73,7 +73,7 @@ begin
  into v_categories from public.class_categories cc join public.branches b on b.id=cc.branch_id and b.school_id=cc.school_id
  where cc.school_id=target_school_id and v_admin;
  select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'title',r.title,'kind',r.kind,'scope',r.scope,
- 'startsOn',r.starts_on,'endsOn',r.ends_on,'status',r.status,'winnerCount',r.winner_count) order by r.created_at desc),'[]'::jsonb)
+ 'startsOn',r.starts_on,'endsOn',r.ends_on,'status',case when r.status='scheduled' and (statement_timestamp() at time zone 'Africa/Algiers')::date between r.starts_on and r.ends_on then 'active' when r.status='scheduled' and (statement_timestamp() at time zone 'Africa/Algiers')::date>r.ends_on then 'review' else r.status end,'winnerCount',r.winner_count) order by r.created_at desc),'[]'::jsonb)
  into v_races from excellence_private.races r where r.school_id=target_school_id
  and (v_admin or (r.organizer_id=auth.uid() and excellence_private.owns_class(r.school_id,r.class_id)));
  return jsonb_build_object('races',v_races,'classes',v_classes,'categories',v_categories,
@@ -103,6 +103,7 @@ begin
  if target_starts_on is null or target_ends_on is null or target_starts_on<(statement_timestamp() at time zone 'Africa/Algiers')::date
  or target_ends_on<target_starts_on or target_ends_on-target_starts_on>366
  then raise exception using errcode='22023',message='EXCELLENCE_DATES_INVALID';end if;
+ if not private.school_subscription_can_operate(target_school_id) then raise exception using errcode='42501',message='SCHOOL_SUBSCRIPTION_READ_ONLY';end if;
  insert into excellence_private.races(school_id,organizer_id,organizer_role,title,kind,scope,class_id,category_id,starts_on,ends_on,goal,winner_count,participation)
  values(target_school_id,auth.uid(),case when v_admin then 'school_admin' else 'teacher' end,btrim(target_title),target_kind,target_scope,
  case when target_scope='class' then target_scope_id end,case when target_scope='category' then target_scope_id end,
@@ -114,8 +115,178 @@ $$;
 revoke all on function public.create_excellence_race(uuid,text,text,text,uuid,date,date,text,integer,boolean) from public,anon,authenticated;
 grant execute on function public.create_excellence_race(uuid,text,text,text,uuid,date,date,text,integer,boolean) to authenticated;
 
--- Before promotion: add subscription entitlement guard for every mutation,
--- verify role and tenant isolation, snapshot eligible participants and
--- comparable categories, implement launch/cancel/finalize, scoring evidence
--- and immutable result/certificate generation. No fabricated results.
+-- Supervised judging foundation. Separate competition results from ordinary
+-- academic grades. Automatic academic-record evidence is a later integration.
+create table excellence_private.participants (
+ race_id uuid not null references excellence_private.races(id),
+ student_id uuid not null references public.students(id),
+ class_id uuid not null references public.classes(id),
+ student_name text not null, class_name text not null,
+ quality integer check(quality between 0 and 100),
+ completion integer check(completion between 0 and 100),
+ evidence text check(char_length(btrim(evidence)) between 1 and 1000),
+ judged_by uuid references public.profiles(id), judged_at timestamptz,
+ final_score numeric(5,2), final_rank bigint,
+ primary key(race_id,student_id),
+ check((quality is null and completion is null and evidence is null and judged_by is null and judged_at is null)
+ or (quality is not null and completion is not null and evidence is not null and judged_by is not null and judged_at is not null))
+);
+create table excellence_private.certificates (
+ id uuid primary key default gen_random_uuid(),
+ race_id uuid not null, student_id uuid not null,
+ award_kind text not null check(award_kind in ('winner','participation')),
+ competition_kind text not null,
+ student_name text not null, race_title text not null, school_name text not null,
+ awarded_rank bigint, issued_at timestamptz not null default now(),
+ issued_by uuid not null references public.profiles(id),
+ unique(race_id,student_id,award_kind),
+ foreign key(race_id,student_id) references excellence_private.participants(race_id,student_id),
+ check((award_kind='winner' and awarded_rank is not null) or (award_kind='participation' and awarded_rank is null))
+);
+create table excellence_private.events (
+ id uuid primary key default gen_random_uuid(),race_id uuid not null references excellence_private.races(id),
+ actor_id uuid not null references public.profiles(id), event_type text not null,
+ details jsonb not null default '{}'::jsonb, created_at timestamptz not null default now()
+);
+alter table excellence_private.participants enable row level security;
+alter table excellence_private.certificates enable row level security;
+alter table excellence_private.events enable row level security;
+revoke all on excellence_private.participants,excellence_private.certificates,excellence_private.events from public,anon,authenticated;
+
+create function excellence_private.can_manage_race(r excellence_private.races)
+returns boolean language sql stable security definer set search_path='' as $
+ select excellence_private.school_manager(r.school_id)
+ or (r.organizer_role='teacher' and r.organizer_id=auth.uid()
+ and excellence_private.owns_class(r.school_id,r.class_id))
+$;
+revoke all on function excellence_private.can_manage_race(excellence_private.races) from public,anon,authenticated;
+
+create function excellence_private.lock_race(p_school uuid,p_race uuid)
+returns excellence_private.races language plpgsql security definer set search_path='' as $
+declare r excellence_private.races%rowtype;
+begin
+ select * into r from excellence_private.races where id=p_race and school_id=p_school for update;
+ if not found or not coalesce(excellence_private.can_manage_race(r),false) then
+ raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
+ if not private.school_subscription_can_operate(p_school) then
+ raise exception using errcode='42501',message='SCHOOL_SUBSCRIPTION_READ_ONLY';end if;
+ return r;
+end;
+$;
+revoke all on function excellence_private.lock_race(uuid,uuid) from public,anon,authenticated;
+
+create function public.launch_excellence_race(target_school_id uuid,target_race_id uuid)
+returns integer language plpgsql security definer set search_path='' as $
+declare r excellence_private.races%rowtype; n integer;
+begin
+ r:=excellence_private.lock_race(target_school_id,target_race_id);
+ if r.status<>'draft' or r.starts_on<(statement_timestamp() at time zone 'Africa/Algiers')::date then
+ raise exception using errcode='22023',message='EXCELLENCE_LAUNCH_INVALID';end if;
+ insert into excellence_private.participants(race_id,student_id,class_id,student_name,class_name)
+ select r.id,s.id,c.id,concat_ws(' ',s.first_name,s.last_name),c.name
+ from public.students s join public.classes c on c.id=s.class_id and c.school_id=s.school_id and c.branch_id=s.branch_id
+ left join public.duwams d on d.id=c.duwam_id and d.school_id=c.school_id and d.branch_id=c.branch_id and d.status='active'
+ where s.school_id=r.school_id and s.status='active' and c.status='active'
+ and (r.scope='school' or (r.scope='class' and c.id=r.class_id)
+ or (r.scope='category' and d.category_id=r.category_id));
+ get diagnostics n=row_count;
+ if n=0 then raise exception using errcode='22023',message='EXCELLENCE_NO_PARTICIPANTS';end if;
+ update excellence_private.races set status='scheduled' where id=r.id;
+ insert into excellence_private.events(race_id,actor_id,event_type,details)
+ values(r.id,auth.uid(),'launch',jsonb_build_object('participants',n,'scoring','manual_rubric_60_40_v1'));
+ return n;
+end;
+$;
+revoke all on function public.launch_excellence_race(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.launch_excellence_race(uuid,uuid) to authenticated;
+
+-- Organizer-only competition judging, not a write to the academic gradebook.
+-- For the initial supervised rubric, every candidate must have a documented
+-- score; missing data blocks finalization instead of becoming zero.
+create function public.score_excellence_participant(
+ target_school_id uuid,target_race_id uuid,target_student_id uuid,
+ target_quality integer,target_completion integer,target_evidence text
+) returns boolean language plpgsql security definer set search_path='' as $
+declare r excellence_private.races%rowtype; p excellence_private.participants%rowtype;
+begin
+ r:=excellence_private.lock_race(target_school_id,target_race_id);
+ if r.status not in ('scheduled','active') or (statement_timestamp() at time zone 'Africa/Algiers')::date<r.starts_on
+ or target_quality is null or target_quality not between 0 and 100
+ or target_completion is null or target_completion not between 0 and 100
+ or target_evidence is null or char_length(btrim(target_evidence)) not between 1 and 1000
+ then raise exception using errcode='22023',message='EXCELLENCE_SCORE_INVALID';end if;
+ select * into p from excellence_private.participants where race_id=r.id and student_id=target_student_id for update;
+ if not found then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
+ update excellence_private.participants set quality=target_quality,completion=target_completion,
+ evidence=btrim(target_evidence),judged_by=auth.uid(),judged_at=statement_timestamp()
+ where race_id=r.id and student_id=p.student_id;
+ insert into excellence_private.events(race_id,actor_id,event_type,details) values(r.id,auth.uid(),'score',
+ jsonb_build_object('studentId',p.student_id,'oldQuality',p.quality,'oldCompletion',p.completion,
+ 'oldEvidence',p.evidence,'quality',target_quality,'completion',target_completion,'evidence',btrim(target_evidence)));
+ return true;
+end;
+$;
+revoke all on function public.score_excellence_participant(uuid,uuid,uuid,integer,integer,text) from public,anon,authenticated;
+grant execute on function public.score_excellence_participant(uuid,uuid,uuid,integer,integer,text) to authenticated;
+
+create function public.finalize_excellence_race(target_school_id uuid,target_race_id uuid)
+returns integer language plpgsql security definer set search_path='' as $
+declare r excellence_private.races%rowtype; n integer; v_school_name text;
+begin
+ r:=excellence_private.lock_race(target_school_id,target_race_id);
+ if r.status='completed' then return (select count(*)::integer from excellence_private.certificates where race_id=r.id);end if;
+ if r.status not in ('scheduled','active') or (statement_timestamp() at time zone 'Africa/Algiers')::date<=r.ends_on
+ then raise exception using errcode='22023',message='EXCELLENCE_FINALIZE_INVALID';end if;
+ if not exists(select 1 from excellence_private.participants where race_id=r.id)
+ or exists(select 1 from excellence_private.participants where race_id=r.id and quality is null)
+ then raise exception using errcode='22023',message='EXCELLENCE_INCOMPLETE_SCORES';end if;
+ -- Equal scores share rank; ties at award cutoff are all awarded.
+ with scored as (
+  select student_id,(quality*60+completion*40)/100.0 as score from excellence_private.participants where race_id=r.id
+ ), ranked as (select student_id,score,rank() over(order by score desc) as place from scored)
+ update excellence_private.participants p set final_score=x.score,final_rank=x.place
+ from ranked x where p.race_id=r.id and p.student_id=x.student_id;
+ select name into strict v_school_name from public.schools where id=r.school_id;
+ insert into excellence_private.certificates(race_id,student_id,award_kind,competition_kind,student_name,race_title,school_name,awarded_rank,issued_by)
+ select r.id,p.student_id,'winner',r.kind,p.student_name,r.title,v_school_name,p.final_rank,auth.uid()
+ from excellence_private.participants p where p.race_id=r.id and p.final_rank<=r.winner_count
+ on conflict(race_id,student_id,award_kind) do nothing;
+ if r.participation then
+ insert into excellence_private.certificates(race_id,student_id,award_kind,competition_kind,student_name,race_title,school_name,issued_by)
+ select r.id,p.student_id,'participation',r.kind,p.student_name,r.title,v_school_name,auth.uid()
+ from excellence_private.participants p where p.race_id=r.id and p.final_rank>r.winner_count
+ on conflict(race_id,student_id,award_kind) do nothing;
+ end if;
+ update excellence_private.races set status='completed' where id=r.id;
+ select count(*)::integer into n from excellence_private.certificates where race_id=r.id;
+ insert into excellence_private.events(race_id,actor_id,event_type,details)
+ values(r.id,auth.uid(),'finalize',jsonb_build_object('certificates',n,'scoring','manual_rubric_60_40_v1'));
+ return n;
+end;
+$;
+revoke all on function public.finalize_excellence_race(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.finalize_excellence_race(uuid,uuid) to authenticated;
+
+create function public.get_excellence_race_detail(target_school_id uuid,target_race_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $
+declare r excellence_private.races%rowtype;
+begin
+ select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id;
+ if not found or not coalesce(excellence_private.can_manage_race(r),false) then
+ raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
+ return jsonb_build_object('goal',r.goal,'status',r.status,
+ 'participants',coalesce((select jsonb_agg(jsonb_build_object('id',p.student_id,'name',p.student_name,'className',p.class_name,
+ 'quality',p.quality,'completion',p.completion,'evidence',p.evidence,'score',p.final_score,'rank',p.final_rank)
+ order by p.final_rank nulls last,p.student_name,p.student_id) from excellence_private.participants p where p.race_id=r.id),'[]'::jsonb),
+ 'certificates',coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'studentName',c.student_name,'raceTitle',c.race_title,
+ 'schoolName',c.school_name,'kind',c.competition_kind,'award',c.award_kind,'rank',c.awarded_rank,'issuedAt',c.issued_at)
+ order by c.awarded_rank nulls last,c.student_name) from excellence_private.certificates c where c.race_id=r.id),'[]'::jsonb));
+end;
+$;
+revoke all on function public.get_excellence_race_detail(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.get_excellence_race_detail(uuid,uuid) to authenticated;
+
+-- Review gates: integration with academic evidence, per-kind scoring rules,
+-- eligible exclusions, category comparability, guardian isolation, certificate
+-- revocation and verification, cancellation, and isolated behavior tests.
 rollback;
