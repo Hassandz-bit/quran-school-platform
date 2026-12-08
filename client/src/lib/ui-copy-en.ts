@@ -2714,4 +2714,8 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "المركز": "Rank",
   "طباعة أو حفظ PDF": "Print or save PDF",
   "إشعار ولي الأمر": "Notify guardian",
+  "شهادات أبنائي": "My children's certificates",
+  "إنجازات تستحق الاحتفاء": "Achievements worth celebrating",
+  "تعذر تحميل الشهادات.": "Unable to load certificates.",
+  "لا توجد شهادات معتمدة لأبنائك بعد.": "No approved certificates for your children yet.",
 };
