@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { Award, BookOpen, CalendarDays, ChevronLeft, Flag, Medal, Plus, RefreshCw, Repeat, ShieldCheck, Star, Target, Trophy, Users } from "lucide-react";
+import { Award, BookOpen, CalendarDays, Flag, Medal, Plus, RefreshCw, Repeat, ShieldCheck, Star, Target, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,10 @@ const kinds = [
 type Race = {id:string;title:string;kind:string;scope:string;startsOn:string;endsOn:string;status:string;winnerCount:number};
 type Workspace = {races:Race[];classes:{id:string;name:string;categoryId:string|null}[];categories:{id:string;name:string}[];canSchool:boolean;canCreate:boolean};
 const empty:Workspace={races:[],classes:[],categories:[],canSchool:false,canCreate:false};
-const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const today=()=>{
+ const parts=new Intl.DateTimeFormat("en",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+ return ["year","month","day"].map(type=>parts.find(part=>part.type===type)?.value??"").join("-");
+};
 export default function ExcellenceRaces(){
  const {school,user}=useAuth(); const {locale,direction}=useLocale(); const ar=locale==="ar";
  const tr=(a:string,b:string)=>ar?a:b;
@@ -41,7 +44,7 @@ export default function ExcellenceRaces(){
  },[school?.id,user?.id]);
  useEffect(()=>{void load();},[load]);
  const submit=async()=>{
-  if(!school?.id||saving||status!=="ready"||!workspace.canCreate||!title.trim()||!goal.trim()||starts>ends||(scope!=="school"&&!target))return;
+  if(!school?.id||saving||status!=="ready"||!workspace.canCreate||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target))return;
   setSaving(true);setMessage("");
   try {
    const {error}=await getSupabaseClient().rpc("create_excellence_race",{
@@ -86,7 +89,7 @@ export default function ExcellenceRaces(){
    <label className="flex gap-2 text-sm"><input type="checkbox" checked={participation} onChange={e=>setParticipation(e.target.checked)}/>{tr("شهادات مشاركة إضافية","Additional participation certificates")}</label>
    <p className="text-xs text-muted-foreground">{tr("تُنشأ شهادات الفائزين بعد اعتماد النتائج. قواعد التقييم تُثبت قبل إطلاق السباق.","Winner certificates are issued after final approval. Scoring rules are fixed before launch.")}</p>
    {message&&<p role="alert" className="text-sm text-red-700">{message}</p>}
-   <Button disabled={saving||!title.trim()||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target)} onClick={()=>void submit()}>{tr("حفظ مسودة السباق","Save draft")}</Button>
+   <Button disabled={saving||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target)} onClick={()=>void submit()}>{tr("حفظ مسودة السباق","Save draft")}</Button>
   </Card>}
   {status==="ready"&&tab==="awards"&&<Card className="p-6 text-center"><Award size={42} className="mx-auto mb-3 text-amber-600"/><h2 className="font-bold">{tr("أرشيف التتويج والشهادات","Awards and certificates")}</h2><p className="mt-2 text-sm text-muted-foreground">{tr("إصدار الشهادات وربط النتائج قيد التطوير. لا تصدر شهادات قبل اعتماد نتائج حقيقية.","Certificate issuance and results are under development. No certificates are issued before verified results.")}</p></Card>}
  </div>;
