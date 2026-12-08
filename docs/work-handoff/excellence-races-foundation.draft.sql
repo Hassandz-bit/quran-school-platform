@@ -380,7 +380,7 @@ begin
   v_notification:=public.create_learning_follow_up_notification(r.school_id,v_student.branch_id,v_student.class_id,
   g.guardian_profile_id,c.student_id,'guardians','excellence_certificate','تهنئة من سباق المتميزين',
   left('نبارك لتلميذكم '||c.student_name||' '||case when c.award_kind='winner' then 'حصوله على المركز '||c.awarded_rank::text else 'مشاركته' end||' في مسابقة '||c.race_title||'. صدرت شهادة باسمه لدى المدرسة.',700),
-  '/parent/notifications','excellence_certificate',c.id);
+  '/parent/excellence-certificates','excellence_certificate',c.id);
   if v_notification is not null then n:=n+1;end if;
  end loop;
  insert into excellence_private.events(race_id,actor_id,event_type,details)
@@ -418,6 +418,30 @@ end;
 $$;
 revoke all on function public.get_excellence_badges(uuid) from public,anon,authenticated;
 grant execute on function public.get_excellence_badges(uuid) to authenticated;
+
+-- Guardian read-only certificate archive. The current active relationship,
+-- not a historical notification or browser-supplied student ID, grants access.
+create function public.get_my_excellence_certificates()
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
+begin
+ if auth.uid() is null or not public.current_profile_is_active() then
+  raise exception using errcode='42501',message='EXCELLENCE_ACCESS_REQUIRED';
+ end if;
+ select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'studentName',c.student_name,
+ 'schoolName',c.school_name,'raceTitle',c.race_title,'kind',c.competition_kind,
+ 'award',c.award_kind,'rank',c.awarded_rank,'issuedAt',c.issued_at)
+ order by c.issued_at desc,c.id),'[]'::jsonb) into result
+ from excellence_private.certificates c
+ join excellence_private.races r on r.id=c.race_id and r.status='completed'
+ where exists(select 1 from public.student_guardians sg
+ where sg.school_id=r.school_id and sg.student_id=c.student_id
+ and sg.guardian_profile_id=auth.uid() and sg.status='active');
+ return result;
+end;
+$$;
+revoke all on function public.get_my_excellence_certificates() from public,anon,authenticated;
+grant execute on function public.get_my_excellence_certificates() to authenticated;
 
 -- Review gates: integration with academic evidence, per-kind scoring rules,
 -- eligible exclusions, category comparability, guardian isolation, certificate
