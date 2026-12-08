@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Archive,
+  Trophy,
   Bell,
   BriefcaseBusiness,
   BookOpen,
@@ -20,6 +21,7 @@ import {
   UserRoundCheck,
   Users,
 } from "lucide-react";
+import { isPaperWebAvailable } from "./paper-web-only";
 import { translate, type AppLocale } from "./locale.ts";
 
 export type AppNavigationInput = {
@@ -39,6 +41,7 @@ export type AppNavigationItem = {
     | "students"
     | "teachers"
     | "classes"
+    | "excellence"
     | "attendance"
     | "memorization"
     | "teacher-recitation"
@@ -153,6 +156,7 @@ export function getAppNavigation({
           },
         ]
       : []),
+    ...(isPaperWebAvailable() && (isSchoolAdmin || roles.has("teacher")) ? [{id:"excellence" as const,label:locale==="ar"?"سباق المتميزين":"Race of excellence",path:"/excellence",group:"learning" as const,icon:Trophy}] : []),
     ...(teacherOnly ? [
       { id: "teacher-recitation" as const, label: locale === "ar" ? "التسميع الجديد" : "New recitation", path: "/memorization/recitation", group: "learning" as const, icon: Mic },
       { id: "teacher-revision" as const, label: locale === "ar" ? "المراجعة" : "Revision", path: "/memorization/revision", group: "learning" as const, icon: Repeat },
