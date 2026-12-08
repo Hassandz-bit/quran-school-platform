@@ -18,6 +18,7 @@ const kinds = [
  {id:"surah",ar:"إنجاز سورة",en:"Surah completion",icon:Star,style:"bg-rose-50 text-rose-800"},
 ] as const;
 type Race = {id:string;title:string;kind:string;scope:string;startsOn:string;endsOn:string;status:string;winnerCount:number};
+type EarnedBadge={studentId:string;name:string;kind:string;wins:number;bestRank:number};
 type Workspace = {races:Race[];classes:{id:string;name:string;categoryId:string|null}[];categories:{id:string;name:string}[];canSchool:boolean;canCreate:boolean};
 const empty:Workspace={races:[],classes:[],categories:[],canSchool:false,canCreate:false};
 const today=()=>{
@@ -29,7 +30,8 @@ export default function ExcellenceRaces(){
  const tr=(a:string,b:string)=>ar?a:b;
  const [workspace,setWorkspace]=useState<Workspace>(empty);
  const [status,setStatus]=useState<"loading"|"ready"|"error">("loading");
- const [tab,setTab]=useState<"races"|"create"|"awards">("races");
+ const [tab,setTab]=useState<"races"|"create"|"awards"|"badges">("races");
+ const [badges,setBadges]=useState<EarnedBadge[]>([]);const [badgeStatus,setBadgeStatus]=useState<"loading"|"ready"|"error">("loading");
  const [filter,setFilter]=useState("all");
  const [selectedRaceId,setSelectedRaceId]=useState<string|null>(null);
  const [title,setTitle]=useState(""); const [kind,setKind]=useState<string>("hifz");
@@ -50,6 +52,12 @@ export default function ExcellenceRaces(){
    setWorkspace(data as Workspace);setStatus("ready");
  },[school?.id,user?.id]);
  useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+   if(tab!=="badges"||!school?.id||!user?.id)return;
+   let active=true;setBadgeStatus("loading");setBadges([]);
+   void (async()=>{try{const {data,error}=await getSupabaseClient().rpc("get_excellence_badges",{target_school_id:school.id});if(error||!Array.isArray(data))throw error??new Error("invalid");if(active){setBadges(data as EarnedBadge[]);setBadgeStatus("ready");}}catch{if(active)setBadgeStatus("error");}})();
+   return ()=>{active=false;};
+ },[tab,school?.id,user?.id]);
  const submit=async()=>{
   if(!school?.id||saving||status!=="ready"||!workspace.canCreate||!validRange||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target))return;
   setSaving(true);setMessage("");
@@ -76,14 +84,14 @@ export default function ExcellenceRaces(){
    <p className="mt-2 max-w-xl text-sm leading-7 text-emerald-50">{tr("نتنافس في الخير، ونحتفي بالتقدم والإتقان والمواظبة. مسابقات عادلة لكل حلقة وفئة.","Celebrate progress, mastery and commitment through fair competitions.")}</p>
    {status==="ready"&&workspace.canCreate&&<Button className="mt-4 bg-amber-100 text-emerald-950 hover:bg-amber-200" onClick={()=>setTab("create")}><Plus size={18}/>{tr("إنشاء سباق","Create race")}</Button>}</div>
   </section>
-  <div className="flex flex-wrap gap-2">{([["races","المسابقات","Races",Flag],["create","إنشاء سباق","Create",Plus],["awards","التتويج والشهادات","Awards",Award]] as const).filter(([id])=>id!=="create"||workspace.canCreate).map(([id,a,b,Icon])=><Button key={id} variant={tab===id?"default":"outline"} onClick={()=>setTab(id)}><Icon size={17}/>{tr(a,b)}</Button>)}</div>
+  <div className="flex flex-wrap gap-2">{([["races","المسابقات","Races",Flag],["create","إنشاء سباق","Create",Plus],["badges","شارات التميز","Badges",Medal],["awards","التتويج والشهادات","Awards",Award]] as const).filter(([id])=>id!=="create"||workspace.canCreate).map(([id,a,b,Icon])=><Button key={id} variant={tab===id?"default":"outline"} onClick={()=>setTab(id)}><Icon size={17}/>{tr(a,b)}</Button>)}</div>
   {status==="loading"&&<p role="status" className="text-sm text-muted-foreground">{tr("جارٍ تحميل المسابقات…","Loading races…")}</p>}
   {status==="error"&&<Card className="p-4 text-sm"><p role="alert">{tr("تعذر تحميل بوابة المسابقات. الخدمة غير متاحة أو الصلاحيات غير كافية.","The race service is unavailable or access is denied.")}</p><Button className="mt-3" variant="outline" onClick={()=>void load()}><RefreshCw size={16}/>{tr("إعادة المحاولة","Retry")}</Button></Card>}
   {status==="ready"&&tab==="races"&&<>
    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{([["active","سباقات جارية","Active",Trophy],["scheduled","سباقات قادمة","Upcoming",CalendarDays],["completed","سباقات مكتملة","Completed",Medal],["draft","مسودات","Drafts",Target]] as const).map(([id,a,b,Icon])=><Card key={id} className="p-4"><Icon className="mb-2 text-emerald-700" size={22}/><div className="text-2xl font-bold">{workspace.races.filter(r=>r.status===id).length}</div><div className="text-xs text-muted-foreground">{tr(a,b)}</div></Card>)}</div>
    <h2 className="text-lg font-bold">{tr("مجالات التميز","Areas of excellence")}</h2>
    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{kinds.map(k=><div key={k.id} className={"flex items-center gap-3 rounded-2xl p-4 "+k.style}><k.icon size={23}/><span className="font-semibold text-sm">{tr(k.ar,k.en)}</span></div>)}</div>
-   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{tr("سجل المسابقات","Competitions")}</h2><select aria-label={tr("حالة السباق","Race status")} className="rounded-lg border bg-background p-2" value={filter} onChange={e=>setFilter(e.target.value)}>{[["all","الكل","All"],["active","جارية","Active"],["scheduled","قادمة","Upcoming"],["completed","مكتملة","Completed"],["review","بانتظار الاعتماد","Awaiting approval"],["draft","مسودة","Draft"]].map(([id,a,b])=><option key={id} value={id}>{tr(a,b)}</option>)}</select></div>
+   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{tr("سجل المسابقات","Competitions")}</h2><select aria-label={tr("حالة السباق","Race status")} className="rounded-lg border bg-background p-2" value={filter} onChange={e=>setFilter(e.target.value)}>{[["all","الكل","All"],["active","جارية","Active"],["scheduled","قادمة","Upcoming"],["completed","مكتملة","Completed"],["review","بانتظار الاعتماد","Awaiting approval"],["cancelled","ملغاة","Cancelled"],["draft","مسودة","Draft"]].map(([id,a,b])=><option key={id} value={id}>{tr(a,b)}</option>)}</select></div>
    {filtered.length===0?<Card className="p-8 text-center"><Flag className="mx-auto mb-3 text-emerald-700"/><p>{tr("لا توجد مسابقات في هذا القسم بعد.","No competitions yet.")}</p></Card>:filtered.map(r=><Card key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-bold">{r.title}</p><p className="text-xs text-muted-foreground">{tr(kinds.find(k=>k.id===r.kind)?.ar??r.kind,kinds.find(k=>k.id===r.kind)?.en??r.kind)} · {r.startsOn} — {r.endsOn}</p></div><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-800">{tr(r.scope==="class"?"الحلقة":r.scope==="category"?"الفئة":"المدرسة",r.scope)}</span><Button variant="outline" size="sm" onClick={()=>setSelectedRaceId(r.id)}>{tr("فتح السباق","Open race")}</Button></Card>)}
   </>}
   {status==="ready"&&tab==="create"&&workspace.canCreate&&<Card className="space-y-4 p-4 sm:p-6">
@@ -101,6 +109,7 @@ export default function ExcellenceRaces(){
    {message&&<p role="alert" className="text-sm text-red-700">{message}</p>}
    <Button disabled={saving||!validRange||title.trim().length<2||!goal.trim()||!starts||!ends||starts>ends||(scope!=="school"&&!target)} onClick={()=>void submit()}>{tr("حفظ مسودة السباق","Save draft")}</Button>
   </Card>}
+  {status==="ready"&&tab==="badges"&&<div className="space-y-4"><h2 className="text-lg font-bold">{tr("شارات الإنجاز المكتسبة","Earned achievement badges")}</h2><p className="text-sm text-muted-foreground">{tr("شارات مبنية على نتائج المسابقات المعتمدة فقط، دون نقاط وهمية.","Badges reflect finalized competition results only.")}</p>{badgeStatus==="loading"?<p role="status">{tr("جارٍ التحميل…","Loading…")}</p>:badgeStatus==="error"?<p role="alert">{tr("تعذر تحميل الشارات.","Unable to load badges.")}</p>:badges.length===0?<Card className="p-6 text-center">{tr("لم تُكتسب شارات بعد.","No earned badges yet.")}</Card>:<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{badges.map(b=>{const k=kinds.find(item=>item.id===b.kind);const Icon=k?.icon??Award;return <Card key={b.studentId+":"+b.kind} className="space-y-2 p-4"><div className={"inline-flex rounded-2xl p-3 "+(k?.style??"bg-amber-50 text-amber-800")}><Icon size={28}/></div><p className="font-bold">{b.name}</p><p className="text-sm">{k?tr(k.ar,k.en):b.kind}</p><p className="text-xs text-muted-foreground">{tr("مرات التتويج","Awards")}: {b.wins} · {tr("أفضل مركز","Best rank")}: {b.bestRank}</p></Card>;})}</div>}</div>}
   {status==="ready"&&tab==="awards"&&<Card className="space-y-3 p-6"><Award size={42} className="mx-auto text-amber-600"/><h2 className="text-center font-bold">{tr("أرشيف التتويج والشهادات","Awards and certificates")}</h2>{workspace.races.filter(r=>r.status==="completed").length===0?<p className="text-center text-sm text-muted-foreground">{tr("لا توجد مسابقات معتمدة بعد.","No finalized competitions yet.")}</p>:workspace.races.filter(r=>r.status==="completed").map(r=><div key={r.id} className="flex items-center justify-between gap-2 rounded-xl border p-3"><span>{r.title}</span><Button size="sm" variant="outline" onClick={()=>setSelectedRaceId(r.id)}>{tr("عرض الشهادات","View certificates")}</Button></div>)}</Card>}
  </div>;
 }
