@@ -13,6 +13,7 @@ create table excellence_private.races (
  class_id uuid references public.classes(id),
  category_id uuid references public.class_categories(id),
  starts_on date not null, ends_on date not null,
+ target_surah smallint, target_ayah_start smallint, target_ayah_end smallint,
  goal text not null check(char_length(btrim(goal)) between 1 and 1000),
  winner_count integer not null check(winner_count in (1,3,5,10)),
  participation boolean not null default false,
@@ -85,9 +86,10 @@ grant execute on function public.get_excellence_workspace(uuid) to authenticated
 
 create function public.create_excellence_race(
  target_school_id uuid,target_title text,target_kind text,target_scope text,target_scope_id uuid,
- target_starts_on date,target_ends_on date,target_goal text,target_winner_count integer,target_participation boolean
+ target_starts_on date,target_ends_on date,target_goal text,target_winner_count integer,target_participation boolean,
+ target_surah integer,target_ayah_start integer,target_ayah_end integer
 ) returns uuid language plpgsql security definer set search_path='' as $$
-declare v_admin boolean; v_id uuid;
+declare v_admin boolean; v_id uuid; v_counts integer[]:=array[7,285,200,175,122,167,206,76,130,109,121,111,44,54,99,128,110,105,99,134,111,76,119,62,77,226,95,88,69,59,33,30,73,54,46,82,182,86,72,84,53,50,89,56,36,34,39,29,18,45,60,47,61,55,77,99,28,21,24,13,14,11,11,18,12,12,31,52,52,44,30,28,18,55,39,31,50,40,45,42,29,19,36,25,22,17,19,26,32,20,15,21,11,8,8,20,5,8,9,11,10,8,3,9,5,5,6,3,6,3,5,4,5,6];
 begin
  v_admin:=excellence_private.school_manager(target_school_id);
  if auth.uid() is null or not public.current_profile_is_active()
@@ -104,16 +106,25 @@ begin
  or target_ends_on<target_starts_on or target_ends_on-target_starts_on>366
  then raise exception using errcode='22023',message='EXCELLENCE_DATES_INVALID';end if;
  if not private.school_subscription_can_operate(target_school_id) then raise exception using errcode='42501',message='SCHOOL_SUBSCRIPTION_READ_ONLY';end if;
- insert into excellence_private.races(school_id,organizer_id,organizer_role,title,kind,scope,class_id,category_id,starts_on,ends_on,goal,winner_count,participation)
+ if target_kind in ('hifz','revision','recitation','surah') then
+  if target_surah is null or target_surah not between 1 and 114
+   or target_ayah_start is null or target_ayah_end is null
+   or target_ayah_start<1 or target_ayah_end<target_ayah_start or target_ayah_end>v_counts[target_surah]
+   or (target_kind='surah' and (target_ayah_start<>1 or target_ayah_end<>v_counts[target_surah]))
+  then raise exception using errcode='22023',message='EXCELLENCE_QURAN_TARGET_INVALID';end if;
+ elsif target_surah is not null or target_ayah_start is not null or target_ayah_end is not null then
+  raise exception using errcode='22023',message='EXCELLENCE_QURAN_TARGET_INVALID';
+ end if;
+ insert into excellence_private.races(school_id,organizer_id,organizer_role,title,kind,scope,class_id,category_id,starts_on,ends_on,goal,winner_count,participation,target_surah,target_ayah_start,target_ayah_end)
  values(target_school_id,auth.uid(),case when v_admin then 'school_admin' else 'teacher' end,btrim(target_title),target_kind,target_scope,
  case when target_scope='class' then target_scope_id end,case when target_scope='category' then target_scope_id end,
- target_starts_on,target_ends_on,btrim(target_goal),target_winner_count,coalesce(target_participation,false))
+ target_starts_on,target_ends_on,btrim(target_goal),target_winner_count,coalesce(target_participation,false),target_surah,target_ayah_start,target_ayah_end)
  returning id into v_id;
  return v_id;
 end;
 $$;
-revoke all on function public.create_excellence_race(uuid,text,text,text,uuid,date,date,text,integer,boolean) from public,anon,authenticated;
-grant execute on function public.create_excellence_race(uuid,text,text,text,uuid,date,date,text,integer,boolean) to authenticated;
+revoke all on function public.create_excellence_race(uuid,text,text,text,uuid,date,date,text,integer,boolean,integer,integer,integer) from public,anon,authenticated;
+grant execute on function public.create_excellence_race(uuid,text,text,text,uuid,date,date,text,integer,boolean,integer,integer,integer) to authenticated;
 
 -- Supervised judging foundation. Separate competition results from ordinary
 -- academic grades. Automatic academic-record evidence is a later integration.
@@ -302,6 +313,52 @@ end;
 $;
 revoke all on function public.cancel_excellence_race(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.cancel_excellence_race(uuid,uuid,text) to authenticated;
+
+-- Evidence preview: for each verse, use the latest explicitly recorded
+-- evaluation in the frozen class, period and target. Repeated/overlapping
+-- passages never count twice. Missing coverage is displayed, not fabricated.
+create function public.suggest_excellence_quran_score(target_school_id uuid,target_race_id uuid,target_student_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $
+declare r excellence_private.races%rowtype; p excellence_private.participants%rowtype; result jsonb;
+begin
+ select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id;
+ if not found or not coalesce(excellence_private.can_manage_race(r),false) then
+  raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
+ if r.status not in ('scheduled','active') or r.kind not in ('hifz','revision','recitation','surah') or r.target_surah is null then
+  raise exception using errcode='22023',message='EXCELLENCE_EVIDENCE_UNAVAILABLE';end if;
+ select * into p from excellence_private.participants where race_id=r.id and student_id=target_student_id;
+ if not found then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
+ with verses as (
+  select generate_series(r.target_ayah_start::integer,r.target_ayah_end::integer) as ayah
+ ), latest as (
+  select v.ayah,m.id,m.rating,m.recitation_result
+  from verses v left join lateral (
+   select q.id,q.rating,q.recitation_result from public.memorization_records q
+   where q.school_id=r.school_id and q.class_id=p.class_id and q.student_id=p.student_id
+   and q.record_date between r.starts_on and least(r.ends_on,(statement_timestamp() at time zone 'Africa/Algiers')::date)
+   and q.surah_number=r.target_surah and v.ayah between q.ayah_start and q.ayah_end
+   and ((r.kind='revision' and q.session_type in ('near_revision','distant_revision') and q.recitation_result in ('revised','not_revised'))
+     or (r.kind in ('hifz','surah') and q.session_type='new_memorization' and q.recitation_result in ('memorized','not_memorized'))
+     or (r.kind='recitation' and q.session_type='new_hifz' and q.recitation_result in ('memorized','not_memorized')))
+   order by q.record_date desc,q.updated_at desc,q.id desc limit 1
+  ) m on true
+ ), stats as (
+  select count(*)::integer total,count(id)::integer observed,
+  count(*) filter(where recitation_result in ('memorized','revised'))::integer achieved,
+  round(avg(case when recitation_result in ('not_memorized','not_revised') then 0
+  when rating=5 then 100 when rating=4 then 80 when rating in (2,3) then 50 when rating=1 then 0 end))::integer quality,
+  coalesce(jsonb_agg(distinct id) filter(where id is not null),'[]'::jsonb) source_ids
+  from latest
+ )
+ select jsonb_build_object('total',total,'observed',observed,'achieved',achieved,
+ 'quality',quality,'completion',case when observed=total then round(100.0*achieved/total)::integer end,
+ 'sourceIds',source_ids,'surah',r.target_surah,'fromAyah',r.target_ayah_start,'toAyah',r.target_ayah_end)
+ into result from stats;
+ return result;
+end;
+$;
+revoke all on function public.suggest_excellence_quran_score(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.suggest_excellence_quran_score(uuid,uuid,uuid) to authenticated;
 
 -- Review gates: integration with academic evidence, per-kind scoring rules,
 -- eligible exclusions, category comparability, guardian isolation, certificate
