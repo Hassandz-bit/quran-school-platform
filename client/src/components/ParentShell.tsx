@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { Award, Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { isPaperWebAvailable } from "@/lib/paper-web-only";
 import { useLocation } from "wouter";
 import PreferencesDialog from "@/components/PreferencesDialog";
 import { useAuth } from "@/contexts/AuthContext";
@@ -160,6 +161,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
       </div>)}
     </>}
     <div className="my-3 border-t border-white/20" />
+    {isPaperWebAvailable() && navButton(locale==="ar"?"شهادات أبنائي":"My children's certificates", Award, location === "/parent/excellence-certificates", () => navigate("/parent/excellence-certificates"), compact)}
     {navButton(t("parent.notifications"), Bell, location === "/parent/notifications", () => navigate("/parent/notifications"), compact, unreadCount)}
   </nav>;
 
