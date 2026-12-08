@@ -360,6 +360,65 @@ $;
 revoke all on function public.suggest_excellence_quran_score(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.suggest_excellence_quran_score(uuid,uuid,uuid) to authenticated;
 
+-- Notify only currently linked, active guardians; no student notifications.
+-- Explicit send action, repeat calls cannot create duplicate inbox entries.
+create function public.notify_excellence_certificate(target_school_id uuid,target_certificate_id uuid)
+returns integer language plpgsql security definer set search_path='' as $
+declare r excellence_private.races%rowtype; c excellence_private.certificates%rowtype; g record; n integer:=0; v_notification uuid; v_student public.students%rowtype;
+begin
+ select cert.* into c from excellence_private.certificates cert join excellence_private.races race on race.id=cert.race_id
+ where cert.id=target_certificate_id and race.school_id=target_school_id;
+ if not found then raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
+ r:=excellence_private.lock_race(target_school_id,c.race_id);
+ if r.status<>'completed' then raise exception using errcode='22023',message='EXCELLENCE_FINALIZE_INVALID';end if;
+ select * into v_student from public.students where school_id=r.school_id and id=c.student_id;
+ if not found then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
+ for g in select distinct sg.guardian_profile_id from public.student_guardians sg
+ join public.profiles p on p.id=sg.guardian_profile_id and p.status='active'
+ where sg.school_id=r.school_id and sg.student_id=c.student_id and sg.status='active'
+ loop
+  v_notification:=public.create_learning_follow_up_notification(r.school_id,v_student.branch_id,v_student.class_id,
+  g.guardian_profile_id,c.student_id,'guardians','excellence_certificate','تهنئة من سباق المتميزين',
+  left('نبارك لتلميذكم '||c.student_name||' '||case when c.award_kind='winner' then 'حصوله على المركز '||c.awarded_rank::text else 'مشاركته' end||' في مسابقة '||c.race_title||'. صدرت شهادة باسمه لدى المدرسة.',700),
+  '/parent/notifications','excellence_certificate',c.id);
+  if v_notification is not null then n:=n+1;end if;
+ end loop;
+ insert into excellence_private.events(race_id,actor_id,event_type,details)
+ values(r.id,auth.uid(),'notify_certificate',jsonb_build_object('certificateId',c.id,'newNotifications',n));
+ return n;
+end;
+$;
+revoke all on function public.notify_excellence_certificate(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.notify_excellence_certificate(uuid,uuid) to authenticated;
+
+-- Earned badges derive solely from finalized winner certificates. No free-form
+-- awards, cumulative point inflation, or fabricated participant achievements.
+create function public.get_excellence_badges(target_school_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $
+declare v_admin boolean; result jsonb;
+begin
+ if auth.uid() is null or not public.current_profile_is_active() or not public.is_active_school_member(target_school_id)
+ then raise exception using errcode='42501',message='EXCELLENCE_ACCESS_REQUIRED';end if;
+ v_admin:=excellence_private.school_manager(target_school_id);
+ if not v_admin and not exists(select 1 from public.classes cl where cl.school_id=target_school_id and excellence_private.owns_class(cl.school_id,cl.id))
+ then raise exception using errcode='42501',message='EXCELLENCE_ACCESS_REQUIRED';end if;
+ select coalesce(jsonb_agg(jsonb_build_object('studentId',b.student_id,'name',b.student_name,
+ 'kind',b.competition_kind,'wins',b.wins,'bestRank',b.best_rank) order by b.wins desc,b.student_name),'[]'::jsonb)
+ into result from (
+ select c.student_id,max(c.student_name) student_name,c.competition_kind,count(*) wins,min(c.awarded_rank) best_rank
+ from excellence_private.certificates c
+ join excellence_private.races r on r.id=c.race_id and r.status='completed'
+ join excellence_private.participants p on p.race_id=c.race_id and p.student_id=c.student_id
+ where r.school_id=target_school_id and c.award_kind='winner'
+ and (v_admin or excellence_private.owns_class(r.school_id,p.class_id))
+ group by c.student_id,c.competition_kind
+ ) b;
+ return result;
+end;
+$;
+revoke all on function public.get_excellence_badges(uuid) from public,anon,authenticated;
+grant execute on function public.get_excellence_badges(uuid) to authenticated;
+
 -- Review gates: integration with academic evidence, per-kind scoring rules,
 -- eligible exclusions, category comparability, guardian isolation, certificate
 -- revocation and verification, cancellation, and isolated behavior tests.
