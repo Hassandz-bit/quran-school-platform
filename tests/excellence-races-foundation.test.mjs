@@ -41,3 +41,8 @@ test("certificate notification uses active guardian relation and existing dedupl
  assert.match(sql,/'excellence_certificate',c\.id/);
  assert.match(detail,/notify_excellence_certificate/);
 });
+
+test("review SQL contains paired dollar-quoted function bodies",()=>{
+ assert.doesNotMatch(sql,/\bas \$(?=\r?\n)|^\$;$/gm);
+ assert.equal((sql.match(/\bas \$\$(?=\r?\n)/g)||[]).length,(sql.match(/^\$\$;$/gm)||[]).length);
+});
