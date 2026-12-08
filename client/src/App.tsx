@@ -75,6 +75,7 @@ const GuardianBulkImport = lazy(() => import("./pages/GuardianBulkImport"));
 const Registrations = lazy(() => import("./pages/Registrations"));
 const Documents = lazy(() => import("./pages/Documents"));
 const ExcellenceRaces = lazy(() => import("./pages/ExcellenceRaces"));
+const ParentExcellenceCertificates = lazy(() => import("./pages/ParentExcellenceCertificates"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Student360 = lazy(() => import("./pages/Student360"));
 const StudentBulkImport = lazy(() => import("./pages/StudentBulkImport"));
@@ -231,6 +232,9 @@ function Router() {
           <Suspense fallback={<AcceptInvitePageFallback />}>
             <AcceptGuardianInvite />
           </Suspense>
+        </Route>
+        <Route path="/parent/excellence-certificates">
+          {isPaperWebAvailable() ? <ParentRoute><ParentShell><Suspense fallback={<NotificationsPageFallback />}><ParentExcellenceCertificates key={user?.id??"anonymous"} /></Suspense></ParentShell></ParentRoute> : <Redirect to="/parent" />}
         </Route>
         <Route path="/parent/notifications">
           <ParentRoute>
