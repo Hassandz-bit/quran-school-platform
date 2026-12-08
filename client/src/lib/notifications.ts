@@ -132,8 +132,8 @@ export async function fetchUnreadNotificationCount(
   const { data, error } = await client.rpc("get_my_unread_notification_count", {
     target_context: context,
   });
-  if (error) return 0;
-  return typeof data === "number" && Number.isFinite(data) ? data : 0;
+  if (error) throw error;
+  return typeof data === "number" && Number.isFinite(data) ? Math.max(0, data) : 0;
 }
 
 export async function markNotificationRead(
