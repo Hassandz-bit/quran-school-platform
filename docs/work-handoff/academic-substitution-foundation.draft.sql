@@ -304,6 +304,115 @@ $;
 revoke all on function public.get_academic_substitution_workspace(uuid,uuid,date) from public,anon,authenticated;
 grant execute on function public.get_academic_substitution_workspace(uuid,uuid,date) to authenticated;
 
+-- Date-aware mutation boundary for attendance and memorization. This is
+-- deliberately separate from the existing class-level read/scope helpers.
+-- No administrative permission by itself is sufficient for this predicate.
+create function academic_private.can_write_academic_session(
+ p_school uuid,p_branch uuid,p_class uuid,p_date date,p_action text,
+ p_teacher uuid default null
+) returns boolean language sql stable security definer set search_path='' as $
+ select auth.uid() is not null and public.current_profile_is_active()
+ and p_date is not null and p_action in ('attendance','memorization')
+ and exists (select 1 from public.classes c
+  where c.school_id=p_school and c.branch_id=p_branch and c.id=p_class and c.status='active')
+ and (
+  exists (
+   select 1 from public.school_memberships m
+   join public.membership_roles mr on mr.school_id=m.school_id and mr.membership_id=m.id
+   join public.roles r on r.school_id=mr.school_id and r.id=mr.role_id and r.status='active' and r.code='teacher'
+   join public.role_permissions rp on rp.school_id=r.school_id and rp.role_id=r.id
+   join public.permissions perm on perm.id=rp.permission_id and perm.code=p_action||'.manage'
+   join public.teachers t on t.school_id=m.school_id and t.branch_id=p_branch
+      and t.profile_id=m.profile_id and t.status='active'
+   join public.class_teachers ct on ct.school_id=t.school_id and ct.branch_id=t.branch_id
+      and ct.teacher_id=t.id and ct.class_id=p_class and ct.status='active'
+   where m.school_id=p_school and m.profile_id=auth.uid() and m.status='active'
+      and (mr.branch_id is null or mr.branch_id=p_branch)
+      and (p_teacher is null or p_teacher=t.id)
+      and not exists (
+       select 1 from academic_private.substitutions s
+       join public.staff_attendance_records a on a.id=s.absence_record_id
+         and a.school_id=s.school_id and a.branch_id=s.branch_id
+         and a.teacher_id=s.absent_teacher_id and a.attendance_date=s.session_date
+         and a.payee_kind='teacher' and a.status in ('absent','leave')
+       where s.school_id=p_school and s.branch_id=p_branch and s.class_id=p_class
+        and s.session_date=p_date and s.absent_teacher_id=t.id and s.revoked_at is null
+        and ((p_action='attendance' and s.allow_attendance) or
+             (p_action='memorization' and s.allow_memorization))
+      )
+  )
+  or exists (select 1 from academic_private.substitutions s
+    where s.id=academic_private.active_substitution(p_school,p_branch,p_class,p_date,p_action)
+      and (p_teacher is null or p_teacher=s.absent_teacher_id))
+ )
+$;
+revoke all on function academic_private.can_write_academic_session(uuid,uuid,uuid,date,text,uuid) from public,anon,authenticated;
+
+-- Use an AFTER trigger so existing BEFORE triggers have already resolved
+-- canonical scope/identity fields. Failure rolls back the entire mutation,
+-- including notifications and audit, even through SECURITY DEFINER RPCs.
+create function academic_private.enforce_academic_session_write()
+returns trigger language plpgsql security definer set search_path='' as $
+declare
+ old_row jsonb;
+ new_row jsonb;
+ row_value jsonb;
+ v_school uuid;
+ v_branch uuid;
+ v_class uuid;
+ v_date date;
+ v_teacher uuid;
+ v_action text;
+begin
+ -- No implicit bypass for missing auth.uid(), including service-role calls.
+ -- Legitimate system jobs must be separately reviewed before deployment.
+ if tg_op<>'INSERT' then old_row:=to_jsonb(old); end if;
+ if tg_op<>'DELETE' then new_row:=to_jsonb(new); end if;
+ foreach row_value in array array[old_row,new_row] loop
+  if row_value is null then continue; end if;
+  v_school:=(row_value->>'school_id')::uuid;
+  v_branch:=(row_value->>'branch_id')::uuid;
+  v_class:=(row_value->>'class_id')::uuid;
+  v_teacher:=null;
+  if tg_table_name='attendance_sessions' then
+   v_action:='attendance'; v_date:=(row_value->>'session_date')::date;
+  elsif tg_table_name='attendance_records' then
+   v_action:='attendance';
+   select session_date into v_date from public.attendance_sessions
+     where id=(row_value->>'session_id')::uuid and school_id=v_school
+       and branch_id=v_branch and class_id=v_class;
+  elsif tg_table_name='memorization_records' then
+   v_action:='memorization'; v_date:=(row_value->>'record_date')::date;
+   v_teacher:=(row_value->>'teacher_id')::uuid;
+  elsif tg_table_name='memorization_follow_up_notes' then
+   v_action:='memorization'; v_date:=(row_value->>'observed_on')::date;
+   v_teacher:=(row_value->>'teacher_id')::uuid;
+  else
+   raise exception using errcode='42501',message='ACADEMIC_WRITE_SCOPE_UNKNOWN';
+  end if;
+  if not coalesce(academic_private.can_write_academic_session(
+     v_school,v_branch,v_class,v_date,v_action,v_teacher),false) then
+    raise exception using errcode='42501',message='ACADEMIC_SUBSTITUTION_REQUIRED';
+  end if;
+ end loop;
+ return null;
+end;
+$;
+revoke all on function academic_private.enforce_academic_session_write() from public,anon,authenticated;
+
+-- Install only in isolated integration tests until existing RLS, teacher
+-- identity preparation, class/student roster discovery, follow-up APIs,
+-- correction workflow and legitimate system jobs are adapted. These guards
+-- would otherwise reject some valid substitute operations.
+create trigger academic_attendance_session_guard after insert or update or delete on public.attendance_sessions
+ for each row execute function academic_private.enforce_academic_session_write();
+create trigger academic_attendance_record_guard after insert or update or delete on public.attendance_records
+ for each row execute function academic_private.enforce_academic_session_write();
+create trigger academic_memorization_record_guard after insert or update or delete on public.memorization_records
+ for each row execute function academic_private.enforce_academic_session_write();
+create trigger academic_memorization_follow_up_guard after insert or update or delete on public.memorization_follow_up_notes
+ for each row execute function academic_private.enforce_academic_session_write();
+
 -- Remaining gates: weekday/timetable verification, session-level absence,
 -- substitute profile status and overlapping regular teaching assignments,
 -- protected mutation integration, append-only academic grant audit, list/UI,
