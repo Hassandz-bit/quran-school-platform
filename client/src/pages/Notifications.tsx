@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import NotificationComposerDialog from "@/components/NotificationComposerDialog";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import {
   fetchMyNotificationSenderSchools,
-  fetchMyNotificationContexts,
   fetchMyNotifications,
   markNotificationRead,
   type AppNotification,
@@ -42,6 +42,7 @@ function formatDate(value: string, locale: "ar" | "en"): string {
 export default function Notifications() {
   const { locale, direction } = useLocale();
   const en = locale === "en";
+  const { activeRoleCodes, isSchoolAdmin, user, school } = useAuth();
   const [location, setLocation] = useLocation();
   const parentMode = location.startsWith("/parent/");
   const teacherMode = location.startsWith("/teacher/");
@@ -51,16 +52,8 @@ export default function Notifications() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [senderSchools, setSenderSchools] = useState<NotificationSenderSchool[]>([]);
-  const [notificationContexts, setNotificationContexts] = useState<NotificationContext[]>([]);
-  const notificationContext: NotificationContext = parentMode
-    ? "guardian"
-    : teacherMode
-      ? "teacher"
-      : notificationContexts.includes("staff")
-        ? "staff"
-        : notificationContexts.includes("teacher")
-          ? "teacher"
-          : "guardian";
+  const teacherOnly = activeRoleCodes.includes("teacher") && !isSchoolAdmin && !activeRoleCodes.includes("academic_supervisor") && !activeRoleCodes.includes("branch_manager");
+  const notificationContext: NotificationContext = parentMode ? "guardian" : teacherMode || teacherOnly ? "teacher" : "staff";
   const visibleCategories = parentMode
     ? categories.filter(item => ["all", "administration", "finance", "guardians"].includes(item.value))
     : notificationContext === "teacher"
@@ -85,10 +78,15 @@ export default function Notifications() {
     } finally {
       setLoading(false);
     }
-  }, [box, category, notificationContext]);
+  }, [box, category, notificationContext, user?.id, school?.id]);
 
   useEffect(() => {
+    setRows([]);
     void load();
+    const timer = window.setInterval(() => void load(), 15000);
+    const refresh = () => void load();
+    window.addEventListener("online", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("online", refresh); };
   }, [load]);
 
   useEffect(() => {
@@ -103,17 +101,6 @@ export default function Notifications() {
     return () => { active = false; };
   }, [notificationContext]);
 
-  useEffect(() => {
-    let active = true;
-    void fetchMyNotificationContexts()
-      .then(result => {
-        if (active) setNotificationContexts(result);
-      })
-      .catch(() => {
-        if (active) setNotificationContexts([]);
-      });
-    return () => { active = false; };
-  }, []);
 
   const [markingAll, setMarkingAll] = useState(false);
   const [markError, setMarkError] = useState(false);
