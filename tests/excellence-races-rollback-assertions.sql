@@ -71,3 +71,24 @@ begin
  exception when insufficient_privilege then null;end;
 end;
 $verify$;
+
+do $attendance$
+declare v_school uuid;v_manager uuid;v_race uuid;v_student uuid;d date:=(statement_timestamp() at time zone 'Africa/Algiers')::date;v jsonb;
+begin
+ select m.school_id,m.profile_id into strict v_school,v_manager
+ from public.school_memberships m join public.membership_roles mr on mr.membership_id=m.id and mr.school_id=m.school_id
+ join public.roles r on r.id=mr.role_id and r.school_id=mr.school_id
+ join public.profiles p on p.id=m.profile_id and p.status='active'
+ where m.status='active' and r.code='school_admin' and r.status='active' and mr.branch_id is null
+ and private.school_subscription_can_operate(m.school_id) limit 1;
+ perform set_config('request.jwt.claim.sub',v_manager::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',v_manager,'role','authenticated')::text,true);
+ v_race:=public.create_excellence_race(v_school,'ATTENDANCE ROLLBACK QA','attendance','school',null,d,d,'Test only',1,false,null,null,null);
+ perform public.launch_excellence_race(v_school,v_race);
+ select student_id into strict v_student from excellence_private.participants where race_id=v_race limit 1;
+ v:=public.suggest_excellence_attendance_score(v_school,v_race,v_student);
+ if v is null or not (v ? 'total' and v ? 'observed' and v ? 'excused' and v ? 'completion') then raise exception 'Invalid attendance suggestion';end if;
+ if ((v->>'total')::integer=0 or (v->>'observed')::integer<>(v->>'total')::integer or (v->>'total')::integer=(v->>'excused')::integer)
+ and v->>'completion' is not null then raise exception 'Incomplete attendance given score';end if;
+end;
+$attendance$;
