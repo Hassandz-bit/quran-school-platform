@@ -457,6 +457,36 @@ $$;
 revoke all on function public.get_my_excellence_certificates() from public,anon,authenticated;
 grant execute on function public.get_my_excellence_certificates() to authenticated;
 
+-- Supervised attendance suggestions: only actual recorded sessions.
+-- Excused absences do not reduce the score; missing records block suggestions.
+create function public.suggest_excellence_attendance_score(target_school_id uuid,target_race_id uuid,target_student_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare r excellence_private.races%rowtype; p excellence_private.participants%rowtype; result jsonb;
+begin
+ select * into r from excellence_private.races where id=target_race_id and school_id=target_school_id;
+ if not found or not coalesce(excellence_private.can_manage_race(r) or excellence_private.can_view_assigned_race(r),false) then raise exception using errcode='42501',message='EXCELLENCE_SCOPE_DENIED';end if;
+ if r.status not in ('scheduled','active') or r.kind<>'attendance' then raise exception using errcode='22023',message='EXCELLENCE_EVIDENCE_UNAVAILABLE';end if;
+ select * into p from excellence_private.participants where race_id=r.id and student_id=target_student_id;
+ if not found or not coalesce(excellence_private.can_manage_race(r) or excellence_private.owns_class(r.school_id,p.class_id),false) then raise exception using errcode='42501',message='EXCELLENCE_PARTICIPANT_DENIED';end if;
+ with stats as (
+ select count(*)::integer total,count(a.id)::integer observed,
+ count(*) filter(where a.status='excused_absence')::integer excused,
+ count(*) filter(where a.status='present')::integer punctual,
+ count(*) filter(where a.status in ('present','late'))::integer attended,
+ coalesce(jsonb_agg(a.id) filter(where a.id is not null),'[]'::jsonb) source_ids
+ from public.attendance_sessions se left join public.attendance_records a on a.session_id=se.id and a.school_id=se.school_id and a.branch_id=se.branch_id and a.class_id=se.class_id and a.student_id=p.student_id
+ where se.school_id=r.school_id and se.class_id=p.class_id and se.session_date between r.starts_on and least(r.ends_on,(statement_timestamp() at time zone 'Africa/Algiers')::date)
+ )
+ select jsonb_build_object('total',total,'observed',observed,'excused',excused,'achieved',attended,
+ 'quality',case when observed=total and total>excused then round(100.0*punctual/(total-excused))::integer end,
+ 'completion',case when observed=total and total>excused then round(100.0*attended/(total-excused))::integer end,'sourceIds',source_ids)
+ into result from stats;
+ return result;
+end;
+$$;
+revoke all on function public.suggest_excellence_attendance_score(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.suggest_excellence_attendance_score(uuid,uuid,uuid) to authenticated;
+
 -- Review gates: integration with academic evidence, per-kind scoring rules,
 -- eligible exclusions, category comparability, guardian isolation, certificate
 -- revocation and verification, cancellation, and isolated behavior tests.
