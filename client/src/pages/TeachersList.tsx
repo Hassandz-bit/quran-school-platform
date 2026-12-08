@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -52,7 +53,7 @@ const TeachersList: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
   const [, setLocation] = useLocation();
-  const { school, signOut } = useAuth();
+  const { school, signOut, isSchoolAdmin, activeRoleCodes } = useAuth();
 
   const content = {
     ar: {
@@ -415,6 +416,7 @@ const TeachersList: React.FC = () => {
                       </td>
                       <td className="px-4 py-3">
                         {manageableBranches.has(teacher.branch_id) && <Button type="button" size="sm" variant="outline" aria-label={`${t.editTeacher}: ${teacher.first_name} ${teacher.last_name}`} onClick={event => { event.stopPropagation(); setLocation(`/teachers/${teacher.id}/edit`); }}><Pencil size={14} />{t.editTeacher}</Button>}
+                        {school?.id && (isSchoolAdmin || activeRoleCodes.includes("branch_manager")) && manageableBranches.has(teacher.branch_id) && <SafeEntityDeleteButton schoolId={school.id} kind="teacher" entityId={teacher.id} name={teacher.first_name+" "+teacher.last_name} onDeleted={()=>void loadTeachers()} />}
                       </td>
                     </tr>
                   ))
@@ -488,6 +490,7 @@ const TeachersList: React.FC = () => {
                   </div>
                 </dl>
                 {manageableBranches.has(teacher.branch_id) && <Button type="button" variant="outline" className="mt-4 min-h-11" aria-label={`${t.editTeacher}: ${teacher.first_name} ${teacher.last_name}`} onClick={event => { event.stopPropagation(); setLocation(`/teachers/${teacher.id}/edit`); }}><Pencil size={15} />{t.editTeacher}</Button>}
+                {school?.id && (isSchoolAdmin || activeRoleCodes.includes("branch_manager")) && manageableBranches.has(teacher.branch_id) && <SafeEntityDeleteButton schoolId={school.id} kind="teacher" entityId={teacher.id} name={teacher.first_name+" "+teacher.last_name} onDeleted={()=>void loadTeachers()} />}
               </Card>
             ))
           ) : (
