@@ -115,11 +115,29 @@ export default function Notifications() {
     return () => { active = false; };
   }, []);
 
+  const [markingAll, setMarkingAll] = useState(false);
+  const [markError, setMarkError] = useState(false);
+  const markVisibleRead = async () => {
+    if (markingAll || box !== "inbox") return;
+    setMarkingAll(true);
+    setMarkError(false);
+    try {
+      const unread = rows.filter(row => !row.readAt);
+      const results = await Promise.allSettled(unread.map(row => markNotificationRead(row.notificationId, notificationContext)));
+      if (results.some(result => result.status !== "fulfilled" || !result.value)) setMarkError(true);
+      window.dispatchEvent(new Event("quranos:notifications-read"));
+      await load();
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
   const openNotification = async (row: AppNotification) => {
     if (box !== "inbox") return;
     if (!row.readAt) {
       const marked = await markNotificationRead(row.notificationId, notificationContext);
       if (marked) {
+        window.dispatchEvent(new Event("quranos:notifications-read"));
         setRows(current => current.map(item =>
           item.notificationId === row.notificationId
             ? { ...item, readAt: new Date().toISOString() }
@@ -146,6 +164,9 @@ export default function Notifications() {
           {senderSchools.length > 0 && (
             <NotificationComposerDialog senderSchools={senderSchools} onSent={() => setBox("sent")} />
           )}
+          {box === "inbox" && <Button variant="outline" onClick={() => void markVisibleRead()} disabled={loading || markingAll || !rows.some(row => !row.readAt)}>
+            <CheckCheck className="size-4" /> {en ? "Mark displayed as read" : "تحديد المعروض كمقروء"}
+          </Button>}
           <Button variant="outline" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} /> {en ? "Refresh" : "تحديث"}
           </Button>
@@ -173,6 +194,7 @@ export default function Notifications() {
         ))}
       </div>
 
+      {markError && <p role="alert" className="text-sm text-red-700">{en ? "Some notifications could not be marked as read." : "تعذر تحديد بعض الإشعارات كمقروء."}</p>}
       {loadError && (
         <Card className="border-red-200 bg-red-50"><CardContent className="p-4 text-sm text-red-800">{en ? "Could not load notifications. Try again." : "تعذر تحميل الإشعارات. أعد المحاولة."}</CardContent></Card>
       )}
