@@ -2718,4 +2718,8 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "إنجازات تستحق الاحتفاء": "Achievements worth celebrating",
   "تعذر تحميل الشهادات.": "Unable to load certificates.",
   "لا توجد شهادات معتمدة لأبنائك بعد.": "No approved certificates for your children yet.",
+  "الحصص المسجلة:": "Recorded sessions:",
+  "الحضور:": "Attendance:",
+  "الغياب المبرر:": "Excused absences:",
+  "اقتراح التقييم من سجلات الحضور": "Suggest from attendance records",
 };
