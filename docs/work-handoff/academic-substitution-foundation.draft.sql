@@ -77,10 +77,150 @@ create function academic_private.active_substitution(
 $$;
 revoke all on function academic_private.active_substitution(uuid,uuid,uuid,date,text) from public,anon,authenticated;
 
--- Intentionally no exposed grant-creation RPC yet. Required before promotion:
--- validate approver membership/branch and absence, exact timetable and substitute
--- eligibility, record immutable issuance/revocation history, support session-unit
--- absence without accepting an ambiguous free-text session_label, enforce action
--- granularity, reconcile co-teachers, and implement protected mutation guards.
--- Review existing FK/role/permission definitions and add isolated SQL tests.
+-- Issuance and revocation endpoints. Strict initial scope: a documented
+-- whole-day absence and one scheduled class/day. Session-level absence needs
+-- a structured session reference rather than matching a free-text label.
+create function academic_private.is_substitution_manager(p_school uuid,p_branch uuid)
+returns boolean language sql stable security definer set search_path='' as $
+ select auth.uid() is not null and public.current_profile_is_active()
+ and exists (
+  select 1 from public.school_memberships m
+  join public.membership_roles mr on mr.school_id=m.school_id and mr.membership_id=m.id
+  join public.roles r on r.school_id=mr.school_id and r.id=mr.role_id and r.status='active'
+  where m.school_id=p_school and m.profile_id=auth.uid() and m.status='active'
+    and (mr.branch_id is null or mr.branch_id=p_branch)
+    and r.code in ('school_admin','branch_manager')
+ )
+$;
+revoke all on function academic_private.is_substitution_manager(uuid,uuid) from public,anon,authenticated;
+
+create function public.issue_academic_substitution(
+ target_school_id uuid,target_branch_id uuid,target_class_id uuid,
+ target_absence_record_id uuid,target_substitute_profile_id uuid,
+ target_session_date date,target_allow_attendance boolean,
+ target_allow_memorization boolean,target_reason text
+) returns uuid language plpgsql security definer set search_path='' as $
+declare
+ c public.classes%rowtype;
+ a public.staff_attendance_records%rowtype;
+ v_teacher_profile uuid;
+ v_starts timestamptz;
+ v_ends timestamptz;
+ v_id uuid;
+begin
+ if not academic_private.is_substitution_manager(target_school_id,target_branch_id) then
+  raise exception using errcode='42501',message='SUBSTITUTION_MANAGER_REQUIRED';
+ end if;
+ if target_session_date is null or target_session_date < (statement_timestamp() at time zone 'Africa/Algiers')::date
+    or not (coalesce(target_allow_attendance,false) or coalesce(target_allow_memorization,false))
+    or target_reason is null or char_length(btrim(target_reason)) not between 1 and 500
+    or target_substitute_profile_id is null then
+  raise exception using errcode='22023',message='SUBSTITUTION_INVALID_INPUT';
+ end if;
+ select * into c from public.classes
+ where id=target_class_id and school_id=target_school_id and branch_id=target_branch_id
+ and status='active' for update;
+ if not found or c.start_time is null or c.end_time is null or c.end_time<=c.start_time then
+  raise exception using errcode='22023',message='SUBSTITUTION_SCHEDULE_REQUIRED';
+ end if;
+ -- Do not infer allowed weekdays until the existing study_days encoding is
+ -- verified and tested. The timetable and date need an additional validation
+ -- before promoting this draft to production.
+ v_starts := (target_session_date+c.start_time) at time zone 'Africa/Algiers';
+ v_ends := (target_session_date+c.end_time) at time zone 'Africa/Algiers';
+ if v_ends<=statement_timestamp() then
+  raise exception using errcode='22023',message='SUBSTITUTION_SESSION_ENDED';
+ end if;
+ select * into a from public.staff_attendance_records
+ where id=target_absence_record_id and school_id=target_school_id and branch_id=target_branch_id
+ and attendance_date=target_session_date and payee_kind='teacher'
+ and status in ('absent','leave') and unit_kind='day' for share;
+ if not found then
+  raise exception using errcode='42501',message='SUBSTITUTION_CONFIRMED_ABSENCE_REQUIRED';
+ end if;
+ select t.profile_id into v_teacher_profile
+ from public.teachers t join public.class_teachers ct on ct.teacher_id=t.id
+ and ct.school_id=t.school_id and ct.branch_id=t.branch_id
+ where t.id=a.teacher_id and t.school_id=target_school_id and t.branch_id=target_branch_id
+ and t.status='active' and ct.class_id=target_class_id and ct.status='active';
+ if not found or v_teacher_profile is not distinct from target_substitute_profile_id then
+  raise exception using errcode='42501',message='SUBSTITUTION_TEACHER_INVALID';
+ end if;
+ -- First phase deliberately refuses multi-teacher classes: co-teacher absence
+ -- and availability policy must be implemented before granting broader access.
+ if exists (select 1 from public.class_teachers ct
+  join public.teachers t on t.id=ct.teacher_id and t.school_id=ct.school_id and t.branch_id=ct.branch_id
+  where ct.school_id=target_school_id and ct.branch_id=target_branch_id
+  and ct.class_id=target_class_id and ct.status='active' and t.status='active'
+  and ct.teacher_id<>a.teacher_id) then
+  raise exception using errcode='42501',message='SUBSTITUTION_COTEACHER_REVIEW_REQUIRED';
+ end if;
+ if not exists (
+  select 1 from public.school_memberships m
+  join public.membership_roles mr on mr.membership_id=m.id and mr.school_id=m.school_id
+  join public.roles r on r.id=mr.role_id and r.school_id=m.school_id and r.status='active'
+  where m.school_id=target_school_id and m.profile_id=target_substitute_profile_id
+    and m.status='active' and (mr.branch_id is null or mr.branch_id=target_branch_id)
+    and r.code in ('teacher','school_admin','branch_manager','academic_supervisor')
+    and (r.code<>'teacher' or exists (
+     select 1 from public.teachers t where t.school_id=m.school_id
+     and t.branch_id=target_branch_id and t.profile_id=m.profile_id and t.status='active'))
+ ) then
+  raise exception using errcode='42501',message='SUBSTITUTION_RECIPIENT_INELIGIBLE';
+ end if;
+ -- Serialize assignments to the same substitute, including across classes.
+ perform pg_advisory_xact_lock(hashtextextended(target_substitute_profile_id::text,0));
+ if exists (select 1 from academic_private.substitutions s
+  where s.substitute_profile_id=target_substitute_profile_id and s.revoked_at is null
+    and s.starts_at<v_ends and s.ends_at>v_starts) then
+  raise exception using errcode='23505',message='SUBSTITUTION_OVERLAP';
+ end if;
+ insert into academic_private.substitutions (
+  school_id,branch_id,class_id,absent_teacher_id,substitute_profile_id,absence_record_id,
+  session_date,starts_at,ends_at,allow_attendance,allow_memorization,reason,approved_by
+ ) values (target_school_id,target_branch_id,target_class_id,a.teacher_id,target_substitute_profile_id,a.id,
+  target_session_date,v_starts,v_ends,coalesce(target_allow_attendance,false),
+  coalesce(target_allow_memorization,false),btrim(target_reason),auth.uid())
+ returning id into v_id;
+ return v_id;
+end;
+$;
+revoke all on function public.issue_academic_substitution(uuid,uuid,uuid,uuid,uuid,date,boolean,boolean,text) from public,anon,authenticated;
+grant execute on function public.issue_academic_substitution(uuid,uuid,uuid,uuid,uuid,date,boolean,boolean,text) to authenticated;
+
+create function public.revoke_academic_substitution(target_id uuid,target_reason text)
+returns boolean language plpgsql security definer set search_path='' as $
+declare s academic_private.substitutions%rowtype;
+begin
+ if target_reason is null or char_length(btrim(target_reason)) not between 1 and 500 then
+  raise exception using errcode='22023',message='SUBSTITUTION_REASON_REQUIRED';
+ end if;
+ select * into s from academic_private.substitutions where id=target_id for update;
+ if not found or not academic_private.is_substitution_manager(s.school_id,s.branch_id) then
+  raise exception using errcode='42501',message='SUBSTITUTION_MANAGER_REQUIRED';
+ end if;
+ if s.revoked_at is not null then return false; end if;
+ update academic_private.substitutions set revoked_at=statement_timestamp(),
+ revoked_by=auth.uid(),revocation_reason=btrim(target_reason) where id=s.id;
+ return true;
+end;
+$;
+revoke all on function public.revoke_academic_substitution(uuid,text) from public,anon,authenticated;
+grant execute on function public.revoke_academic_substitution(uuid,text) to authenticated;
+
+-- Read-only probe for UI; actual mutation guards must call the private
+-- evaluator independently, never trust this result from the browser.
+create function public.has_active_academic_substitution(
+ target_school_id uuid,target_branch_id uuid,target_class_id uuid,
+ target_session_date date,target_action text
+) returns boolean language sql stable security definer set search_path='' as $
+ select academic_private.active_substitution(target_school_id,target_branch_id,target_class_id,target_session_date,target_action) is not null
+$;
+revoke all on function public.has_active_academic_substitution(uuid,uuid,uuid,date,text) from public,anon,authenticated;
+grant execute on function public.has_active_academic_substitution(uuid,uuid,uuid,date,text) to authenticated;
+
+-- Remaining gates: weekday/timetable verification, session-level absence,
+-- substitute profile status and overlapping regular teaching assignments,
+-- protected mutation integration, append-only academic grant audit, list/UI,
+-- and isolated behavioral SQL tests. Do not remove rollback yet.
 rollback;
