@@ -57,7 +57,7 @@ create function academic_private.active_substitution(
    and ar.teacher_id=t.id and ar.attendance_date=s.session_date
    and ar.payee_kind='teacher' and ar.status in ('absent','leave')
    and ar.unit_kind='day'
- where auth.uid() is not null
+ where auth.uid() is not null and public.current_profile_is_active()
    and s.substitute_profile_id=auth.uid()
    and t.profile_id is distinct from auth.uid()
    and s.school_id=p_school and s.branch_id=p_branch and s.class_id=p_class
@@ -104,6 +104,9 @@ declare
  c public.classes%rowtype;
  a public.staff_attendance_records%rowtype;
  v_teacher_profile uuid;
+ v_days text[];
+ v_start time;
+ v_end time;
  v_starts timestamptz;
  v_ends timestamptz;
  v_id uuid;
@@ -120,14 +123,28 @@ begin
  select * into c from public.classes
  where id=target_class_id and school_id=target_school_id and branch_id=target_branch_id
  and status='active' for update;
- if not found or c.start_time is null or c.end_time is null or c.end_time<=c.start_time then
+ if not found then
   raise exception using errcode='22023',message='SUBSTITUTION_SCHEDULE_REQUIRED';
  end if;
- -- Do not infer allowed weekdays until the existing study_days encoding is
- -- verified and tested. The timetable and date need an additional validation
- -- before promoting this draft to production.
- v_starts := (target_session_date+c.start_time) at time zone 'Africa/Algiers';
- v_ends := (target_session_date+c.end_time) at time zone 'Africa/Algiers';
+ -- Match the existing school timetable: class-specific values take
+ -- precedence over the active managed duwam.
+ select case when cardinality(c.study_days)>0 then c.study_days else d.study_days end,
+   coalesce(c.start_time,d.start_time),coalesce(c.end_time,d.end_time)
+ into v_days,v_start,v_end
+ from (select 1) seed
+ left join public.duwams d on d.id=c.duwam_id and d.school_id=c.school_id
+   and d.branch_id=c.branch_id and d.status='active';
+ if v_start is null or v_end is null or v_end<=v_start or coalesce(cardinality(v_days),0)=0 then
+  raise exception using errcode='22023',message='SUBSTITUTION_SCHEDULE_REQUIRED';
+ end if;
+ if not coalesce((case extract(dow from target_session_date)::int
+  when 0 then 'sunday' when 1 then 'monday' when 2 then 'tuesday'
+  when 3 then 'wednesday' when 4 then 'thursday' when 5 then 'friday'
+  when 6 then 'saturday' end)=any(v_days),false) then
+  raise exception using errcode='22023',message='SUBSTITUTION_NOT_STUDY_DAY';
+ end if;
+ v_starts := (target_session_date+v_start) at time zone 'Africa/Algiers';
+ v_ends := (target_session_date+v_end) at time zone 'Africa/Algiers';
  if v_ends<=statement_timestamp() then
   raise exception using errcode='22023',message='SUBSTITUTION_SESSION_ENDED';
  end if;
@@ -155,7 +172,7 @@ begin
   and ct.teacher_id<>a.teacher_id) then
   raise exception using errcode='42501',message='SUBSTITUTION_COTEACHER_REVIEW_REQUIRED';
  end if;
- if not exists (
+ if not exists (select 1 from public.profiles p where p.id=target_substitute_profile_id and p.status='active') or not exists (
   select 1 from public.school_memberships m
   join public.membership_roles mr on mr.membership_id=m.id and mr.school_id=m.school_id
   join public.roles r on r.id=mr.role_id and r.school_id=m.school_id and r.status='active'
