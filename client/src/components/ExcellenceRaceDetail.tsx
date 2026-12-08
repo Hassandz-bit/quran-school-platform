@@ -79,7 +79,7 @@ export default function ExcellenceRaceDetail({schoolId,race,ar,onBack,onChanged}
   add("h2",certificate.studentName);
   add("p",certificate.award==="winner"?tr("لحصوله على المركز "+certificate.rank,"For achieving rank "+certificate.rank):tr("تقديرًا لمشاركته","In recognition of participation"));
   add("p",certificate.raceTitle);
-  add("p",tr("تاريخ الإصدار: ","Issued: ")+new Intl.DateTimeFormat(ar?"ar-DZ":"en-GB",{timeZone:"Africa/Algiers",dateStyle:"medium"}).format(new Date(certificate.issuedAt)));
+  add("p",tr("تاريخ الإصدار: ","Issued: ")+new Intl.DateTimeFormat(ar?"ar-DZ-u-nu-latn":"en-GB",{timeZone:"Africa/Algiers",dateStyle:"medium"}).format(new Date(certificate.issuedAt)));
   add("small",tr("رقم الشهادة: ","Certificate ID: ")+certificate.id);
   w.opener=null;w.focus();w.print();
  };
