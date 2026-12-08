@@ -236,6 +236,74 @@ $;
 revoke all on function public.has_active_academic_substitution(uuid,uuid,uuid,date,text) from public,anon,authenticated;
 grant execute on function public.has_active_academic_substitution(uuid,uuid,uuid,date,text) to authenticated;
 
+-- Manager workspace: derive candidate identifiers and names on the server,
+-- never accept a browser-supplied membership or arbitrary profile list.
+create function public.get_academic_substitution_workspace(
+ target_school_id uuid,target_branch_id uuid,target_session_date date
+) returns jsonb language plpgsql stable security definer set search_path='' as $
+begin
+ if not academic_private.is_substitution_manager(target_school_id,target_branch_id) then
+  raise exception using errcode='42501',message='SUBSTITUTION_MANAGER_REQUIRED';
+ end if;
+ if target_session_date is null then
+  raise exception using errcode='22023',message='SUBSTITUTION_INVALID_INPUT';
+ end if;
+ return jsonb_build_object(
+ 'absences',coalesce((
+  select jsonb_agg(jsonb_build_object('id',a.id,'teacherId',t.id,
+    'teacherName',concat_ws(' ',t.first_name,t.last_name),'classId',c.id,'className',c.name)
+    order by t.last_name,t.first_name,c.name)
+  from public.staff_attendance_records a
+  join public.teachers t on t.id=a.teacher_id and t.school_id=a.school_id
+    and t.branch_id=a.branch_id and t.status='active'
+  join public.class_teachers ct on ct.teacher_id=t.id and ct.school_id=t.school_id
+    and ct.branch_id=t.branch_id and ct.status='active'
+  join public.classes c on c.id=ct.class_id and c.school_id=ct.school_id
+    and c.branch_id=ct.branch_id and c.status='active'
+  where a.school_id=target_school_id and a.branch_id=target_branch_id
+    and a.attendance_date=target_session_date and a.payee_kind='teacher'
+    and a.unit_kind='day' and a.status in ('absent','leave')
+ ),'[]'::jsonb),
+ 'candidates',coalesce((
+  select jsonb_agg(jsonb_build_object('profileId',q.id,'name',q.full_name,'role',q.role_code)
+    order by q.full_name,q.id,q.role_code)
+  from (
+   select distinct p.id,p.full_name,r.code as role_code
+   from public.school_memberships m
+   join public.profiles p on p.id=m.profile_id and p.status='active'
+   join public.membership_roles mr on mr.membership_id=m.id and mr.school_id=m.school_id
+   join public.roles r on r.id=mr.role_id and r.school_id=m.school_id and r.status='active'
+   where m.school_id=target_school_id and m.status='active'
+    and (mr.branch_id is null or mr.branch_id=target_branch_id)
+    and r.code in ('teacher','school_admin','branch_manager','academic_supervisor')
+    and (r.code<>'teacher' or exists (select 1 from public.teachers t
+      where t.school_id=m.school_id and t.branch_id=target_branch_id
+        and t.profile_id=p.id and t.status='active'))
+  ) q
+ ),'[]'::jsonb),
+ 'assignments',coalesce((
+  select jsonb_agg(jsonb_build_object('id',s.id,'className',c.name,
+    'teacherName',concat_ws(' ',t.first_name,t.last_name),'substituteName',p.full_name,
+    'startsAt',s.starts_at,'endsAt',s.ends_at,'allowAttendance',s.allow_attendance,
+    'allowMemorization',s.allow_memorization,'reason',s.reason,'revokedAt',s.revoked_at,
+    'status',case when s.revoked_at is not null then 'revoked'
+      when statement_timestamp()>=s.ends_at then 'expired'
+      when a.status not in ('absent','leave') then 'invalidated'
+      when statement_timestamp()<s.starts_at then 'scheduled' else 'active' end)
+    order by s.created_at desc)
+  from academic_private.substitutions s
+  join public.classes c on c.id=s.class_id and c.school_id=s.school_id and c.branch_id=s.branch_id
+  join public.teachers t on t.id=s.absent_teacher_id and t.school_id=s.school_id and t.branch_id=s.branch_id
+  join public.profiles p on p.id=s.substitute_profile_id
+  join public.staff_attendance_records a on a.id=s.absence_record_id
+  where s.school_id=target_school_id and s.branch_id=target_branch_id and s.session_date=target_session_date
+ ),'[]'::jsonb)
+ );
+end;
+$;
+revoke all on function public.get_academic_substitution_workspace(uuid,uuid,date) from public,anon,authenticated;
+grant execute on function public.get_academic_substitution_workspace(uuid,uuid,date) to authenticated;
+
 -- Remaining gates: weekday/timetable verification, session-level absence,
 -- substitute profile status and overlapping regular teaching assignments,
 -- protected mutation integration, append-only academic grant audit, list/UI,
