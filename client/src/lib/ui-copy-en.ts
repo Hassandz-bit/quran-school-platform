@@ -2722,4 +2722,11 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "الحضور:": "Attendance:",
   "الغياب المبرر:": "Excused absences:",
   "اقتراح التقييم من سجلات الحضور": "Suggest from attendance records",
+  "لوحة المتصدرين": "Leaderboard",
+  "طباعة كل الشهادات": "Print all certificates",
+  "سباقات الحلقة": "Class races",
+  "سباقات الفئات": "Category races",
+  "سباقات المدرسة": "School races",
+  "بحث عن سباق": "Search races",
+  "نوع المسابقة": "Competition type",
 };
