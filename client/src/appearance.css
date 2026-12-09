@@ -1,0 +1,57 @@
+/* Browser-only styling. Keep academic statuses, Quran images and certificate identities unchanged. */
+html[data-qos-appearance="on"] {
+ --qos-primary:#17663B;--qos-dark-primary:#80D8A2;--qos-sidebar:#123B2C;--qos-bg:#F7F8F3;--qos-ink:#173B2D;--qos-soft:#EAF3EC;
+ --primary:var(--qos-primary);--primary-foreground:#fff;--ring:var(--qos-primary);
+ --background:var(--qos-bg);--foreground:var(--qos-ink);--card:#fff;--card-foreground:var(--foreground);
+ --popover:var(--card);--popover-foreground:var(--foreground);--secondary:var(--qos-soft);--secondary-foreground:var(--foreground);
+ --muted:color-mix(in srgb,var(--qos-bg) 72%,var(--qos-soft));--muted-foreground:#53645b;
+ --accent:var(--qos-soft);--accent-foreground:var(--foreground);
+ --border:color-mix(in srgb,var(--qos-primary) 17%,white);--input:var(--border);
+ --sidebar:var(--qos-sidebar);--sidebar-primary:var(--qos-primary);--sidebar-primary-foreground:#fff;--sidebar-accent:color-mix(in srgb,var(--qos-sidebar) 75%,white);
+ --sidebar-ring:var(--qos-dark-primary);--chart-1:var(--qos-primary);
+ font-size:calc(100% * var(--qos-scale,1));color-scheme:light;
+}
+html[data-qos-palette="ocean"]{--qos-primary:#185B98;--qos-dark-primary:#8CC9FF;--qos-sidebar:#163954;--qos-bg:#F1F6FC;--qos-ink:#18334C;--qos-soft:#E0EDF9}
+html[data-qos-palette="royal"]{--qos-primary:#67418D;--qos-dark-primary:#C6ABF7;--qos-sidebar:#382650;--qos-bg:#F7F3FC;--qos-ink:#35264A;--qos-soft:#ECE3F7}
+html[data-qos-palette="desert"]{--qos-primary:#805324;--qos-dark-primary:#F3C58D;--qos-sidebar:#49341F;--qos-bg:#FAF6EE;--qos-ink:#48331D;--qos-soft:#F0E5D4}
+html[data-qos-palette="rose"]{--qos-primary:#963C5A;--qos-dark-primary:#F6A7C0;--qos-sidebar:#532D40;--qos-bg:#FCF3F6;--qos-ink:#4C2637;--qos-soft:#F8E1EA}
+html[data-qos-palette="graphite"]{--qos-primary:#43546A;--qos-dark-primary:#B4C7E0;--qos-sidebar:#243041;--qos-bg:#F3F5F8;--qos-ink:#243041;--qos-soft:#E3E8EE}
+html[data-qos-appearance="on"].dark {
+ color-scheme:dark;--primary:var(--qos-dark-primary);--primary-foreground:#151b21;--ring:var(--primary);
+ --background:#11171e;--foreground:#e7edf3;--card:#1c2530;--card-foreground:var(--foreground);--popover:var(--card);
+ --secondary:#25313d;--secondary-foreground:var(--foreground);--muted:#28323c;--muted-foreground:#b0becd;
+ --accent:color-mix(in srgb,var(--primary) 15%,#1c2530);--accent-foreground:var(--foreground);
+ --border:#384552;--input:#455563;--sidebar:color-mix(in srgb,var(--qos-sidebar) 65%,#10151c);
+ --sidebar-primary:var(--primary);--sidebar-primary-foreground:#151b21;--sidebar-accent:color-mix(in srgb,var(--sidebar) 75%,white);
+ --destructive:#bd444b;--destructive-foreground:#fff;
+}
+html[data-qos-font="cairo"]{--font-sans:"Cairo",Tahoma,sans-serif;--font-heading:"Noto Kufi Arabic",Tahoma,sans-serif}
+html[data-qos-font="kufi"]{--font-sans:"Noto Kufi Arabic",Tahoma,sans-serif;--font-heading:var(--font-sans)}
+html[data-qos-font="tajawal"]{--font-sans:"Tajawal","Cairo",Tahoma,sans-serif;--font-heading:var(--font-sans)}
+html[data-qos-font="plex"]{--font-sans:"IBM Plex Sans Arabic","Cairo",Tahoma,sans-serif;--font-heading:var(--font-sans)}
+html[data-qos-font="system"]{--font-sans:Tahoma,Arial,sans-serif;--font-heading:var(--font-sans)}
+html[data-qos-appearance="on"] body,html[data-qos-appearance="on"] button,html[data-qos-appearance="on"] input,html[data-qos-appearance="on"] select,html[data-qos-appearance="on"] textarea{font-family:var(--font-sans)}
+html[data-qos-appearance="on"][data-qos-buttons="rounded"] [data-slot="button"]{border-radius:.8rem}
+html[data-qos-appearance="on"][data-qos-buttons="pill"] [data-slot="button"]{border-radius:999px}
+html[data-qos-appearance="on"][data-qos-buttons="square"] [data-slot="button"]{border-radius:.22rem}
+html[data-qos-icons="bold"] :is(button,nav,[data-slot="button"]) svg.lucide{stroke-width:2.7}
+html[data-qos-icons="soft"] :is(button,nav,[data-slot="button"]) svg.lucide{border-radius:6px;background:color-mix(in srgb,currentColor 10%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,currentColor 10%,transparent);stroke-width:1.8}
+html[data-qos-motion="off"] *,html[data-qos-motion="off"] *::before,html[data-qos-motion="off"] *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){html[data-qos-appearance="on"] *,html[data-qos-appearance="on"] *::before,html[data-qos-appearance="on"] *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+/* Legacy shell literals are scoped to the web appearance root, so installed clients keep the current look. */
+html[data-qos-appearance="on"] .qos-themed-shell{background:var(--background);color:var(--foreground)}
+html[data-qos-appearance="on"] .qos-themed-shell :is(.bg-\[\#0F5132\],.bg-\[\#0B4738\]){background:var(--sidebar)}
+html[data-qos-appearance="on"] .qos-themed-shell :is(.bg-\[\#FDFEFA\],.bg-\[\#FDFEFA\]\/95,.bg-white\/95){background:var(--card);color:var(--foreground)}
+html[data-qos-appearance="on"] .qos-themed-shell :is(.bg-\[\#E9F4EC\],.bg-\[\#EAF3EC\],.bg-\[\#F0F6F1\]){background:var(--accent)}
+html[data-qos-appearance="on"] .qos-themed-shell :is(.text-\[\#173B2D\],.text-\[\#244E3B\],.text-\[\#4C6256\]){color:var(--foreground)}
+html[data-qos-appearance="on"] .qos-themed-shell :is(.text-\[\#17663B\],.text-\[\#0F5132\]){color:var(--primary)}
+html[data-qos-appearance="on"] .qos-themed-shell :is(.text-\[\#718377\],.text-\[\#607368\]){color:var(--muted-foreground)}
+html[data-qos-appearance="on"] .qos-themed-shell :is(.border-\[\#E2E9E3\],.border-\[\#DFE8E0\]){border-color:var(--border)}
+/* Common legacy cards/forms on night mode. Do not remap colored grades or Quran reader. */
+html[data-qos-appearance="on"].dark .qos-themed-shell :is(.bg-white,.bg-gray-50,.bg-slate-50):not(.cert *):not(.quranos-mushaf-reader *){background-color:var(--card)}
+html[data-qos-appearance="on"].dark .qos-themed-shell :is(.text-gray-900,.text-gray-800,.text-slate-900,.text-slate-800):not(.cert *){color:var(--foreground)}
+html[data-qos-appearance="on"].dark .qos-themed-shell :is(.text-gray-600,.text-gray-500,.text-slate-600,.text-slate-500):not(.cert *){color:var(--muted-foreground)}
+html[data-qos-appearance="on"].dark [data-slot="dialog-content"] :is(.border-gray-200,.border-gray-300){border-color:var(--border)}
+html[data-qos-appearance="on"].dark [data-slot="dialog-content"] :is(select.bg-white,input.bg-white){background-color:var(--card);color:var(--foreground)}
+html[data-qos-appearance="on"].dark [data-slot="dialog-content"] .text-gray-600{color:var(--muted-foreground)}
+@media print{html[data-qos-appearance="on"]{font-size:100%;color-scheme:light}}
