@@ -10,6 +10,7 @@ export const parentSectionLabels: Record<ParentSection, readonly [string,string]
  assignments:["التكليفات","Assignments"], school:["المسار الدراسي","School track"], finance:["المستحقات","Fees"],
 };
 export function getParentWindowLabel(path:string,section:ParentSection,locale:AppLocale):string{
+ if(path==="/parent/excellence-certificates")return locale==="ar"?"شهادات أبنائي":"My children’s certificates";
  if(path==="/parent/notifications")return translate(locale,"parent.notifications");
  if(/^\/parent\/students\/[^/?]+/.test(path))return parentSectionLabels[section][locale==="ar"?0:1];
  return translate(locale,"parent.children");
