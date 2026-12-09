@@ -16,9 +16,11 @@ test("Arabic winner certificate prints A4 landscape with safe plain text",()=>{
   assert.equal(printExcellenceCertificate(certificate,true),true);
   assert.equal(f.document.documentElement.dir,"rtl");
   assert.match(f.document.head.children[0].textContent,/size:A4 landscape/);
-  const copy=f.document.body.children[0].children.map(e=>e.textContent);
+  const copy=f.document.body.children[0].children[0].children.map(e=>e.textContent);
   assert.ok(copy.includes("شهادة التميز في الحفظ"));
   assert.ok(copy.includes(certificate.studentName));
+  assert.ok(f.document.body.children[0].children[0].children.some(e=>e.className==="rank-medal rank-1"));
+  assert.match(f.document.head.children[0].textContent,/--lattice/);
   assert.ok(copy.includes("لحصوله على المركز 1"));
   assert.ok(copy.some(x=>x.includes(certificate.id)));
   assert.equal(f.popup.opener,null);
@@ -30,7 +32,7 @@ test("English participation certificate has no rank; blocked popup is handled",(
  try{
   assert.equal(printExcellenceCertificate({...certificate,award:"participation",rank:null},false),true);
   assert.equal(f.document.documentElement.dir,"ltr");
-  const copy=f.document.body.children[0].children.map(e=>e.textContent);
+  const copy=f.document.body.children[0].children[0].children.map(e=>e.textContent);
   assert.ok(copy.includes("Participation certificate"));
   assert.ok(copy.includes("In recognition of participation"));
   assert.ok(!copy.some(x=>x.includes("For achieving rank")));
