@@ -79,6 +79,7 @@ const ParentExcellenceCertificates = lazy(() => import("./pages/ParentExcellence
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Student360 = lazy(() => import("./pages/Student360"));
 const StudentBulkImport = lazy(() => import("./pages/StudentBulkImport"));
+const SmartPaperFollowup = lazy(() => import("./pages/SmartPaperFollowup"));
 const SmartPaperRegistration = lazy(() => import("./pages/SmartPaperRegistration"));
 const PrintableStudentRegistrationForm = lazy(() => import("./pages/PrintableStudentRegistrationForm"));
 const AcademicReports = lazy(() => import("./pages/AcademicReports"));
@@ -443,6 +444,9 @@ function Router() {
         </Route>
         <Route path="/finance/reports">
           <FinanceRoute><Shell><FinancialReports /></Shell></FinanceRoute>
+        </Route>
+        <Route path="/paper-followup">
+          {isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
         </Route>
         <Route path="/excellence">
           {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.includes("teacher")) ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><ExcellenceRaces key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
