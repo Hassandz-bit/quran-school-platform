@@ -398,7 +398,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F7F5EF] text-[#173B2D]" dir={direction}>
+    <div className="qos-themed-shell min-h-screen overflow-x-clip bg-[#F7F5EF] text-[#173B2D]" dir={direction}>
       <aside
         className={cn(
           "fixed inset-y-0 z-30 hidden flex-col bg-[#0F5132] px-3 py-5 shadow-[0_0_30px_rgba(15,81,50,0.14)] transition-[width] duration-200 md:flex",

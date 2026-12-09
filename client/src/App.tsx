@@ -527,7 +527,7 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <LocaleProvider>
-          <ThemeProvider defaultTheme="light">
+          <ThemeProvider defaultTheme="light" switchable={isPaperWebAvailable()}>
             <TooltipProvider>
               <Toaster />
               <Router />
