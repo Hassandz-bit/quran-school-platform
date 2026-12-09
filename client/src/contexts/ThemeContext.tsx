@@ -40,6 +40,12 @@ export function ThemeProvider({children,defaultTheme="light",switchable=false}:T
   root.style.setProperty("--qos-scale",String(appearance.scale/100));
   try{window.localStorage.setItem(APPEARANCE_KEY,JSON.stringify(appearance));}catch{/* private browsing */}
  },[theme,appearance,switchable]);
+ useEffect(()=>{
+  if(!switchable||!["tajawal","plex"].includes(appearance.font))return;
+  const family=appearance.font==="tajawal"?"Tajawal":"IBM+Plex+Sans+Arabic";
+  const link=document.createElement("link");link.rel="stylesheet";link.href="https://fonts.googleapis.com/css2?family="+family+":wght@400;500;600;700&display=swap";document.head.appendChild(link);
+  return()=>link.remove();
+ },[switchable,appearance.font]);
  useEffect(()=>()=>{
   const root=document.documentElement;
   for(const key of ["qosAppearance","qosPalette","qosFont","qosButtons","qosIcons","qosMotion"])delete root.dataset[key];
