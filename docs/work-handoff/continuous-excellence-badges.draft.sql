@@ -119,7 +119,7 @@ begin
  ), qverses as (
  select distinct on (q.student_id,case when v_surah=0 then q.record_date else target_end end,q.surah_number,v.ayah)
  q.student_id,case when v_surah=0 then q.record_date else target_end end as day,q.surah_number,v.ayah,q.val,q.id
- from qraw q cross join lateral generate_series(q.ayah_start,q.ayah_end) v(ayah)
+ from qraw q cross join lateral generate_series(q.ayah_start::integer,q.ayah_end::integer) v(ayah)
  order by q.student_id,case when v_surah=0 then q.record_date else target_end end,q.surah_number,v.ayah,q.record_date desc,q.updated_at desc,q.id desc
  ), qdays as (
  select student_id,day,avg(val) score from qverses group by student_id,day
