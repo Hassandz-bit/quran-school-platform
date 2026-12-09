@@ -128,11 +128,11 @@ begin
  ), conduct_days as (
  select distinct session_date as day from sessions
  ), conduct as (
- select r.id,count(d.day) expected,count(a.id) observed,
+ select r.id,count(d.day) filter(where exists(select 1 from sessions ss join public.attendance_records ar on ar.session_id=ss.id and ar.student_id=r.id and ar.school_id=target_school_id and ar.class_id=target_class_id and ar.status in ('present','late') where ss.session_date=d.day)) expected,count(a.id) filter(where exists(select 1 from sessions ss join public.attendance_records ar on ar.session_id=ss.id and ar.student_id=r.id and ar.school_id=target_school_id and ar.class_id=target_class_id and ar.status in ('present','late') where ss.session_date=d.day)) observed,
  round(avg(case a.rating when 5 then 100 when 4 then 80 when 2 then 50 when 1 then 0 end),2) score,
  coalesce(jsonb_agg(a.id) filter(where a.id is not null),'[]'::jsonb) sources
  from roster r left join conduct_days d on true
- left join excellence_private.conduct_assessments a on a.school_id=target_school_id and a.class_id=target_class_id and a.student_id=r.id and a.assessed_on=d.day
+ left join excellence_private.conduct_assessments a on a.school_id=target_school_id and a.class_id=target_class_id and a.student_id=r.id and a.assessed_on=d.day and exists(select 1 from sessions ss join public.attendance_records ar on ar.session_id=ss.id and ar.student_id=r.id and ar.school_id=target_school_id and ar.class_id=target_class_id and ar.status in ('present','late') where ss.session_date=d.day)
  group by r.id
  ), qraw as (
  select m.id,m.student_id,m.record_date,m.surah_number,m.ayah_start,m.ayah_end,m.updated_at,o.offset_ayah,
@@ -162,7 +162,7 @@ begin
  select r.id,r.name,
  case target_kind when 'attendance' then a.score when 'conduct' then co.score else qs.score end score,
  case target_kind when 'attendance' then a.observed when 'conduct' then co.observed else case when v_surah=0 then coalesce(qs.days,0) else coalesce(qc.observed,0) end end observed,
- case target_kind when 'attendance' then a.expected when 'conduct' then co.expected else case when v_surah=0 then (select count(distinct record_date) from qraw) else v_last-v_first+1 end end expected,
+ case target_kind when 'attendance' then a.expected when 'conduct' then case when a.observed=a.expected then co.expected else co.expected+1 end else case when v_surah=0 then (select count(distinct record_date) from qraw) else v_last-v_first+1 end end expected,
  case target_kind when 'attendance' then a.sources when 'conduct' then co.sources else coalesce(qc.sources,'[]'::jsonb) end sources
  from roster r join attendance a on a.id=r.id join conduct co on co.id=r.id left join qstats qs on qs.student_id=r.id left join qcoverage qc on qc.student_id=r.id
  ), ranked as (
@@ -182,6 +182,7 @@ returns jsonb language plpgsql stable security definer set search_path='' as $fn
 declare result jsonb;
 begin
  if target_scope='class' then
+ if not coalesce(excellence_private.school_manager(target_school_id) or excellence_private.owns_class(target_school_id,target_class_id),false) or not exists(select 1 from public.classes c where c.school_id=target_school_id and c.id=target_class_id and c.status='active') then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
  return (select coalesce(jsonb_agg(x||jsonb_build_object('classId',c.id,'className',c.name,'branchId',c.branch_id)),'[]'::jsonb)
  from public.classes c cross join lateral jsonb_array_elements(excellence_private.preview_class_badges(target_school_id,target_class_id,target_kind,target_period,target_start,target_end,target_surah)) x
  where c.school_id=target_school_id and c.id=target_class_id);
