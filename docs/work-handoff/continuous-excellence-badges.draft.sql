@@ -17,9 +17,9 @@ create table excellence_private.badge_cycles (
  school_id uuid not null references public.schools(id),
  class_id uuid not null references public.classes(id),
  kind text not null check(kind in ('attendance','conduct','hifz','revision','recitation')),
- period_kind text not null check(period_kind in ('day','week','month','custom','surah')),
+ period_kind text not null check(period_kind in ('day','week','month','custom','surah','hizb','juz')),
  starts_on date not null, ends_on date not null,
- surah integer not null default 0 check(surah between 0 and 114),
+ surah integer not null default 0 check(surah between 0 and 114), -- selected Quran unit number; period_kind identifies its type
  approved_by uuid not null references public.profiles(id),
  approved_at timestamptz not null default now(),
  rules_version text not null default 'class-evidence-v1',
@@ -70,21 +70,36 @@ grant execute on function public.save_excellence_conduct(uuid,uuid,uuid,date,int
 -- teachers are confined to their own assigned active class.
 create function public.preview_excellence_badges(target_school_id uuid,target_class_id uuid,target_kind text,target_period text,target_start date,target_end date,target_surah integer default 0)
 returns jsonb language plpgsql stable security definer set search_path='' as $fn$
-declare result jsonb; v_surah integer:=coalesce(target_surah,0); v_today date:=(statement_timestamp() at time zone 'Africa/Algiers')::date;
+declare result jsonb; v_surah integer:=coalesce(target_surah,0); v_first integer; v_last integer; v_total integer; v_today date:=(statement_timestamp() at time zone 'Africa/Algiers')::date;
 begin
  if not coalesce(excellence_private.school_manager(target_school_id) or excellence_private.owns_class(target_school_id,target_class_id),false)
  or not exists(select 1 from public.classes c where c.id=target_class_id and c.school_id=target_school_id and c.status='active')
  then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
  if target_kind is null or target_kind not in ('attendance','conduct','hifz','revision','recitation')
- or target_period is null or target_period not in ('day','week','month','custom','surah')
+ or target_period is null or target_period not in ('day','week','month','custom','surah','hizb','juz')
  or target_start is null or target_end is null or target_start>target_end or target_end>v_today or target_end-target_start>366
  or (target_period='day' and target_start<>target_end)
  or (target_period='week' and target_end-target_start<>6)
  or (target_period='month' and (target_start<>date_trunc('month',target_start)::date or target_end<>(date_trunc('month',target_start)+interval '1 month - 1 day')::date))
  or (target_period='surah' and (v_surah not between 1 and 114 or target_kind not in ('hifz','revision','recitation')))
- or (target_period<>'surah' and v_surah<>0)
+ or (target_period='hizb' and (v_surah not between 1 and 60 or target_kind not in ('hifz','revision','recitation')))
+ or (target_period='juz' and (v_surah not between 1 and 30 or target_kind not in ('hifz','revision','recitation')))
+ or (target_period not in ('surah','hizb','juz') and v_surah<>0)
  then raise exception using errcode='22023',message='BADGE_INVALID_INPUT';end if;
- with roster as (
+ -- Warsh Madani numbering. Source: quran-center/quran-meta QPC boundaries, blob 81f421481e5d33f11a64f8a95f6042c0e02a8ba4 (issue #56). No Hafs boundary reuse.
+ select sum(public.quran_surah_ayah_count(i::smallint)) into v_total from generate_series(1,114) i;
+ if target_period in ('surah','hizb','juz') and v_total<>6214 then raise exception using errcode='22023',message='BADGE_QURAN_NUMBERING_MISMATCH';end if;
+ if target_period='surah' then
+ select 1+coalesce(sum(public.quran_surah_ayah_count(i::smallint)),0) into v_first from generate_series(1,v_surah-1) i;
+ v_last:=v_first+public.quran_surah_ayah_count(v_surah::smallint)-1;
+ elsif target_period='hizb' then
+ v_first:=(array[1,82,148,208,258,307,383,463,516,578,639,692,751,826,901,960,1043,1127,1203,1272,1332,1394,1483,1560,1651,1730,1808,1957,2035,2133,2218,2349,2483,2594,2670,2809,2871,3038,3211,3299,3382,3485,3558,3624,3727,3927,4081,4163,4252,4332,4491,4581,4686,4879,5083,5155,5219,5428,5649,5924,6215])[v_surah];v_last:=(array[1,82,148,208,258,307,383,463,516,578,639,692,751,826,901,960,1043,1127,1203,1272,1332,1394,1483,1560,1651,1730,1808,1957,2035,2133,2218,2349,2483,2594,2670,2809,2871,3038,3211,3299,3382,3485,3558,3624,3727,3927,4081,4163,4252,4332,4491,4581,4686,4879,5083,5155,5219,5428,5649,5924,6215])[v_surah+1]-1;
+ elsif target_period='juz' then
+ v_first:=(array[1,148,258,383,516,639,751,901,1043,1203,1332,1483,1651,1808,2035,2218,2483,2670,2871,3211,3382,3558,3727,4081,4252,4491,4686,5083,5219,5649,6215])[v_surah];v_last:=(array[1,148,258,383,516,639,751,901,1043,1203,1332,1483,1651,1808,2035,2218,2483,2670,2871,3211,3382,3558,3727,4081,4252,4491,4686,5083,5219,5649,6215])[v_surah+1]-1;
+ end if;
+ with offsets as (
+ select i as surah,coalesce(sum(public.quran_surah_ayah_count(i::smallint)) over(order by i rows between unbounded preceding and 1 preceding),0)::integer as offset_ayah from generate_series(1,114) i
+ ), roster as (
  select s.id,concat_ws(' ',s.first_name,s.last_name) as name from public.students s
  join public.classes c on c.id=s.class_id and c.school_id=s.school_id and c.branch_id=s.branch_id
  where s.school_id=target_school_id and s.class_id=target_class_id and s.status='active'
@@ -107,12 +122,13 @@ begin
  left join excellence_private.conduct_assessments a on a.school_id=target_school_id and a.class_id=target_class_id and a.student_id=r.id and a.assessed_on=d.day
  group by r.id
  ), qraw as (
- select m.id,m.student_id,m.record_date,m.surah_number,m.ayah_start,m.ayah_end,m.updated_at,
+ select m.id,m.student_id,m.record_date,m.surah_number,m.ayah_start,m.ayah_end,m.updated_at,o.offset_ayah,
  case when m.recitation_result in ('not_memorized','not_revised') then 0 when m.rating=5 then 100 when m.rating=4 then 80 when m.rating in (2,3) then 50 when m.rating=1 then 0 end val
  from public.memorization_records m join roster r on r.id=m.student_id
+ join offsets o on o.surah=m.surah_number
  where target_kind in ('hifz','revision','recitation') and m.school_id=target_school_id and m.class_id=target_class_id
  and m.record_date between target_start and target_end and m.recitation_result is not null
- and (v_surah=0 or m.surah_number=v_surah)
+ and (v_first is null or (o.offset_ayah+m.ayah_end>=v_first and o.offset_ayah+m.ayah_start<=v_last))
  and ((target_kind='hifz' and m.session_type='new_memorization')
  or (target_kind='recitation' and m.session_type='new_hifz')
  or (target_kind='revision' and m.session_type in ('near_revision','distant_revision')))
@@ -120,6 +136,7 @@ begin
  select distinct on (q.student_id,case when v_surah=0 then q.record_date else target_end end,q.surah_number,v.ayah)
  q.student_id,case when v_surah=0 then q.record_date else target_end end as day,q.surah_number,v.ayah,q.val,q.id
  from qraw q cross join lateral generate_series(q.ayah_start::integer,q.ayah_end::integer) v(ayah)
+ where v_first is null or q.offset_ayah+v.ayah between v_first and v_last
  order by q.student_id,case when v_surah=0 then q.record_date else target_end end,q.surah_number,v.ayah,q.record_date desc,q.updated_at desc,q.id desc
  ), qdays as (
  select student_id,day,avg(val) score from qverses group by student_id,day
@@ -131,7 +148,7 @@ begin
  select r.id,r.name,
  case target_kind when 'attendance' then a.score when 'conduct' then co.score else qs.score end score,
  case target_kind when 'attendance' then a.observed when 'conduct' then co.observed else case when v_surah=0 then coalesce(qs.days,0) else coalesce(qc.observed,0) end end observed,
- case target_kind when 'attendance' then a.expected when 'conduct' then co.expected else case when v_surah=0 then (select count(distinct record_date) from qraw) else public.quran_surah_ayah_count(v_surah::smallint) end end expected,
+ case target_kind when 'attendance' then a.expected when 'conduct' then co.expected else case when v_surah=0 then (select count(distinct record_date) from qraw) else v_last-v_first+1 end end expected,
  case target_kind when 'attendance' then a.sources when 'conduct' then co.sources else coalesce(qc.sources,'[]'::jsonb) end sources
  from roster r join attendance a on a.id=r.id join conduct co on co.id=r.id left join qstats qs on qs.student_id=r.id left join qcoverage qc on qc.student_id=r.id
  ), ranked as (
@@ -172,7 +189,7 @@ begin
  where sg.school_id=target_school_id and sg.student_id=(x->>'studentId')::uuid and sg.status='active' loop
  v_n:=public.create_learning_follow_up_notification(target_school_id,v_branch,target_class_id,g.guardian_profile_id,(x->>'studentId')::uuid,
  'guardians','excellence_badge','تهنئة بشارة التميز',
- left('نبارك لتلميذكم '||(x->>'name')||' حصوله على المركز '||(x->>'rank')||' في شارة '||v_label||' خلال الفترة من '||target_start::text||' إلى '||target_end::text||'.',700),
+ left('نبارك لتلميذكم '||(x->>'name')||' حصوله على المركز '||(x->>'rank')||' في شارة '||v_label||case target_period when 'surah' then ' (السورة '||target_surah||')' when 'hizb' then ' (الحزب '||target_surah||')' when 'juz' then ' (الجزء '||target_surah||')' else '' end||' خلال الفترة من '||target_start::text||' إلى '||target_end::text||'.',700),
  '/parent/excellence-certificates','excellence_badge',v_award);
  if v_n is not null then v_notifications:=v_notifications+1;end if;
  end loop;
@@ -211,7 +228,7 @@ $fn$;
 revoke all on function public.get_performance_badge_history(uuid) from public,anon,authenticated;
 grant execute on function public.get_performance_badge_history(uuid) to authenticated;
 
--- Pending before migration: verified Warsh hizb/juz map, audit history for conduct
+-- Pending before migration: academic verification of Warsh boundary convention, audit history for conduct
 -- edits, historical roster eligibility, school/category cohorts and full role tests.
 -- No push delivery claim: the notification writer creates private in-app entries.
 rollback;
