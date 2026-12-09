@@ -9,6 +9,7 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { QURAN_SURAHS } from "@/lib/memorization";
 import { groups,matchFollowupImage,readFollowupNoteCandidates,digestFollowup,type PaperSheet,type Marks,type GroupId } from "@/lib/paper-followup";
 import PaperFollowupForm from "@/components/PaperFollowupForm";
+import { weeklyDates,prepareWeeklySheets } from "@/lib/paper-followup-week";
 import type { OpenPaperBatch } from "@/lib/paper-local-scan";
 
 type ClassOption={id:string;name:string;branch:string;teachers:{id:string;name:string}[]};
@@ -18,7 +19,6 @@ type Row={studentId:string;name:string;marks:Marks;uncertain:GroupId[];passages:
 const qGroups=groups.filter(g=>g.id!=="attendance"&&g.id!=="conduct");
 const blankPassage=():Passage=>({surah:"",start:"",end:"",notes:"",next:"",errors:"0"});
 const localDate=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-const weeklyDates=(start:string):string[]=>{const d=new Date(start+"T00:00:00Z");if(!start||!Number.isFinite(d.getTime()))return [];return Array.from({length:7},(_,i)=>{const n=new Date(d);n.setUTCDate(n.getUTCDate()+i);return n.toISOString().slice(0,10);});};
 const statusLabels:Record<string,[string,string]>={present:["حاضر","Present"],absent:["غائب","Absent"],late:["متأخر","Late"],excused_absence:["غياب بعذر","Excused"],"5":["ممتاز","Excellent"],"4":["جيد","Good"],"2":["متوسط","Average"],"1":["يعيد","Repeat"],fail:["لم يستظهر / لم يراجع","Not memorized / revised"],skip:["لم يقيّم","Not assessed"]};
 const field="w-full min-w-0 rounded-lg border bg-background p-2 text-sm";
 const evaluated=(v:string)=>!!v&&v!=="skip";
@@ -52,12 +52,13 @@ export default function SmartPaperFollowup(){
   const schoolId=school.id, classId=chosen.id, teacherId=weekTeacher.id;
   const dates=weekDays.filter(d=>weekSelected.includes(d));if(!dates.length)return;
   setBusy(true);setWeekSheets([]);setWeekFailures([]);setError("");setMessage("");
-  const readySheets:PaperSheet[]=[],failures:string[]=[];
-  const client=getSupabaseClient();
-  const readDate=async(d:string)=>{const {data,error}=await client.rpc("get_paper_followup_workspace",{target_school_id:schoolId,target_date:d});if(error||!data)throw error??Error("workspace");return (data as Workspace).sheets.filter(s=>s.classId===classId);};
-  try{for(const d of dates){try{let existing=await readDate(d);if(!existing.length){const {error}=await client.rpc("issue_paper_followup_sheets",{target_school_id:schoolId,target_class_id:classId,target_teacher_id:teacherId,target_date:d,target_program:{}});if(error)throw error;existing=await readDate(d);}if(!existing.length)throw Error("missing sheets");readySheets.push(...existing.sort((a,b)=>a.page-b.page));}catch{failures.push(d);}}
-   setWeekSheets(readySheets);setWeekFailures(failures);setVersion(v=>v+1);
-  }finally{setBusy(false);}
+  try{
+   const client=getSupabaseClient();
+   const readDate=async(d:string)=>{const {data,error}=await client.rpc("get_paper_followup_workspace",{target_school_id:schoolId,target_date:d});if(error||!data)throw error??Error("workspace");return (data as Workspace).sheets.filter(s=>s.classId===classId);};
+   const issueDate=async(d:string)=>{const {error}=await client.rpc("issue_paper_followup_sheets",{target_school_id:schoolId,target_class_id:classId,target_teacher_id:teacherId,target_date:d,target_program:{}});if(error)throw error;};
+   const result=await prepareWeeklySheets(date,dates,readDate,issueDate);
+   setWeekSheets(result.sheets);setWeekFailures(result.failures);setVersion(v=>v+1);
+  }catch(e){report(e);}finally{setBusy(false);}
  };
  const print=(source=printRef.current)=>{if(!source)return;const w=window.open("","_blank");if(!w){setError(tr("اسمح بالنوافذ المنبثقة للطباعة.","Allow pop-ups for printing."));return;}const doc=w.document;doc.title="QuranOS — Paper follow-up";const style=doc.createElement("style");style.textContent="@page{size:A4 landscape;margin:7mm}body{margin:0;background:white;color:black}svg{display:block;width:auto;height:194mm;max-width:100%;margin:0 auto;break-after:page;break-inside:avoid}svg:last-child{break-after:auto}";doc.head.appendChild(style);for(const svg of source.querySelectorAll("svg"))doc.body.appendChild(doc.importNode(svg,true));w.opener=null;w.focus();w.print();};
  const clearScan=()=>{setReviewSheetId("");setRows(null);setConfirm(false);setDigest("");setImage(null);setTurns(0);setOcrNotes({});setError("");};
