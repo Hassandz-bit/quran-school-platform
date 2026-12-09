@@ -82,7 +82,7 @@ grant execute on function public.issue_paper_followup_sheets(uuid,uuid,uuid,date
 
 create function public.commit_paper_followup_sheet(target_school_id uuid,target_sheet_id uuid,target_digest text,target_rows jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare p excellence_private.paper_followup_sheets%rowtype;x jsonb;j jsonb;sid uuid;kind text;v_rating integer;v_result text;v_surah integer;v_start integer;v_end integer;v_id uuid;v_conduct uuid;att jsonb:='[]'::jsonb;v_quran integer:=0;v_behaviour integer:=0;v_att integer:=0;out_data jsonb;
+declare p excellence_private.paper_followup_sheets%rowtype;x jsonb;j jsonb;sid uuid;kind text;v_rating integer;v_result text;v_surah integer;v_start integer;v_end integer;v_errors integer;v_id uuid;v_conduct uuid;att jsonb:='[]'::jsonb;v_quran integer:=0;v_behaviour integer:=0;v_att integer:=0;out_data jsonb;
  v_counts integer[]:=array[7,285,200,175,122,167,206,76,130,109,121,111,44,54,99,128,110,105,99,134,111,76,119,62,77,226,95,88,69,59,33,30,73,54,46,82,182,86,72,84,53,50,89,56,36,34,39,29,18,45,60,47,61,55,77,99,28,21,24,13,14,11,11,18,12,12,31,52,52,44,30,28,18,55,39,31,50,40,45,42,29,19,36,25,22,17,19,26,32,20,15,21,11,8,8,20,5,8,9,11,10,8,3,9,5,5,6,3,6,3,5,4,5,6];
 begin
  select * into p from excellence_private.paper_followup_sheets where school_id=target_school_id and id=target_sheet_id for update;
@@ -95,6 +95,7 @@ begin
  if jsonb_array_length(target_rows)<>jsonb_array_length(p.roster) or (select count(distinct z->>'studentId') from jsonb_array_elements(target_rows) z)<>jsonb_array_length(p.roster) then raise exception using errcode='22023',message='PAPER_FOLLOWUP_ROSTER';end if;
  if exists(select 1 from excellence_private.paper_followup_sheets b where b.school_id=p.school_id and b.scan_digest=target_digest and b.id<>p.id) then raise exception using errcode='22023',message='PAPER_FOLLOWUP_DUPLICATE_SCAN';end if;
  perform pg_advisory_xact_lock(hashtextextended(concat_ws(':','paper-followup',p.class_id,p.session_date),0));
+ if not exists(select 1 from public.class_teachers ct join public.teachers t on t.id=ct.teacher_id and t.school_id=ct.school_id and t.branch_id=ct.branch_id and t.status='active' where ct.school_id=p.school_id and ct.branch_id=p.branch_id and ct.class_id=p.class_id and ct.teacher_id=p.teacher_id and ct.status='active') then raise exception using errcode='22023',message='PAPER_FOLLOWUP_TEACHER';end if;
  for x in select value from jsonb_array_elements(target_rows) loop
  sid:=(x->>'studentId')::uuid;
  if not exists(select 1 from jsonb_array_elements(p.roster) z where z->>'id'=sid::text) or not exists(select 1 from public.students s where s.id=sid and s.school_id=p.school_id and s.branch_id=p.branch_id and s.class_id=p.class_id and s.status='active' and s.start_date<=p.session_date) then raise exception using errcode='22023',message='PAPER_FOLLOWUP_ROSTER_CHANGED';end if;
@@ -112,14 +113,14 @@ begin
  end if;
  if (select count(distinct z->>'kind') from jsonb_array_elements(x->'quran') z)<>jsonb_array_length(x->'quran') then raise exception using errcode='22023',message='PAPER_FOLLOWUP_DUPLICATE_KIND';end if;
  for j in select value from jsonb_array_elements(x->'quran') loop
- kind:=j->>'kind';v_rating:=(j->>'rating')::integer;v_result:=j->>'result';v_surah:=(j->>'surah')::integer;v_start:=(j->>'start')::integer;v_end:=(j->>'end')::integer;
+ kind:=j->>'kind';v_rating:=(j->>'rating')::integer;v_result:=j->>'result';v_surah:=(j->>'surah')::integer;v_start:=(j->>'start')::integer;v_end:=(j->>'end')::integer;v_errors:=(j->>'errors')::integer;
  if kind is null or kind not in ('new_hifz','new_memorization','near_revision','distant_revision') or v_rating is null or v_rating not in (1,2,4,5) or v_result is null
  or (kind in ('new_hifz','new_memorization') and v_result not in ('memorized','not_memorized')) or (kind in ('near_revision','distant_revision') and v_result not in ('revised','not_revised'))
  or v_surah is null or v_surah not between 1 and 114 or v_start is null or v_end is null or v_start<1 or v_end<v_start or v_end>v_counts[v_surah]
- or char_length(coalesce(j->>'notes',''))>1000 or char_length(coalesce(j->>'next',''))>1000 then raise exception using errcode='22023',message='PAPER_FOLLOWUP_QURAN';end if;
+ or v_errors is null or v_errors not between 0 and 100 or char_length(coalesce(j->>'notes',''))>1000 or char_length(coalesce(j->>'next',''))>1000 then raise exception using errcode='22023',message='PAPER_FOLLOWUP_QURAN';end if;
  if exists(select 1 from public.memorization_records m where m.school_id=p.school_id and m.class_id=p.class_id and m.student_id=sid and m.record_date=p.session_date and m.session_type=kind and m.surah_number=v_surah and m.ayah_start<=v_end and m.ayah_end>=v_start) then raise exception using errcode='40001',message='PAPER_FOLLOWUP_EXISTING_QURAN';end if;
  insert into public.memorization_records(class_id,student_id,teacher_id,record_date,session_type,surah_number,ayah_start,ayah_end,rating,errors_count,recitation_result,notes,next_assignment)
- values(p.class_id,sid,p.teacher_id,p.session_date,kind,v_surah,v_start,v_end,v_rating,0,v_result,nullif(btrim(j->>'notes'),''),nullif(btrim(j->>'next'),'')) returning id into v_id;
+ values(p.class_id,sid,p.teacher_id,p.session_date,kind,v_surah,v_start,v_end,v_rating,v_errors,v_result,nullif(btrim(j->>'notes'),''),nullif(btrim(j->>'next'),'')) returning id into v_id;
  v_quran:=v_quran+1;
  end loop;
  end loop;
