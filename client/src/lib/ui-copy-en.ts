@@ -2842,4 +2842,12 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "تم التعرف على الكشف تلقائيًا:": "Sheet matched automatically:",
   "التقط الصورة بشكل مستقيم مع إظهار العلامات الأربع. تُحدد الصفحة تلقائيًا ضمن الحلقة والتاريخ المختارين.": "Capture the entire flat sheet with all four markers. The page is matched within the selected class and date.",
   "صفحة الملف": "PDF page",
+  "الطباعة الأسبوعية للكشوف": "Weekly sheet printing",
+  "حدد أيام الدراسة الفعلية خلال سبعة أيام من التاريخ المختار. الكشوف الموجودة تبقى كما هي، والجديدة تُجهّز دون مقرر موحد حتى لا يُنسخ مقرر يوم إلى يوم آخر.": "Select actual study days within seven days of the selected date. Existing sheets are reused unchanged; new sheets have no preset passage so a daily program is not copied to other dates.",
+  "المعلم للكشوف الجديدة": "Teacher for new sheets",
+  "اختر المعلم": "Select teacher",
+  "تجهيز كشوف الأيام المحددة": "Prepare selected days",
+  "طباعة الحزمة الأسبوعية": "Print weekly packet",
+  "عدد الصفحات الجاهزة:": "Ready pages:",
+  "تعذر تجهيز بعض الأيام. أعد المحاولة قبل الطباعة؛ الكشوف التي جُهزت محفوظة ولن تتكرر.": "Some dates failed. Retry before printing; already issued sheets are preserved and will not be duplicated.",
 };
