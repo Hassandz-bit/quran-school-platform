@@ -1,3 +1,4 @@
+import ExcellenceCertificatePreview from "@/components/ExcellenceCertificatePreview";
 import { PerformanceAwardCard, type PerformanceAward } from "@/components/PerformanceBadges";
 import { useEffect,useState } from "react";
 import { Award,Printer,RefreshCw } from "lucide-react";
@@ -6,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { getSupabaseClient } from "@/lib/supabase";
-import { headings,printExcellenceCertificate,type Certificate } from "@/lib/excellence-certificate";
+import { printExcellenceCertificate,type Certificate } from "@/lib/excellence-certificate";
 
 export default function ParentExcellenceCertificates(){
  const {user}=useAuth();const {locale,direction}=useLocale();const ar=locale==="ar";
@@ -35,6 +36,6 @@ export default function ParentExcellenceCertificates(){
   {status==="error"&&<Card className="space-y-3 p-4"><p role="alert">{tr("تعذر تحميل الشهادات.","Unable to load certificates.")}</p><Button variant="outline" onClick={()=>setRetry(n=>n+1)}><RefreshCw size={16}/>{tr("إعادة المحاولة","Retry")}</Button></Card>}
   {status==="ready"&&items.length===0&&<Card className="p-6 text-center">{tr("لا توجد شهادات معتمدة لأبنائك بعد.","No approved certificates for your children yet.")}</Card>}
   {printError&&<p role="alert">{tr("اسمح بالنوافذ المنبثقة للطباعة.","Allow pop-ups for printing.")}</p>}
-  <div className="grid gap-4 md:grid-cols-2">{items.map(c=><Card key={c.id} className="space-y-3 p-3"><div className="rounded-xl border-4 border-double border-[#b99a43] bg-[#fffcf0] p-5 text-center text-[#124638]"><Award className="mx-auto mb-3 text-amber-600" size={36}/><p>{c.schoolName}</p><h2 className="my-3 text-lg font-bold">{c.award==="participation"?tr("شهادة مشاركة","Participation certificate"):headings[c.kind]?.[ar?0:1]}</h2><p className="font-bold">{c.studentName}</p><p className="my-2 text-sm">{c.raceTitle}</p><p>{c.award==="winner"?tr("المركز ","Rank ")+c.rank:tr("تقديرًا لمشاركته","In recognition of participation")}</p><p className="mt-3 break-all text-xs">{c.id}</p></div><Button className="w-full" onClick={()=>setPrintError(!printExcellenceCertificate(c,ar))}><Printer size={16}/>{tr("طباعة أو حفظ PDF","Print or save PDF")}</Button></Card>)}</div>
+  <div className="grid gap-4 md:grid-cols-2">{items.map(c=><Card key={c.id} className="space-y-3 p-3"><ExcellenceCertificatePreview certificate={c} ar={ar}/><Button className="w-full" onClick={()=>setPrintError(!printExcellenceCertificate(c,ar))}><Printer size={16}/>{tr("طباعة أو حفظ PDF","Print or save PDF")}</Button></Card>)}</div>
  </section>;
 }
