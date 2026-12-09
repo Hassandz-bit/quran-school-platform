@@ -42,6 +42,7 @@ export type AppNavigationItem = {
     | "teachers"
     | "classes"
     | "excellence"
+    | "paper-followup"
     | "attendance"
     | "memorization"
     | "teacher-recitation"
@@ -157,6 +158,7 @@ export function getAppNavigation({
           },
         ]
       : []),
+    ...(enableExcellence && isSchoolAdmin ? [{id:"paper-followup" as const,label:locale==="ar"?"المتابعة الورقية الذكية":"Smart paper follow-up",path:"/paper-followup",group:"learning" as const,icon:ClipboardList}] : []),
     ...(enableExcellence && (isSchoolAdmin || roles.has("teacher")) ? [{id:"excellence" as const,label:locale==="ar"?"سباق المتميزين":"Race of excellence",path:"/excellence",group:"learning" as const,icon:Trophy}] : []),
     ...(teacherOnly ? [
       { id: "teacher-recitation" as const, label: locale === "ar" ? "التسميع الجديد" : "New recitation", path: "/memorization/recitation", group: "learning" as const, icon: Mic },
