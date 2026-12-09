@@ -33,6 +33,9 @@ export default function ExcellenceRaces(){
  const [tab,setTab]=useState<"races"|"create"|"awards"|"badges">("races");
  const [badges,setBadges]=useState<EarnedBadge[]>([]);const [badgeStatus,setBadgeStatus]=useState<"loading"|"ready"|"error">("loading");
  const [filter,setFilter]=useState("all");
+ const [scopeFilter,setScopeFilter]=useState("all");
+ const [kindFilter,setKindFilter]=useState("all");
+ const [search,setSearch]=useState("");
  const [selectedRaceId,setSelectedRaceId]=useState<string|null>(null);
  const [title,setTitle]=useState(""); const [kind,setKind]=useState<string>("hifz");
  const [surah,setSurah]=useState("1");const [fromAyah,setFromAyah]=useState("1");const [toAyah,setToAyah]=useState("7");
@@ -73,7 +76,8 @@ export default function ExcellenceRaces(){
   finally{setSaving(false);}
  };
  const selectedRace=workspace.races.find(r=>r.id===selectedRaceId);
- const filtered=workspace.races.filter(r=>filter==="all"||r.status===filter);
+ const statusLabels:Record<string,[string,string]>={active:["جارية","Active"],scheduled:["قادمة","Upcoming"],completed:["مكتملة","Completed"],review:["بانتظار الاعتماد","Awaiting approval"],cancelled:["ملغاة","Cancelled"],draft:["مسودة","Draft"]};
+ const filtered=workspace.races.filter(r=>(filter==="all"||r.status===filter)&&(scopeFilter==="all"||r.scope===scopeFilter)&&(kindFilter==="all"||r.kind===kindFilter)&&r.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
  const field="mt-1 w-full rounded-xl border border-slate-200 bg-background p-2.5 text-sm";
  if(selectedRace&&school?.id)return <div dir={direction} className="mx-auto max-w-6xl p-2 sm:p-5"><ExcellenceRaceDetail key={selectedRace.id} schoolId={school.id} race={selectedRace} ar={ar} onBack={()=>setSelectedRaceId(null)} onChanged={()=>void load()}/></div>;
  return <div dir={direction} className="mx-auto max-w-6xl space-y-5 p-2 sm:p-5">
@@ -92,7 +96,9 @@ export default function ExcellenceRaces(){
    <h2 className="text-lg font-bold">{tr("مجالات التميز","Areas of excellence")}</h2>
    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{kinds.map(k=><div key={k.id} className={"flex items-center gap-3 rounded-2xl p-4 "+k.style}><k.icon size={23}/><span className="font-semibold text-sm">{tr(k.ar,k.en)}</span></div>)}</div>
    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{tr("سجل المسابقات","Competitions")}</h2><select aria-label={tr("حالة السباق","Race status")} className="rounded-lg border bg-background p-2" value={filter} onChange={e=>setFilter(e.target.value)}>{[["all","الكل","All"],["active","جارية","Active"],["scheduled","قادمة","Upcoming"],["completed","مكتملة","Completed"],["review","بانتظار الاعتماد","Awaiting approval"],["cancelled","ملغاة","Cancelled"],["draft","مسودة","Draft"]].map(([id,a,b])=><option key={id} value={id}>{tr(a,b)}</option>)}</select></div>
-   {filtered.length===0?<Card className="p-8 text-center"><Flag className="mx-auto mb-3 text-emerald-700"/><p>{tr("لا توجد مسابقات في هذا القسم بعد.","No competitions yet.")}</p></Card>:filtered.map(r=><Card key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-bold">{r.title}</p><p className="text-xs text-muted-foreground">{tr(kinds.find(k=>k.id===r.kind)?.ar??r.kind,kinds.find(k=>k.id===r.kind)?.en??r.kind)} · {r.startsOn} — {r.endsOn}</p></div><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-800">{tr(r.scope==="class"?"الحلقة":r.scope==="category"?"الفئة":"المدرسة",r.scope)}</span><Button variant="outline" size="sm" onClick={()=>setSelectedRaceId(r.id)}>{tr("فتح السباق","Open race")}</Button></Card>)}
+   <div className="flex flex-wrap gap-2">{[["all","الكل","All"],["class","سباقات الحلقة","Class races"],["category","سباقات الفئات","Category races"],["school","سباقات المدرسة","School races"]].map(([id,a,b])=><Button key={id} size="sm" variant={scopeFilter===id?"default":"outline"} aria-pressed={scopeFilter===id} onClick={()=>setScopeFilter(id)}>{tr(a,b)}</Button>)}</div>
+   <div className="grid gap-2 sm:grid-cols-2"><Input aria-label={tr("بحث عن سباق","Search races")} placeholder={tr("بحث عن سباق","Search races")} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label={tr("نوع المسابقة","Competition type")} className="rounded-lg border bg-background p-2 text-sm" value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="all">{tr("كل الأنواع","All types")}</option>{kinds.map(k=><option key={k.id} value={k.id}>{tr(k.ar,k.en)}</option>)}</select></div>
+   {filtered.length===0?<Card className="p-8 text-center"><Flag className="mx-auto mb-3 text-emerald-700"/><p>{tr("لا توجد مسابقات في هذا القسم بعد.","No competitions yet.")}</p></Card>:filtered.map(r=><Card key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-bold">{r.title}</p><p className="text-xs text-muted-foreground">{tr(kinds.find(k=>k.id===r.kind)?.ar??r.kind,kinds.find(k=>k.id===r.kind)?.en??r.kind)} · {r.startsOn} — {r.endsOn}</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs">{statusLabels[r.status]?.[ar?0:1]??r.status}</span><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-800">{tr(r.scope==="class"?"الحلقة":r.scope==="category"?"الفئة":"المدرسة",r.scope)}</span><Button variant="outline" size="sm" onClick={()=>setSelectedRaceId(r.id)}>{tr("فتح السباق","Open race")}</Button></Card>)}
   </>}
   {status==="ready"&&tab==="create"&&workspace.canCreate&&<Card className="space-y-4 p-4 sm:p-6">
    <h2 className="text-lg font-bold">{tr("إعداد سباق جديد","Create a competition")}</h2>
