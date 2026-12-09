@@ -1,6 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./appearance.css";
 
 /* AppShell is the only navigation shell. Older feature pages may still render
    their historical sidebars, so neutralize those direct children centrally. */
