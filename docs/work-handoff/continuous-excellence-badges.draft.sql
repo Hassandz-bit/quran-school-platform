@@ -23,7 +23,8 @@ revoke all on excellence_private.conduct_assessment_audit from public,anon,authe
 create table excellence_private.badge_cycles (
  id uuid primary key default gen_random_uuid(),
  school_id uuid not null references public.schools(id),
- class_id uuid not null references public.classes(id),
+ scope_kind text not null check(scope_kind in ('class','category','school')),
+ scope_id uuid not null,
  kind text not null check(kind in ('attendance','conduct','hifz','revision','recitation')),
  period_kind text not null check(period_kind in ('day','week','month','custom','surah','hizb','juz')),
  starts_on date not null, ends_on date not null,
@@ -31,13 +32,13 @@ create table excellence_private.badge_cycles (
  approved_by uuid not null references public.profiles(id),
  approved_at timestamptz not null default now(),
  rules_version text not null default 'class-evidence-v1',
- unique(school_id,class_id,kind,period_kind,starts_on,ends_on,surah)
+ unique(school_id,scope_kind,scope_id,kind,period_kind,starts_on,ends_on,surah)
 );
 create table excellence_private.badge_awards (
  id uuid primary key default gen_random_uuid(),
  cycle_id uuid not null references excellence_private.badge_cycles(id),
  student_id uuid not null references public.students(id),
- student_name text not null, class_name text not null,
+ student_name text not null, class_id uuid not null references public.classes(id), class_name text not null,
  score numeric(5,2) not null check(score between 0 and 100),
  rank integer not null check(rank between 1 and 3),
  evidence_ids jsonb not null,
@@ -80,7 +81,7 @@ grant execute on function public.save_excellence_conduct(uuid,uuid,uuid,date,int
 
 -- One explicit class scope initially. Administration can select any active class;
 -- teachers are confined to their own assigned active class.
-create function public.preview_excellence_badges(target_school_id uuid,target_class_id uuid,target_kind text,target_period text,target_start date,target_end date,target_surah integer default 0)
+create function excellence_private.preview_class_badges(target_school_id uuid,target_class_id uuid,target_kind text,target_period text,target_start date,target_end date,target_surah integer default 0)
 returns jsonb language plpgsql stable security definer set search_path='' as $fn$
 declare result jsonb; v_surah integer:=coalesce(target_surah,0); v_first integer; v_last integer; v_total integer; v_counts integer[]:=array[7,285,200,175,122,167,206,76,130,109,121,111,44,54,99,128,110,105,99,134,111,76,119,62,77,226,95,88,69,59,33,30,73,54,46,82,182,86,72,84,53,50,89,56,36,34,39,29,18,45,60,47,61,55,77,99,28,21,24,13,14,11,11,18,12,12,31,52,52,44,30,28,18,55,39,31,50,40,45,42,29,19,36,25,22,17,19,26,32,20,15,21,11,8,8,20,5,8,9,11,10,8,3,9,5,5,6,3,6,3,5,4,5,6]; v_today date:=(statement_timestamp() at time zone 'Africa/Algiers')::date;
 begin
@@ -172,35 +173,72 @@ begin
  return result;
 end;
 $fn$;
-revoke all on function public.preview_excellence_badges(uuid,uuid,text,text,date,date,integer) from public,anon,authenticated;
-grant execute on function public.preview_excellence_badges(uuid,uuid,text,text,date,date,integer) to authenticated;
+revoke all on function excellence_private.preview_class_badges(uuid,uuid,text,text,date,date,integer) from public,anon,authenticated;
 
-create function public.approve_excellence_badges(target_school_id uuid,target_class_id uuid,target_kind text,target_period text,target_start date,target_end date,target_surah integer,target_certificate boolean)
+
+-- Administration may rank comparable cohorts. Each class must first meet its own evidence requirements.
+create function public.preview_excellence_badges(target_school_id uuid,target_class_id uuid,target_kind text,target_period text,target_start date,target_end date,target_surah integer default 0,target_scope text default 'class')
+returns jsonb language plpgsql stable security definer set search_path='' as $fn$
+declare result jsonb;
+begin
+ if target_scope='class' then
+ return (select coalesce(jsonb_agg(x||jsonb_build_object('classId',c.id,'className',c.name,'branchId',c.branch_id)),'[]'::jsonb)
+ from public.classes c cross join lateral jsonb_array_elements(excellence_private.preview_class_badges(target_school_id,target_class_id,target_kind,target_period,target_start,target_end,target_surah)) x
+ where c.school_id=target_school_id and c.id=target_class_id);
+ end if;
+ if not coalesce(excellence_private.school_manager(target_school_id),false) then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
+ if target_scope is null or target_scope not in ('category','school') or target_class_id is null
+ or (target_scope='school' and target_class_id<>target_school_id)
+ or (target_scope='category' and not exists(select 1 from public.class_categories c where c.id=target_class_id and c.school_id=target_school_id))
+ or (target_kind in ('hifz','revision','recitation') and target_period not in ('surah','hizb','juz'))
+ then raise exception using errcode='22023',message='BADGE_GROUP_SCOPE_INVALID';end if;
+ with classes as (
+ select c.id,c.name,c.branch_id from public.classes c
+ left join public.duwams d on d.id=c.duwam_id and d.school_id=c.school_id and d.branch_id=c.branch_id and d.status='active'
+ where c.school_id=target_school_id and c.status='active' and (target_scope='school' or d.category_id=target_class_id)
+ ), candidates as (
+ select x||jsonb_build_object('classId',c.id,'className',c.name,'branchId',c.branch_id) as row
+ from classes c cross join lateral jsonb_array_elements(excellence_private.preview_class_badges(target_school_id,c.id,target_kind,target_period,target_start,target_end,target_surah)) x
+ ), eligible as (
+ select row->>'studentId' as student_id,rank() over(order by (row->>'score')::numeric desc)::integer place
+ from candidates where row->>'rank' is not null
+ )
+ select coalesce(jsonb_agg(c.row||jsonb_build_object('rank',e.place) order by e.place nulls last,c.row->>'name',c.row->>'studentId'),'[]'::jsonb)
+ into result from candidates c left join eligible e on e.student_id=c.row->>'studentId';
+ return result;
+end;
+$fn$;
+revoke all on function public.preview_excellence_badges(uuid,uuid,text,text,date,date,integer,text) from public,anon,authenticated;
+grant execute on function public.preview_excellence_badges(uuid,uuid,text,text,date,date,integer,text) to authenticated;
+
+create function public.approve_excellence_badges(target_school_id uuid,target_class_id uuid,target_kind text,target_period text,target_start date,target_end date,target_surah integer,target_certificate boolean,target_scope text default 'class')
 returns jsonb language plpgsql security definer set search_path='' as $fn$
-declare v_cycle uuid; v_rows jsonb; x jsonb; v_award uuid; g record; v_class text; v_branch uuid; v_count integer:=0; v_notifications integer:=0; v_n uuid; v_label text;
+declare v_cycle uuid; v_rows jsonb; x jsonb; v_award uuid; g record; v_class text; v_class_id uuid; v_branch uuid; v_count integer:=0; v_notifications integer:=0; v_n uuid; v_label text;
 begin
  if not coalesce(excellence_private.school_manager(target_school_id) or excellence_private.owns_class(target_school_id,target_class_id),false)
+ or (target_scope is distinct from 'class' and not coalesce(excellence_private.school_manager(target_school_id),false))
  or not coalesce(private.school_subscription_can_operate(target_school_id),false)
  then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
  -- Serialize approval of the same cycle; no duplicate awards or notifications.
- perform pg_advisory_xact_lock(hashtextextended(concat_ws(':',target_school_id,target_class_id,target_kind,target_period,target_start,target_end,coalesce(target_surah,0)),0));
- select id into v_cycle from excellence_private.badge_cycles where school_id=target_school_id and class_id=target_class_id and kind=target_kind and period_kind=target_period and starts_on=target_start and ends_on=target_end and surah=coalesce(target_surah,0);
+ perform pg_advisory_xact_lock(hashtextextended(concat_ws(':',target_school_id,target_scope,target_class_id,target_kind,target_period,target_start,target_end,coalesce(target_surah,0)),0));
+ select id into v_cycle from excellence_private.badge_cycles where school_id=target_school_id and scope_kind=target_scope and scope_id=target_class_id and kind=target_kind and period_kind=target_period and starts_on=target_start and ends_on=target_end and surah=coalesce(target_surah,0);
  if v_cycle is not null then return jsonb_build_object('cycleId',v_cycle,'alreadyApproved',true,'awards',(select count(*) from excellence_private.badge_awards where cycle_id=v_cycle),'notifications',0);end if;
- v_rows:=public.preview_excellence_badges(target_school_id,target_class_id,target_kind,target_period,target_start,target_end,target_surah);
+ v_rows:=public.preview_excellence_badges(target_school_id,target_class_id,target_kind,target_period,target_start,target_end,target_surah,target_scope);
  if not exists(select 1 from jsonb_array_elements(v_rows) j where (j->>'rank')::integer between 1 and 3) then raise exception using errcode='22023',message='BADGE_NO_ELIGIBLE_WINNERS';end if;
  -- Same-day approval is explicit; approver is responsible for completing the last session first.
- select name,branch_id into strict v_class,v_branch from public.classes where school_id=target_school_id and id=target_class_id;
- insert into excellence_private.badge_cycles(school_id,class_id,kind,period_kind,starts_on,ends_on,surah,approved_by)
- values(target_school_id,target_class_id,target_kind,target_period,target_start,target_end,coalesce(target_surah,0),auth.uid()) returning id into v_cycle;
+ insert into excellence_private.badge_cycles(school_id,scope_kind,scope_id,kind,period_kind,starts_on,ends_on,surah,approved_by)
+ values(target_school_id,target_scope,target_class_id,target_kind,target_period,target_start,target_end,coalesce(target_surah,0),auth.uid()) returning id into v_cycle;
  v_label:=case target_kind when 'attendance' then 'المواظبة والانضباط' when 'conduct' then 'حسن السلوك' when 'hifz' then 'الحفظ' when 'revision' then 'المراجعة' else 'التسميع' end;
  for x in select value from jsonb_array_elements(v_rows) where (value->>'rank')::integer between 1 and 3 loop
- insert into excellence_private.badge_awards(cycle_id,student_id,student_name,class_name,score,rank,evidence_ids,certificate)
- values(v_cycle,(x->>'studentId')::uuid,x->>'name',v_class,(x->>'score')::numeric,(x->>'rank')::integer,x->'sources',coalesce(target_certificate,false))
+ v_class_id:=(x->>'classId')::uuid;
+ select name,branch_id into strict v_class,v_branch from public.classes where school_id=target_school_id and id=v_class_id;
+ insert into excellence_private.badge_awards(cycle_id,student_id,student_name,class_id,class_name,score,rank,evidence_ids,certificate)
+ values(v_cycle,(x->>'studentId')::uuid,x->>'name',v_class_id,v_class,(x->>'score')::numeric,(x->>'rank')::integer,x->'sources',coalesce(target_certificate,false))
  returning id into v_award;
  v_count:=v_count+1;
  for g in select distinct sg.guardian_profile_id from public.student_guardians sg join public.profiles p on p.id=sg.guardian_profile_id and p.status='active'
  where sg.school_id=target_school_id and sg.student_id=(x->>'studentId')::uuid and sg.status='active' loop
- v_n:=public.create_learning_follow_up_notification(target_school_id,v_branch,target_class_id,g.guardian_profile_id,(x->>'studentId')::uuid,
+ v_n:=public.create_learning_follow_up_notification(target_school_id,v_branch,v_class_id,g.guardian_profile_id,(x->>'studentId')::uuid,
  'guardians','excellence_badge','تهنئة بشارة التميز',
  left('نبارك لتلميذكم '||(x->>'name')||' حصوله على المركز '||(x->>'rank')||' في شارة '||v_label||case target_period when 'surah' then ' (السورة '||target_surah||')' when 'hizb' then ' (الحزب '||target_surah||')' when 'juz' then ' (الجزء '||target_surah||')' else '' end||' خلال الفترة من '||target_start::text||' إلى '||target_end::text||'.',700),
  '/parent/excellence-certificates','excellence_badge',v_award);
@@ -210,15 +248,15 @@ begin
  return jsonb_build_object('cycleId',v_cycle,'alreadyApproved',false,'awards',v_count,'notifications',v_notifications);
 end;
 $fn$;
-revoke all on function public.approve_excellence_badges(uuid,uuid,text,text,date,date,integer,boolean) from public,anon,authenticated;
-grant execute on function public.approve_excellence_badges(uuid,uuid,text,text,date,date,integer,boolean) to authenticated;
+revoke all on function public.approve_excellence_badges(uuid,uuid,text,text,date,date,integer,boolean,text) from public,anon,authenticated;
+grant execute on function public.approve_excellence_badges(uuid,uuid,text,text,date,date,integer,boolean,text) to authenticated;
 
 create function public.get_my_performance_badges()
 returns jsonb language plpgsql stable security definer set search_path='' as $fn$
 declare result jsonb;
 begin
  if auth.uid() is null or not public.current_profile_is_active() then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
- select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'studentName',a.student_name,'className',a.class_name,'schoolName',s.name,'kind',c.kind,'period',c.period_kind,'startsOn',c.starts_on,'endsOn',c.ends_on,'surah',c.surah,'score',a.score,'rank',a.rank,'certificate',a.certificate,'issuedAt',c.approved_at) order by c.approved_at desc,a.id),'[]'::jsonb)
+ select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'studentName',a.student_name,'className',a.class_name,'scope',c.scope_kind,'schoolName',s.name,'kind',c.kind,'period',c.period_kind,'startsOn',c.starts_on,'endsOn',c.ends_on,'surah',c.surah,'score',a.score,'rank',a.rank,'certificate',a.certificate,'issuedAt',c.approved_at) order by c.approved_at desc,a.id),'[]'::jsonb)
  into result from excellence_private.badge_awards a join excellence_private.badge_cycles c on c.id=a.cycle_id join public.schools s on s.id=c.school_id
  where exists(select 1 from public.student_guardians sg where sg.school_id=c.school_id and sg.student_id=a.student_id and sg.guardian_profile_id=auth.uid() and sg.status='active');
  return result;
@@ -232,9 +270,9 @@ returns jsonb language plpgsql stable security definer set search_path='' as $fn
 declare result jsonb;
 begin
  if not coalesce(excellence_private.school_manager(target_school_id),false) and not exists(select 1 from public.classes c where c.school_id=target_school_id and excellence_private.owns_class(c.school_id,c.id)) then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
- select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'studentName',a.student_name,'className',a.class_name,'schoolName',s.name,'kind',c.kind,'period',c.period_kind,'startsOn',c.starts_on,'endsOn',c.ends_on,'surah',c.surah,'score',a.score,'rank',a.rank,'certificate',a.certificate,'issuedAt',c.approved_at) order by c.approved_at desc,a.rank,a.id),'[]'::jsonb)
+ select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'studentName',a.student_name,'className',a.class_name,'scope',c.scope_kind,'schoolName',s.name,'kind',c.kind,'period',c.period_kind,'startsOn',c.starts_on,'endsOn',c.ends_on,'surah',c.surah,'score',a.score,'rank',a.rank,'certificate',a.certificate,'issuedAt',c.approved_at) order by c.approved_at desc,a.rank,a.id),'[]'::jsonb)
  into result from excellence_private.badge_awards a join excellence_private.badge_cycles c on c.id=a.cycle_id join public.schools s on s.id=c.school_id
- where c.school_id=target_school_id and (excellence_private.school_manager(c.school_id) or excellence_private.owns_class(c.school_id,c.class_id));
+ where c.school_id=target_school_id and (excellence_private.school_manager(c.school_id) or excellence_private.owns_class(c.school_id,a.class_id));
  return result;
 end;
 $fn$;
@@ -242,6 +280,6 @@ revoke all on function public.get_performance_badge_history(uuid) from public,an
 grant execute on function public.get_performance_badge_history(uuid) to authenticated;
 
 -- Pending before migration: academic verification of Warsh boundary convention,
--- historical roster eligibility, school/category cohorts and full role tests.
+-- historical roster eligibility and full role tests.
 -- No push delivery claim: the notification writer creates private in-app entries.
 rollback;
