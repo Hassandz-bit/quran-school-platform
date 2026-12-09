@@ -1,3 +1,4 @@
+import ExcellenceCertificatePreview from "@/components/ExcellenceCertificatePreview";
 import { useEffect, useState } from "react";
 import { Award, BookOpen, CalendarDays, Medal, Repeat, ShieldCheck, Trophy, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ function awardTitle(award:PerformanceAward,ar:boolean){
  return (domain?(ar?domain.ar:domain.en):award.kind)+" — "+periodLabel(award.period,ar)+(award.surah?" "+(QURAN_SURAHS.find(s=>s.number===award.surah)?.name??award.surah):"")+" — "+award.startsOn+(award.startsOn!==award.endsOn?" / "+award.endsOn:"");
 }
 function awardCertificate(a:PerformanceAward,ar:boolean):Certificate{
- return {id:a.id,studentName:a.studentName,schoolName:a.schoolName,raceTitle:awardTitle(a,ar),kind:a.kind,award:"winner",rank:a.rank,issuedAt:a.issuedAt};
+ return {id:a.id,className:a.className,studentName:a.studentName,schoolName:a.schoolName,raceTitle:awardTitle(a,ar),kind:a.kind,award:"winner",rank:a.rank,issuedAt:a.issuedAt};
 }
 export function PerformanceAwardCard({award,ar}:{award:PerformanceAward;ar:boolean}){
  const domain=domains.find(d=>d.id===award.kind);
@@ -35,7 +36,7 @@ export function PerformanceAwardCard({award,ar}:{award:PerformanceAward;ar:boole
  return <Card className="space-y-3 p-4">
   <div className="flex items-center gap-3"><div className={"grid size-16 shrink-0 place-items-center rounded-full border-2 text-slate-900 shadow-sm "+metal}><Icon size={27}/><span className="-mt-2 text-xs font-bold">#{award.rank}</span></div><div className="min-w-0"><p className="font-bold break-words">{award.studentName}</p><p className="text-sm text-muted-foreground">{award.className}</p><p className="text-sm font-semibold">{ar?domain?.ar:domain?.en}</p></div></div>
   <div className="rounded-xl border bg-muted/30 p-3 text-sm"><p>{awardTitle(award,ar)}</p><p className="mt-1 font-bold">{award.score}%</p></div>
-  {award.certificate&&<Button size="sm" variant="outline" onClick={()=>setPrintError(!printExcellenceCertificate(awardCertificate(award,ar),ar))}><Printer size={15}/>{ar?"طباعة أو حفظ PDF":"Print or save PDF"}</Button>}
+  {award.certificate&&<details className="space-y-2"><summary className="cursor-pointer text-sm font-semibold">{ar?"معاينة الشهادة":"Certificate preview"}</summary><ExcellenceCertificatePreview certificate={awardCertificate(award,ar)} ar={ar}/><Button size="sm" variant="outline" onClick={()=>setPrintError(!printExcellenceCertificate(awardCertificate(award,ar),ar))}><Printer size={15}/>{ar?"طباعة أو حفظ PDF" :"Print or save PDF"}</Button></details>}
   {printError&&<p role="alert" className="text-sm text-destructive">{ar?"اسمح بالنوافذ المنبثقة للطباعة.":"Allow pop-ups for printing."}</p>}
  </Card>;
 }
