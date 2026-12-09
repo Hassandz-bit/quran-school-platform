@@ -14,7 +14,7 @@ export type Marks=Record<GroupId,string>;
 export type Reading={marks:Marks;uncertain:GroupId[]};
 export function markX(group:typeof groups[number],i:number){return group.x+group.w-(i+.5)*group.w/group.options.length;}
 export function sheetBits(id:string):number[]{
- const hex=id.replaceAll("-","").toLowerCase();if(!/^[0-9a-f]{32}$/.test(hex))throw Error("invalid_sheet_id");
+ const hex=id.replace(/-/g,"").toLowerCase();if(!/^[0-9a-f]{32}$/.test(hex))throw Error("invalid_sheet_id");
  return [...hex].flatMap(c=>[3,2,1,0].map(bit=>(parseInt(c,16)>>bit)&1));
 }
 export function bitPoint(i:number){return {x:100+10*(i%32),y:55+10*Math.floor(i/32)};}
