@@ -2838,4 +2838,8 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "تعذرت قراءة الملاحظة؛ انقلها يدويًا من الكشف.": "Note recognition failed; transcribe it manually from the sheet.",
   "اقتراح قراءة الملاحظات": "Suggest handwritten notes",
   "نص مقترح غير معتمد — راجعه مع الورقة": "Unapproved suggested text — verify against the sheet",
+  "هذا الكشف معتمد مسبقًا، ولن يُسجل مرة أخرى.": "This sheet is already committed and will not be imported again.",
+  "تم التعرف على الكشف تلقائيًا:": "Sheet matched automatically:",
+  "التقط الصورة بشكل مستقيم مع إظهار العلامات الأربع. تُحدد الصفحة تلقائيًا ضمن الحلقة والتاريخ المختارين.": "Capture the entire flat sheet with all four markers. The page is matched within the selected class and date.",
+  "صفحة الملف": "PDF page",
 };
