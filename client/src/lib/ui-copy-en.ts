@@ -2760,4 +2760,6 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "سجل شارات الأداء": "Performance badge archive",
   "شارات أبنائي": "My children’s badges",
   "أوسمة المسابقات": "Competition medals",
+  "نوع الشارة": "Badge type",
+  "الفترة": "Period",
 };
