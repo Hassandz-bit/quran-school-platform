@@ -2835,4 +2835,7 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "اسم التلميذ": "Student name",
   "المقطع / الملاحظات": "Passage / notes",
   "توقيع المعلم: ....................................................": "Teacher signature: ....................................................",
+  "تعذرت قراءة الملاحظة؛ انقلها يدويًا من الكشف.": "Note recognition failed; transcribe it manually from the sheet.",
+  "اقتراح قراءة الملاحظات": "Suggest handwritten notes",
+  "نص مقترح غير معتمد — راجعه مع الورقة": "Unapproved suggested text — verify against the sheet",
 };
