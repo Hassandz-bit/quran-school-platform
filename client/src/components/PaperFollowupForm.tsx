@@ -1,3 +1,4 @@
+import { QURAN_SURAHS } from "@/lib/memorization";
 import { PAGE_W,PAGE_H,ROW_Y,ROW_STEP,MARKERS,groups,markX,sheetBits,bitPoint,type PaperSheet } from "@/lib/paper-followup";
 export default function PaperFollowupForm({sheet,schoolName}:{sheet:PaperSheet;schoolName:string}){
  return <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${PAGE_W} ${PAGE_H}`} width="100%" aria-label="كشف المتابعة الورقية" fontFamily="Tahoma,Arial,sans-serif" role="img">
@@ -18,6 +19,6 @@ export default function PaperFollowupForm({sheet,schoolName}:{sheet:PaperSheet;s
    {groups.map(g=><g key={g.id}>{g.options.map((_,i)=><g key={i}><circle cx={markX(g,i)} cy={ROW_Y+r*ROW_STEP} r="8.5" stroke="#111" strokeWidth="1.8" fill="white"/><text x={markX(g,i)} y={ROW_Y+32+r*ROW_STEP} fontSize="17" textAnchor="middle" fill="#111">{g.labels[i]}</text></g>)}</g>)}
    <path d={`M55 ${ROW_Y+14+r*ROW_STEP} H220 M55 ${ROW_Y+44+r*ROW_STEP} H220`} stroke="#aaa" strokeDasharray="4 4"/>
   </g>)}
-  <g fill="#111" textAnchor="start" direction="rtl" fontSize="19"><text x="1518" y="1050">المقرر المشترك أو التكليف القادم: ........................................................................................................</text><text x="1518" y="1083">توقيع المعلم: ....................................................</text></g>
+  <g fill="#111" textAnchor="start" direction="rtl" fontSize="19">{[0,1].map(n=><text key={n} x="1518" y={1028+n*26} fontSize="18">{groups.filter(g=>g.id!=="attendance"&&g.id!=="conduct").slice(n*2,n*2+2).map(g=>{const p=sheet.program?.[g.id];return g.ar+": "+(p?(QURAN_SURAHS.find(s=>s.number===p.surah)?.name??p.surah)+" "+p.start+"–"+p.end:"........................");}).join("     |     ")}</text>)}<text x="1518" y="1083">توقيع المعلم: ....................................................</text></g>
  </svg>;
 }
