@@ -17,7 +17,7 @@ interface ThemeProviderProps {
  switchable?: boolean;
 }
 export function ThemeProvider({children,defaultTheme="light",switchable=false}:ThemeProviderProps){
- const [appearance,setValue]=useState<Appearance>(()=>switchable?readAppearance(window.localStorage):{...defaultAppearance,mode:defaultTheme});
+ const [appearance,setValue]=useState<Appearance>(()=>{if(!switchable)return {...defaultAppearance,mode:defaultTheme};try{return readAppearance(window.localStorage);}catch{return {...defaultAppearance};}});
  const [systemDark,setSystemDark]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(prefers-color-scheme: dark)").matches);
  const theme=switchable?resolveMode(appearance.mode,systemDark):defaultTheme;
  useEffect(()=>{
