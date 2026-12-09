@@ -1,4 +1,4 @@
-export type PaperSheet={id:string;classId:string;className:string;teacherName:string;date:string;roster:{id:string;name:string}[];page:number;total:number;committed:boolean;result?:{attendance:number;quran:number;conduct:number}};
+export type PaperSheet={id:string;classId:string;className:string;teacherName:string;date:string;program?:Record<string,{surah:number;start:number;end:number}>;roster:{id:string;name:string}[];page:number;total:number;committed:boolean;result?:{attendance:number;quran:number;conduct:number}};
 export const PAGE_W=1600,PAGE_H=1130,ROW_Y=325,ROW_STEP=87;
 export const MARKERS=[[25,25],[1575,25],[25,1105],[1575,1105]] as const;
 export const groups=[
