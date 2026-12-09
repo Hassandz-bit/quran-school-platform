@@ -43,16 +43,20 @@ function findCorner(p:Pixels,right:boolean,bottom:boolean):Point{
  }
  if(!best)throw Error("alignment");return best;
 }
-export function readFollowupPixels(p:Pixels,sheet:PaperSheet):Reading[]{
+function alignFollowup(p:Pixels,sheet:PaperSheet){
  if(p.width<800||p.height<550||p.width/p.height<1.1||p.width/p.height>1.8)throw Error("orientation");
  const [tl,tr,bl,br]=[findCorner(p,false,false),findCorner(p,true,false),findCorner(p,false,true),findCorner(p,true,true)];
  if(tr.x-tl.x<p.width*.65||br.x-bl.x<p.width*.65||bl.y-tl.y<p.height*.65||br.y-tr.y<p.height*.65)throw Error("alignment");
  const map=(x:number,y:number)=>{const u=(x-25)/1550,v=(y-25)/1080;return {x:(1-v)*((1-u)*tl.x+u*tr.x)+v*((1-u)*bl.x+u*br.x),y:(1-v)*((1-u)*tl.y+u*tr.y)+v*((1-u)*bl.y+u*br.y)};};
  const sample=(x:number,y:number,r:number)=>{let count=0,ink=0;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(dx*dx+dy*dy>r*r)continue;const a=map(x+dx,y+dy);if(a.x<0||a.x>=p.width-1||a.y<0||a.y>=p.height-1)throw Error("alignment");count++;if(darkness(p,a.x,a.y))ink++;}return ink/count;};
  for(const [i,b] of sheetBits(sheet.id).entries()){const q=bitPoint(i),v=sample(q.x,q.y,2);if(b?v<.7:v>.15)throw Error("identity");}
+ return {map,sample};
+}
+export function readFollowupPixels(p:Pixels,sheet:PaperSheet):Reading[]{
+ const {sample}=alignFollowup(p,sheet);
  return sheet.roster.map((_,row)=>{const marks=blankMarks(),uncertain:GroupId[]=[];for(const g of groups){const v=chooseMark(g.options.map((_,i)=>sample(markX(g,i),ROW_Y+row*ROW_STEP,5)),g.options);marks[g.id]=v;if(!v)uncertain.push(g.id);}return {marks,uncertain};});
 }
-export async function readFollowupImage(image:Blob,sheet:PaperSheet,turns=0){
+async function withFollowupPixels<T>(image:Blob,turns:number,read:(pixels:ImageData)=>T):Promise<T>{
  const bmp=await createImageBitmap(image);const canvas=document.createElement("canvas");
  try{
  if(bmp.width*bmp.height>40_000_000)throw Error("image_too_large");
@@ -60,7 +64,30 @@ export async function readFollowupImage(image:Blob,sheet:PaperSheet,turns=0){
  canvas.width=angle%2?h:w;canvas.height=angle%2?w:h;
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("canvas");
  ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(angle*Math.PI/2);ctx.drawImage(bmp,-w/2,-h/2,w,h);
- return readFollowupPixels(ctx.getImageData(0,0,canvas.width,canvas.height),sheet);
+ return read(ctx.getImageData(0,0,canvas.width,canvas.height));
  }finally{bmp.close();canvas.width=0;canvas.height=0;}
+}
+export async function readFollowupImage(image:Blob,sheet:PaperSheet,turns=0){
+ return withFollowupPixels(image,turns,p=>readFollowupPixels(p,sheet));
+}
+// Re-align a single student's note cell for optional local OCR. Never save guesses.
+export async function readFollowupNoteCandidates(image:Blob,sheet:PaperSheet,row:number,turns=0){
+ if(!Number.isInteger(row)||row<0||row>=sheet.roster.length)throw Error("invalid_row");
+ const note=await withFollowupPixels(image,turns,p=>{
+  const {map}=alignFollowup(p,sheet);
+  const canvas=document.createElement("canvas");canvas.width=510;canvas.height=180;
+  const ctx=canvas.getContext("2d");if(!ctx)throw Error("canvas");
+  const out=ctx.createImageData(canvas.width,canvas.height);
+  for(let y=0;y<out.height;y++)for(let x=0;x<out.width;x++){
+   const q=map(52+x/3,ROW_Y-10+row*ROW_STEP+y/3);
+   const ix=Math.min(p.width-1,Math.max(0,Math.round(q.x))),iy=Math.min(p.height-1,Math.max(0,Math.round(q.y)));
+   const from=(iy*p.width+ix)*4,to=(y*out.width+x)*4;
+   out.data[to]=p.data[from];out.data[to+1]=p.data[from+1];out.data[to+2]=p.data[from+2];out.data[to+3]=255;
+  }
+  ctx.putImageData(out,0,0);
+  return new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>{canvas.width=0;canvas.height=0;b?resolve(b):reject(Error("canvas"));},"image/png"));
+ });
+ const {recognizePaperRegions}=await import("./paper-local-scan");
+ return recognizePaperRegions(note,[{field:"previousSchool",region:{x:0,y:0,width:1,height:.5}},{field:"previousSchool",region:{x:0,y:.5,width:1,height:.5}}]);
 }
 export async function digestFollowup(image:Blob){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await image.arrayBuffer())),n=>n.toString(16).padStart(2,"0")).join("");}
