@@ -18,14 +18,14 @@ interface ThemeProviderProps {
 }
 export function ThemeProvider({children,defaultTheme="light",switchable=false}:ThemeProviderProps){
  const [appearance,setValue]=useState<Appearance>(()=>{if(!switchable)return {...defaultAppearance,mode:defaultTheme};try{return readAppearance(window.localStorage);}catch{return {...defaultAppearance};}});
- const [systemDark,setSystemDark]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(prefers-color-scheme: dark)").matches);
+ const [systemDark,setSystemDark]=useState(()=>typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(prefers-color-scheme: dark)").matches);
  const theme=switchable?resolveMode(appearance.mode,systemDark):defaultTheme;
  useEffect(()=>{
-  if(!switchable)return;
+  if(!switchable||typeof window.matchMedia!=="function")return;
   const media=window.matchMedia("(prefers-color-scheme: dark)");
   const change=()=>setSystemDark(media.matches);
-  change();media.addEventListener("change",change);
-  return()=>media.removeEventListener("change",change);
+  change();if(media.addEventListener){media.addEventListener("change",change);return()=>media.removeEventListener("change",change);}
+  media.addListener(change);return()=>media.removeListener(change);
  },[switchable]);
  useEffect(()=>{
   const root=document.documentElement;
