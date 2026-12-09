@@ -43,18 +43,35 @@ function findCorner(p:Pixels,right:boolean,bottom:boolean):Point{
  }
  if(!best)throw Error("alignment");return best;
 }
-function alignFollowup(p:Pixels,sheet:PaperSheet){
+function alignFollowup(p:Pixels){
  if(p.width<800||p.height<550||p.width/p.height<1.1||p.width/p.height>1.8)throw Error("orientation");
  const [tl,tr,bl,br]=[findCorner(p,false,false),findCorner(p,true,false),findCorner(p,false,true),findCorner(p,true,true)];
  if(tr.x-tl.x<p.width*.65||br.x-bl.x<p.width*.65||bl.y-tl.y<p.height*.65||br.y-tr.y<p.height*.65)throw Error("alignment");
  const map=(x:number,y:number)=>{const u=(x-25)/1550,v=(y-25)/1080;return {x:(1-v)*((1-u)*tl.x+u*tr.x)+v*((1-u)*bl.x+u*br.x),y:(1-v)*((1-u)*tl.y+u*tr.y)+v*((1-u)*bl.y+u*br.y)};};
  const sample=(x:number,y:number,r:number)=>{let count=0,ink=0;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(dx*dx+dy*dy>r*r)continue;const a=map(x+dx,y+dy);if(a.x<0||a.x>=p.width-1||a.y<0||a.y>=p.height-1)throw Error("alignment");count++;if(darkness(p,a.x,a.y))ink++;}return ink/count;};
- for(const [i,b] of sheetBits(sheet.id).entries()){const q=bitPoint(i),v=sample(q.x,q.y,2);if(b?v<.7:v>.15)throw Error("identity");}
  return {map,sample};
 }
-export function readFollowupPixels(p:Pixels,sheet:PaperSheet):Reading[]{
- const {sample}=alignFollowup(p,sheet);
+function decodeSheetId(sample:ReturnType<typeof alignFollowup>["sample"]):string{
+ let hex="";
+ for(let i=0;i<128;i+=4){let digit=0;for(let j=0;j<4;j++){const q=bitPoint(i+j),v=sample(q.x,q.y,2);if(v>.15&&v<.7)throw Error("identity");digit=(digit<<1)|(v>=.7?1:0);}hex+=digit.toString(16);}
+ return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+}
+function readAlignedFollowup(sample:ReturnType<typeof alignFollowup>["sample"],sheet:PaperSheet):Reading[]{
  return sheet.roster.map((_,row)=>{const marks=blankMarks(),uncertain:GroupId[]=[];for(const g of groups){const v=chooseMark(g.options.map((_,i)=>sample(markX(g,i),ROW_Y+row*ROW_STEP,5)),g.options);marks[g.id]=v;if(!v)uncertain.push(g.id);}return {marks,uncertain};});
+}
+export function readFollowupPixels(p:Pixels,sheet:PaperSheet):Reading[]{
+ const {sample}=alignFollowup(p);
+ if(decodeSheetId(sample)!==sheet.id.toLowerCase())throw Error("identity");
+ return readAlignedFollowup(sample,sheet);
+}
+/** Decode once, then accept only an exact issued sheet in the selected class/date. */
+export function matchFollowupPixels(p:Pixels,sheets:readonly PaperSheet[]){
+ const {sample}=alignFollowup(p);
+ const id=decodeSheetId(sample);
+ const matches=sheets.filter(s=>s.id.toLowerCase()===id);
+ if(matches.length!==1)throw Error("identity");
+ const sheet=matches[0];
+ return {sheet,readings:readAlignedFollowup(sample,sheet)};
 }
 async function withFollowupPixels<T>(image:Blob,turns:number,read:(pixels:ImageData)=>T):Promise<T>{
  const bmp=await createImageBitmap(image);const canvas=document.createElement("canvas");
@@ -70,11 +87,15 @@ async function withFollowupPixels<T>(image:Blob,turns:number,read:(pixels:ImageD
 export async function readFollowupImage(image:Blob,sheet:PaperSheet,turns=0){
  return withFollowupPixels(image,turns,p=>readFollowupPixels(p,sheet));
 }
+export async function matchFollowupImage(image:Blob,sheets:readonly PaperSheet[],turns=0){
+ return withFollowupPixels(image,turns,p=>matchFollowupPixels(p,sheets));
+}
 // Re-align a single student's note cell for optional local OCR. Never save guesses.
 export async function readFollowupNoteCandidates(image:Blob,sheet:PaperSheet,row:number,turns=0){
  if(!Number.isInteger(row)||row<0||row>=sheet.roster.length)throw Error("invalid_row");
  const note=await withFollowupPixels(image,turns,p=>{
-  const {map}=alignFollowup(p,sheet);
+  const {map,sample}=alignFollowup(p);
+  if(decodeSheetId(sample)!==sheet.id.toLowerCase())throw Error("identity");
   const canvas=document.createElement("canvas");canvas.width=510;canvas.height=180;
   const ctx=canvas.getContext("2d");if(!ctx)throw Error("canvas");
   const out=ctx.createImageData(canvas.width,canvas.height);
