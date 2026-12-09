@@ -35,3 +35,29 @@ test("auto-match identifies the correct page independent of selection and reject
  const archived={...sheet,committed:true};
  assert.equal(matchFollowupPixels(p,[other,archived]).sheet.committed,true);
 });
+
+import { weeklyDates,prepareWeeklySheets } from "../client/src/lib/paper-followup-week.ts";
+test("weekly dates cross month and year boundaries, invalid inputs are rejected",()=>{
+ assert.deepEqual(weeklyDates("2026-12-29"),["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03","2027-01-04"]);
+ assert.deepEqual(weeklyDates("2026-02-30"),[]);
+ assert.deepEqual(weeklyDates(""),[]);
+});
+test("weekly preparation only issues selected missing days, retries safely and orders pages",async()=>{
+ const p=(date,page)=>({id:date+"-"+page,date,page});
+ const existing=new Map([["2026-12-09",[p("2026-12-09",2),p("2026-12-09",1)]]]);const issued=[];
+ const read=async date=>existing.get(date)??[];
+ const issue=async date=>{issued.push(date);if(date==="2026-12-12")throw Error("offline");existing.set(date,[p(date,1)]);};
+ const dates=["2026-12-12","2026-12-09","2026-12-11","2026-12-11","2026-12-30"];
+ const result=await prepareWeeklySheets("2026-12-09",dates,read,issue);
+ assert.deepEqual(result.sheets.map(s=>s.id),["2026-12-09-1","2026-12-09-2","2026-12-11-1"]);
+ assert.deepEqual(result.failures,["2026-12-12"]);assert.deepEqual(issued,["2026-12-11","2026-12-12"]);
+ await prepareWeeklySheets("2026-12-09",dates,read,issue);
+ assert.deepEqual(issued,["2026-12-11","2026-12-12","2026-12-12"]);
+});
+test("weekly preparation rejects mismatched or duplicate page identity",async()=>{
+ const d="2026-12-09",p={id:"same",date:d,page:1};
+ for(const records of [[p,p],[{...p,date:"2026-12-10"}]]) {
+ const r=await prepareWeeklySheets(d,[d],async()=>records,async()=>assert.fail("must not issue"));
+ assert.deepEqual(r.sheets,[]);assert.deepEqual(r.failures,[d]);
+ }
+});
