@@ -85,7 +85,7 @@ begin
  or (target_period<>'surah' and v_surah<>0)
  then raise exception using errcode='22023',message='BADGE_INVALID_INPUT';end if;
  with roster as (
- select s.id,s.first_name||' '||s.last_name as name from public.students s
+ select s.id,concat_ws(' ',s.first_name,s.last_name) as name from public.students s
  join public.classes c on c.id=s.class_id and c.school_id=s.school_id and c.branch_id=s.branch_id
  where s.school_id=target_school_id and s.class_id=target_class_id and s.status='active'
  ), sessions as (
@@ -131,7 +131,7 @@ begin
  select r.id,r.name,
  case target_kind when 'attendance' then a.score when 'conduct' then co.score else qs.score end score,
  case target_kind when 'attendance' then a.observed when 'conduct' then co.observed else case when v_surah=0 then coalesce(qs.days,0) else coalesce(qc.observed,0) end end observed,
- case target_kind when 'attendance' then a.expected when 'conduct' then co.expected else case when v_surah=0 then (select count(distinct record_date) from qraw) else public.quran_surah_ayah_count(v_surah) end end expected,
+ case target_kind when 'attendance' then a.expected when 'conduct' then co.expected else case when v_surah=0 then (select count(distinct record_date) from qraw) else public.quran_surah_ayah_count(v_surah::smallint) end end expected,
  case target_kind when 'attendance' then a.sources when 'conduct' then co.sources else coalesce(qc.sources,'[]'::jsonb) end sources
  from roster r join attendance a on a.id=r.id join conduct co on co.id=r.id left join qstats qs on qs.student_id=r.id left join qcoverage qc on qc.student_id=r.id
  ), ranked as (
@@ -196,6 +196,20 @@ end;
 $fn$;
 revoke all on function public.get_my_performance_badges() from public,anon,authenticated;
 grant execute on function public.get_my_performance_badges() to authenticated;
+
+create function public.get_performance_badge_history(target_school_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $fn$
+declare result jsonb;
+begin
+ if not coalesce(excellence_private.school_manager(target_school_id),false) and not exists(select 1 from public.classes c where c.school_id=target_school_id and excellence_private.owns_class(c.school_id,c.id)) then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
+ select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'studentName',a.student_name,'className',a.class_name,'schoolName',s.name,'kind',c.kind,'period',c.period_kind,'startsOn',c.starts_on,'endsOn',c.ends_on,'surah',c.surah,'score',a.score,'rank',a.rank,'certificate',a.certificate,'issuedAt',c.approved_at) order by c.approved_at desc,a.rank,a.id),'[]'::jsonb)
+ into result from excellence_private.badge_awards a join excellence_private.badge_cycles c on c.id=a.cycle_id join public.schools s on s.id=c.school_id
+ where c.school_id=target_school_id and (excellence_private.school_manager(c.school_id) or excellence_private.owns_class(c.school_id,c.class_id));
+ return result;
+end;
+$fn$;
+revoke all on function public.get_performance_badge_history(uuid) from public,anon,authenticated;
+grant execute on function public.get_performance_badge_history(uuid) to authenticated;
 
 -- Pending before migration: verified Warsh hizb/juz map, audit history for conduct
 -- edits, historical roster eligibility, school/category cohorts and full role tests.
