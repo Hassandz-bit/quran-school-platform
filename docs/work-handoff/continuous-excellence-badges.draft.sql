@@ -12,6 +12,14 @@ create table excellence_private.conduct_assessments (
  updated_at timestamptz not null default now(),
  unique(school_id,class_id,student_id,assessed_on)
 );
+create table excellence_private.conduct_assessment_audit (
+ id uuid primary key default gen_random_uuid(),
+ assessment_id uuid not null references excellence_private.conduct_assessments(id),
+ actor_id uuid not null references public.profiles(id),
+ old_value jsonb, new_value jsonb not null, changed_at timestamptz not null default now()
+);
+alter table excellence_private.conduct_assessment_audit enable row level security;
+revoke all on excellence_private.conduct_assessment_audit from public,anon,authenticated;
 create table excellence_private.badge_cycles (
  id uuid primary key default gen_random_uuid(),
  school_id uuid not null references public.schools(id),
@@ -43,7 +51,7 @@ revoke all on excellence_private.conduct_assessments,excellence_private.badge_cy
 
 create function public.save_excellence_conduct(target_school_id uuid,target_class_id uuid,target_student_id uuid,target_date date,target_rating integer,target_evidence text)
 returns uuid language plpgsql security definer set search_path='' as $fn$
-declare v_id uuid;
+declare v_id uuid; v_old jsonb; v_new jsonb;
 begin
  if not coalesce(excellence_private.owns_class(target_school_id,target_class_id),false)
  or not coalesce(private.school_subscription_can_operate(target_school_id),false)
@@ -56,10 +64,14 @@ begin
  where s.id=target_student_id and s.school_id=target_school_id and s.class_id=target_class_id and s.status='active' and c.status='active')
  then raise exception using errcode='42501',message='BADGE_SCOPE_DENIED';end if;
  -- Teacher only; one daily assessment per student; preserve finalized badge snapshots.
+ perform pg_advisory_xact_lock(hashtextextended(concat_ws(':',target_school_id,target_class_id,target_student_id,target_date),0));
+ select to_jsonb(a) into v_old from excellence_private.conduct_assessments a where a.school_id=target_school_id and a.class_id=target_class_id and a.student_id=target_student_id and a.assessed_on=target_date;
  insert into excellence_private.conduct_assessments(school_id,class_id,student_id,assessed_on,rating,evidence,assessed_by)
  values(target_school_id,target_class_id,target_student_id,target_date,target_rating,btrim(target_evidence),auth.uid())
  on conflict(school_id,class_id,student_id,assessed_on) do update set rating=excluded.rating,evidence=excluded.evidence,assessed_by=excluded.assessed_by,updated_at=statement_timestamp()
  returning id into v_id;
+ select to_jsonb(a) into v_new from excellence_private.conduct_assessments a where a.id=v_id;
+ insert into excellence_private.conduct_assessment_audit(assessment_id,actor_id,old_value,new_value) values(v_id,auth.uid(),v_old,v_new);
  return v_id;
 end;
 $fn$;
@@ -70,7 +82,7 @@ grant execute on function public.save_excellence_conduct(uuid,uuid,uuid,date,int
 -- teachers are confined to their own assigned active class.
 create function public.preview_excellence_badges(target_school_id uuid,target_class_id uuid,target_kind text,target_period text,target_start date,target_end date,target_surah integer default 0)
 returns jsonb language plpgsql stable security definer set search_path='' as $fn$
-declare result jsonb; v_surah integer:=coalesce(target_surah,0); v_first integer; v_last integer; v_total integer; v_today date:=(statement_timestamp() at time zone 'Africa/Algiers')::date;
+declare result jsonb; v_surah integer:=coalesce(target_surah,0); v_first integer; v_last integer; v_total integer; v_counts integer[]:=array[7,285,200,175,122,167,206,76,130,109,121,111,44,54,99,128,110,105,99,134,111,76,119,62,77,226,95,88,69,59,33,30,73,54,46,82,182,86,72,84,53,50,89,56,36,34,39,29,18,45,60,47,61,55,77,99,28,21,24,13,14,11,11,18,12,12,31,52,52,44,30,28,18,55,39,31,50,40,45,42,29,19,36,25,22,17,19,26,32,20,15,21,11,8,8,20,5,8,9,11,10,8,3,9,5,5,6,3,6,3,5,4,5,6]; v_today date:=(statement_timestamp() at time zone 'Africa/Algiers')::date;
 begin
  if not coalesce(excellence_private.school_manager(target_school_id) or excellence_private.owns_class(target_school_id,target_class_id),false)
  or not exists(select 1 from public.classes c where c.id=target_class_id and c.school_id=target_school_id and c.status='active')
@@ -87,18 +99,18 @@ begin
  or (target_period not in ('surah','hizb','juz') and v_surah<>0)
  then raise exception using errcode='22023',message='BADGE_INVALID_INPUT';end if;
  -- Warsh Madani numbering. Source: quran-center/quran-meta QPC boundaries, blob 81f421481e5d33f11a64f8a95f6042c0e02a8ba4 (issue #56). No Hafs boundary reuse.
- select sum(public.quran_surah_ayah_count(i::smallint)) into v_total from generate_series(1,114) i;
+ select sum(n) into v_total from unnest(v_counts) n;
  if target_period in ('surah','hizb','juz') and v_total<>6214 then raise exception using errcode='22023',message='BADGE_QURAN_NUMBERING_MISMATCH';end if;
  if target_period='surah' then
- select 1+coalesce(sum(public.quran_surah_ayah_count(i::smallint)),0) into v_first from generate_series(1,v_surah-1) i;
- v_last:=v_first+public.quran_surah_ayah_count(v_surah::smallint)-1;
+ select 1+coalesce(sum(v_counts[i]),0) into v_first from generate_series(1,v_surah-1) i;
+ v_last:=v_first+v_counts[v_surah]-1;
  elsif target_period='hizb' then
  v_first:=(array[1,82,148,208,258,307,383,463,516,578,639,692,751,826,901,960,1043,1127,1203,1272,1332,1394,1483,1560,1651,1730,1808,1957,2035,2133,2218,2349,2483,2594,2670,2809,2871,3038,3211,3299,3382,3485,3558,3624,3727,3927,4081,4163,4252,4332,4491,4581,4686,4879,5083,5155,5219,5428,5649,5924,6215])[v_surah];v_last:=(array[1,82,148,208,258,307,383,463,516,578,639,692,751,826,901,960,1043,1127,1203,1272,1332,1394,1483,1560,1651,1730,1808,1957,2035,2133,2218,2349,2483,2594,2670,2809,2871,3038,3211,3299,3382,3485,3558,3624,3727,3927,4081,4163,4252,4332,4491,4581,4686,4879,5083,5155,5219,5428,5649,5924,6215])[v_surah+1]-1;
  elsif target_period='juz' then
  v_first:=(array[1,148,258,383,516,639,751,901,1043,1203,1332,1483,1651,1808,2035,2218,2483,2670,2871,3211,3382,3558,3727,4081,4252,4491,4686,5083,5219,5649,6215])[v_surah];v_last:=(array[1,148,258,383,516,639,751,901,1043,1203,1332,1483,1651,1808,2035,2218,2483,2670,2871,3211,3382,3558,3727,4081,4252,4491,4686,5083,5219,5649,6215])[v_surah+1]-1;
  end if;
  with offsets as (
- select i as surah,coalesce(sum(public.quran_surah_ayah_count(i::smallint)) over(order by i rows between unbounded preceding and 1 preceding),0)::integer as offset_ayah from generate_series(1,114) i
+ select i as surah,coalesce(sum(v_counts[i]) over(order by i rows between unbounded preceding and 1 preceding),0)::integer as offset_ayah from generate_series(1,114) i
  ), roster as (
  select s.id,concat_ws(' ',s.first_name,s.last_name) as name from public.students s
  join public.classes c on c.id=s.class_id and c.school_id=s.school_id and c.branch_id=s.branch_id
@@ -128,6 +140,7 @@ begin
  join offsets o on o.surah=m.surah_number
  where target_kind in ('hifz','revision','recitation') and m.school_id=target_school_id and m.class_id=target_class_id
  and m.record_date between target_start and target_end and m.recitation_result is not null
+ and m.ayah_start>=1 and m.ayah_end<=v_counts[m.surah_number]
  and (v_first is null or (o.offset_ayah+m.ayah_end>=v_first and o.offset_ayah+m.ayah_start<=v_last))
  and ((target_kind='hifz' and m.session_type='new_memorization')
  or (target_kind='recitation' and m.session_type='new_hifz')
@@ -228,7 +241,7 @@ $fn$;
 revoke all on function public.get_performance_badge_history(uuid) from public,anon,authenticated;
 grant execute on function public.get_performance_badge_history(uuid) to authenticated;
 
--- Pending before migration: academic verification of Warsh boundary convention, audit history for conduct
--- edits, historical roster eligibility, school/category cohorts and full role tests.
+-- Pending before migration: academic verification of Warsh boundary convention,
+-- historical roster eligibility, school/category cohorts and full role tests.
 -- No push delivery claim: the notification writer creates private in-app entries.
 rollback;
