@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PAGE_W,PAGE_H,ROW_Y,ROW_STEP,MARKERS,groups,markX,sheetBits,bitPoint,chooseMark,readFollowupPixels } from "../client/src/lib/paper-followup.ts";
+import { PAGE_W,PAGE_H,ROW_Y,ROW_STEP,MARKERS,groups,markX,sheetBits,bitPoint,chooseMark,readFollowupPixels,matchFollowupPixels } from "../client/src/lib/paper-followup.ts";
 const sheet={id:"1f3c82d4-9042-4c61-b698-a0c4ec51a9d2",classId:"class",className:"test",teacherName:"test",date:"2026-12-09",roster:[{id:"a",name:"A"},{id:"b",name:"B"}],page:1,total:1,committed:false};
 function raster(){
  const width=PAGE_W,height=PAGE_H,data=new Uint8ClampedArray(width*height*4).fill(255);
@@ -22,4 +22,16 @@ test("uncertain mark heuristic never supplies a default grade",()=>{
  assert.equal(chooseMark([.4,.3,0],["a","b","c"]),"");
  assert.equal(chooseMark([.4,.14,0],["a","b","c"]),"");
  assert.equal(chooseMark([.03,.7,.04],["a","b","c"]),"b");
+});
+
+test("auto-match identifies the correct page independent of selection and rejects unknown or duplicate identities",()=>{
+ const p=raster();
+ const other={...sheet,id:"0f3c82d4-9042-4c61-b698-a0c4ec51a9d2",page:2};
+ const match=matchFollowupPixels(p,[other,sheet]);
+ assert.equal(match.sheet.id,sheet.id);
+ assert.deepEqual(match.readings,readFollowupPixels(p,sheet));
+ assert.throws(()=>matchFollowupPixels(p,[other]),/identity/);
+ assert.throws(()=>matchFollowupPixels(p,[sheet,sheet]),/identity/);
+ const archived={...sheet,committed:true};
+ assert.equal(matchFollowupPixels(p,[other,archived]).sheet.committed,true);
 });
