@@ -2762,4 +2762,7 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "أوسمة المسابقات": "Competition medals",
   "نوع الشارة": "Badge type",
   "الفترة": "Period",
+  "نطاق التكريم": "Award scope",
+  "فئة الحلقات": "Class category",
+  "للمقارنة بين الحلقات اختر سورة أو حزبًا أو جزءًا موحدًا.": "For cross-class comparison, choose a common surah, hizb or juz.",
 };
