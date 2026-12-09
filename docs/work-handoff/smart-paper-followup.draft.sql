@@ -8,6 +8,7 @@ create table excellence_private.paper_followup_sheets (
  teacher_id uuid not null references public.teachers(id),
  session_date date not null,
  class_name text not null, teacher_name text not null,
+ program jsonb not null default '{}'::jsonb check(jsonb_typeof(program)='object'),
  roster jsonb not null check(jsonb_typeof(roster)='array' and jsonb_array_length(roster) between 1 and 8),
  page_number integer not null check(page_number>=1),
  page_total integer not null check(page_total>=page_number),
@@ -43,7 +44,7 @@ begin
  from public.classes c join public.branches b on b.id=c.branch_id and b.school_id=c.school_id
  where c.school_id=target_school_id and c.status='active' and excellence_private.can_manage_paper_followup(c.school_id,c.branch_id,c.id)
  ),'[]'::jsonb),'sheets',coalesce((
- select jsonb_agg(jsonb_build_object('id',p.id,'classId',p.class_id,'className',p.class_name,'teacherName',p.teacher_name,'date',p.session_date,'roster',p.roster,'page',p.page_number,'total',p.page_total,'committed',p.committed_at is not null,'result',p.result) order by p.class_name,p.page_number)
+ select jsonb_agg(jsonb_build_object('id',p.id,'classId',p.class_id,'className',p.class_name,'teacherName',p.teacher_name,'date',p.session_date,'program',p.program,'roster',p.roster,'page',p.page_number,'total',p.page_total,'committed',p.committed_at is not null,'result',p.result) order by p.class_name,p.page_number)
  from excellence_private.paper_followup_sheets p where p.school_id=target_school_id and p.session_date=target_date and excellence_private.can_manage_paper_followup(p.school_id,p.branch_id,p.class_id)
  ),'[]'::jsonb)) into out_data;
  return out_data;
@@ -52,9 +53,10 @@ $$;
 revoke all on function public.get_paper_followup_workspace(uuid,date) from public,anon,authenticated;
 grant execute on function public.get_paper_followup_workspace(uuid,date) to authenticated;
 
-create function public.issue_paper_followup_sheets(target_school_id uuid,target_class_id uuid,target_teacher_id uuid,target_date date)
+create function public.issue_paper_followup_sheets(target_school_id uuid,target_class_id uuid,target_teacher_id uuid,target_date date,target_program jsonb default '{}'::jsonb)
 returns integer language plpgsql security definer set search_path='' as $$
-declare c public.classes%rowtype;v_teacher text;v_count integer;v_total integer;v_page integer;v_roster jsonb;
+declare c public.classes%rowtype;v_teacher text;v_count integer;v_total integer;v_page integer;v_roster jsonb;k text;j jsonb;v_surah integer;v_start integer;v_end integer;
+ v_counts integer[]:=array[7,285,200,175,122,167,206,76,130,109,121,111,44,54,99,128,110,105,99,134,111,76,119,62,77,226,95,88,69,59,33,30,73,54,46,82,182,86,72,84,53,50,89,56,36,34,39,29,18,45,60,47,61,55,77,99,28,21,24,13,14,11,11,18,12,12,31,52,52,44,30,28,18,55,39,31,50,40,45,42,29,19,36,25,22,17,19,26,32,20,15,21,11,8,8,20,5,8,9,11,10,8,3,9,5,5,6,3,6,3,5,4,5,6];
 begin
  select * into c from public.classes where school_id=target_school_id and id=target_class_id and status='active';
  if not found or not excellence_private.can_manage_paper_followup(target_school_id,c.branch_id,target_class_id) or not coalesce(private.school_subscription_can_operate(target_school_id),false) then raise exception using errcode='42501',message='PAPER_FOLLOWUP_DENIED';end if;
@@ -62,6 +64,11 @@ begin
  perform pg_advisory_xact_lock(hashtextextended(concat_ws(':','paper-followup',target_class_id,target_date),0));
  select count(*) into v_count from excellence_private.paper_followup_sheets where school_id=target_school_id and class_id=target_class_id and session_date=target_date;
  if v_count>0 then return v_count;end if;
+ if jsonb_typeof(target_program) is distinct from 'object' then raise exception using errcode='22023',message='PAPER_FOLLOWUP_PROGRAM';end if;
+ for k,j in select key,value from jsonb_each(target_program) loop
+  v_surah:=(j->>'surah')::integer;v_start:=(j->>'start')::integer;v_end:=(j->>'end')::integer;
+  if k not in ('new_hifz','new_memorization','near_revision','distant_revision') or v_surah is null or v_surah not between 1 and 114 or v_start is null or v_end is null or v_start<1 or v_end<v_start or v_end>v_counts[v_surah] then raise exception using errcode='22023',message='PAPER_FOLLOWUP_PROGRAM';end if;
+ end loop;
  select concat_ws(' ',t.first_name,t.last_name) into v_teacher from public.class_teachers ct join public.teachers t on t.id=ct.teacher_id and t.school_id=ct.school_id and t.branch_id=ct.branch_id and t.status='active' where ct.school_id=target_school_id and ct.branch_id=c.branch_id and ct.class_id=c.id and ct.teacher_id=target_teacher_id and ct.status='active';
  if v_teacher is null then raise exception using errcode='22023',message='PAPER_FOLLOWUP_TEACHER';end if;
  select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'name',concat_ws(' ',s.first_name,s.last_name)) order by s.last_name,s.first_name,s.id),'[]'::jsonb) into v_roster
@@ -70,15 +77,15 @@ begin
  if v_count<1 or v_count>200 then raise exception using errcode='22023',message='PAPER_FOLLOWUP_ROSTER';end if;
  v_total:=(v_count+7)/8;
  for v_page in 1..v_total loop
- insert into excellence_private.paper_followup_sheets(school_id,branch_id,class_id,teacher_id,session_date,class_name,teacher_name,roster,page_number,page_total,issued_by)
- values(target_school_id,c.branch_id,c.id,target_teacher_id,target_date,c.name,v_teacher,
+ insert into excellence_private.paper_followup_sheets(school_id,branch_id,class_id,teacher_id,session_date,class_name,teacher_name,program,roster,page_number,page_total,issued_by)
+ values(target_school_id,c.branch_id,c.id,target_teacher_id,target_date,c.name,v_teacher,target_program,
  (select jsonb_agg(x order by ord) from jsonb_array_elements(v_roster) with ordinality a(x,ord) where ord between (v_page-1)*8+1 and v_page*8),v_page,v_total,auth.uid());
  end loop;
  return v_total;
 end;
 $$;
-revoke all on function public.issue_paper_followup_sheets(uuid,uuid,uuid,date) from public,anon,authenticated;
-grant execute on function public.issue_paper_followup_sheets(uuid,uuid,uuid,date) to authenticated;
+revoke all on function public.issue_paper_followup_sheets(uuid,uuid,uuid,date,jsonb) from public,anon,authenticated;
+grant execute on function public.issue_paper_followup_sheets(uuid,uuid,uuid,date,jsonb) to authenticated;
 
 create function public.commit_paper_followup_sheet(target_school_id uuid,target_sheet_id uuid,target_digest text,target_rows jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
