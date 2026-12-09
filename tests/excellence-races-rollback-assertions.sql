@@ -1,6 +1,6 @@
 -- Run inside foundation transaction before rollback. Never commit this fixture.
 do $verify$
-declare v_school uuid; v_manager uuid; v_race uuid; v_student uuid; v_guardian uuid; v_teacher uuid; v_other uuid; p record; n integer; d date:=(statement_timestamp() at time zone 'Africa/Algiers')::date; result jsonb;
+declare v_school uuid; v_manager uuid; v_race uuid; v_student uuid; v_guardian uuid; v_teacher uuid; v_other uuid; v_other_class uuid; v_old_class uuid; p record; n integer; d date:=(statement_timestamp() at time zone 'Africa/Algiers')::date; result jsonb;
 begin
  if has_function_privilege('anon','public.get_my_excellence_certificates()','EXECUTE') or has_schema_privilege('authenticated','excellence_private','USAGE') then raise exception 'Unexpected public grant';end if;
  select m.school_id,m.profile_id into strict v_school,v_manager
@@ -35,11 +35,19 @@ begin
  if exists(select 1 from jsonb_array_elements(result->'participants') x join excellence_private.participants ep on ep.race_id=v_race and ep.student_id=(x->>'id')::uuid where not excellence_private.owns_class(v_school,ep.class_id)) then raise exception 'Teacher roster leak';end if;
  perform public.score_excellence_participant(v_school,v_race,v_student,80,100,'Rollback synthetic test only');
  select ep.student_id into v_other from excellence_private.participants ep where ep.race_id=v_race and not excellence_private.owns_class(v_school,ep.class_id) limit 1;
- if v_other is null then raise notice 'Cross-class participant fixture absent; unknown participant tested instead';end if;
+ if v_other is null then
+  select id into strict v_other_class from public.classes where school_id=v_school and status='active' and not excellence_private.owns_class(v_school,id) limit 1;
+  select student_id,class_id into strict v_other,v_old_class from excellence_private.participants where race_id=v_race and student_id<>v_student limit 1;
+  -- Only the synthetic race snapshot is modified; no actual student enrollment changes.
+  update excellence_private.participants set class_id=v_other_class where race_id=v_race and student_id=v_other;
+ end if;
+ result:=public.get_excellence_race_detail(v_school,v_race);
+ if exists(select 1 from jsonb_array_elements(result->'participants') x where x->>'id'=v_other::text) then raise exception 'Other class participant visible';end if;
  begin
- perform public.score_excellence_participant(v_school,v_race,coalesce(v_other,gen_random_uuid()),80,100,'Rollback synthetic test only');
+ perform public.score_excellence_participant(v_school,v_race,v_other,80,100,'Rollback synthetic test only');
  raise exception 'Unauthorized score accepted';
  exception when insufficient_privilege then null;end;
+ if v_old_class is not null then update excellence_private.participants set class_id=v_old_class where race_id=v_race and student_id=v_other;end if;
  begin
  perform public.cancel_excellence_race(v_school,v_race,'Rollback test');
  raise exception 'Teacher cancelled school race';
