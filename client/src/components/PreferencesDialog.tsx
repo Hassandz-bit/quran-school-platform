@@ -1,3 +1,5 @@
+import AppearanceStudio from "@/components/AppearanceStudio";
+import { isPaperWebAvailable } from "@/lib/paper-web-only";
 import { useState } from "react";
 import { Languages, Settings2 } from "lucide-react";
 import { toast } from "sonner";
@@ -50,11 +52,13 @@ export default function PreferencesDialog() {
           <Settings2 size={19} aria-hidden="true" />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className={isPaperWebAvailable()?"max-h-[90dvh] overflow-y-auto sm:max-w-2xl":"max-h-[90vh] overflow-y-auto sm:max-w-lg"}>
         <DialogHeader>
           <DialogTitle>{t("settings.title")}</DialogTitle>
           <DialogDescription>{t("settings.subtitle")}</DialogDescription>
         </DialogHeader>
+
+        {isPaperWebAvailable() && <AppearanceStudio />}
 
         <section className="rounded-xl border border-gray-200 p-4">
           <div className="flex items-center gap-2">
