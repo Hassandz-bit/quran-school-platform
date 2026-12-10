@@ -15,6 +15,49 @@ create table academic_lifecycle_private.deletion_audit (
 alter table academic_lifecycle_private.deletion_audit enable row level security;
 revoke all on academic_lifecycle_private.deletion_audit from public,anon,authenticated;
 
+-- Fixed relation allowlist. Scan UUID/JSON reference fields conservatively.
+-- Optional modules may not exist in an older installation; present relations
+-- are always inspected. Only a boolean is returned, never historical contents.
+create function academic_lifecycle_private.historical_reference_tables()
+returns setof regclass language sql stable set search_path='' as $$
+ select to_regclass(q.name) from unnest(array[
+ 'excellence_private.badge_awards','excellence_private.badge_cycles',
+ 'excellence_private.conduct_assessment_audit','excellence_private.events',
+ 'excellence_private.paper_followup_sheets',
+ 'public.app_notifications','public.attendance_history','public.attendance_sync_operations',
+ 'public.guardian_access_events','public.guardian_import_batches','public.guardian_import_rows',
+ 'public.memorization_follow_up_note_history','public.memorization_record_history',
+ 'public.notification_campaigns','public.payroll_audit_events','public.platform_audit_log',
+ 'public.school_backup_events','public.school_backup_snapshots','public.school_track_result_history',
+ 'public.staff_attendance_history','public.student_import_batches','public.student_import_rows',
+ 'public.treasury_audit_events','public.treasury_movements'
+ ]::text[]) q(name) where to_regclass(q.name) is not null order by q.name
+$$;
+revoke all on function academic_lifecycle_private.historical_reference_tables() from public,anon,authenticated;
+
+create function academic_lifecycle_private.has_historical_reference(p_school uuid,p_id uuid)
+returns boolean language plpgsql stable security definer set search_path='' as $$
+declare rel regclass; predicate text; scoped boolean; hit boolean;
+begin
+ for rel in select academic_lifecycle_private.historical_reference_tables() loop
+  select string_agg(case
+    when a.atttypid='uuid'::regtype then format('r.%I=$2',a.attname)
+    when a.atttypid in ('json'::regtype,'jsonb'::regtype,'uuid[]'::regtype) or a.attname='target_path'
+       then format('strpos(lower(r.%I::text),$2::text)>0',a.attname)
+    end,' or ' order by a.attnum),
+    coalesce(bool_or(a.attname='school_id' and a.atttypid='uuid'::regtype),false)
+  into predicate,scoped
+  from pg_attribute a where a.attrelid=rel and a.attnum>0 and not a.attisdropped and a.attname<>'school_id';
+  -- school_id is deliberately excluded from the reference predicate.
+  select exists(select 1 from pg_attribute a where a.attrelid=rel and a.attname='school_id' and a.atttypid='uuid'::regtype and not a.attisdropped) into scoped;
+  if predicate is null then continue;end if;
+  execute format('select exists(select 1 from %s r where %s (%s))',rel,case when scoped then 'r.school_id=$1 and' else '' end,predicate) into hit using p_school,p_id;
+  if hit then return true;end if;
+ end loop;
+ return false;
+end;$$;
+revoke all on function academic_lifecycle_private.has_historical_reference(uuid,uuid) from public,anon,authenticated;
+
 -- Internal endpoint accepts only four allowlisted relations. No arbitrary SQL.
 -- Lock the parent record before checking dependencies so concurrent FK writes
 -- cannot race a deletion. Reject ALL references, including cascade and SET NULL.
@@ -71,20 +114,13 @@ begin
  if p_kind='student' and nullif(v_entity->>'photo_path','') is not null then
   v_blockers:=v_blockers||jsonb_build_array('STUDENT_PHOTO');
  end if;
- -- Application-managed references not covered by foreign keys.
- -- Keep historical paper rosters, audit records and pending import references.
- -- Exact UUID string comparisons are deliberately conservative.
- if exists(select 1 from excellence_private.paper_followup_sheets p where p.school_id=p_school and jsonb_path_exists(p.roster,'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)))
- or exists(select 1 from public.app_notifications n where n.school_id=p_school and n.source_id=p_id)
- or exists(select 1 from public.notification_campaigns n where n.school_id=p_school and jsonb_path_exists(n.targeting_summary,'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)))
- or exists(select 1 from public.student_import_rows r join public.student_import_batches b on b.id=r.batch_id where b.school_id=p_school and jsonb_path_exists(r.payload,'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)))
- or exists(select 1 from public.guardian_import_rows r join public.guardian_import_batches b on b.id=r.batch_id where b.school_id=p_school and jsonb_path_exists(r.payload,'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)))
- or exists(select 1 from public.school_track_result_history h where h.school_id=p_school and (h.branch_id=p_id or h.class_id=p_id or jsonb_path_exists(coalesce(h.old_values,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)) or jsonb_path_exists(coalesce(h.new_values,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text))))
- or exists(select 1 from public.payroll_audit_events h where h.school_id=p_school and (h.entity_id=p_id or jsonb_path_exists(coalesce(h.old_values,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)) or jsonb_path_exists(coalesce(h.new_values,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text))))
- or exists(select 1 from public.treasury_audit_events h where h.school_id=p_school and (h.entity_id=p_id or jsonb_path_exists(coalesce(h.old_values,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)) or jsonb_path_exists(coalesce(h.new_values,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text))))
- or exists(select 1 from public.treasury_movements h where h.school_id=p_school and h.source_id=p_id)
- or exists(select 1 from public.platform_audit_log h where h.entity_id=p_id or jsonb_path_exists(coalesce(h.before_data,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)) or jsonb_path_exists(coalesce(h.after_data,'{}'::jsonb),'$.** ? (@ == $id)',jsonb_build_object('id',p_id::text)))
- then v_blockers:=v_blockers||jsonb_build_array('HISTORICAL_REFERENCES'); end if;
+ -- Keep historic references even when the entity is no longer constrained by an FK.
+ if academic_lifecycle_private.has_historical_reference(p_school,p_id) then
+  v_blockers:=v_blockers||jsonb_build_array('HISTORICAL_REFERENCES');
+ end if;
+ if exists(select 1 from storage.objects o where o.bucket_id in ('student-photos','school-documents') and strpos(lower(o.name),p_id::text)>0) and not (v_blockers @> jsonb_build_array('HISTORICAL_REFERENCES')) then
+  v_blockers:=v_blockers||jsonb_build_array('HISTORICAL_REFERENCES');
+ end if;
 
  for fk in select c.oid,c.conrelid,c.conkey,c.confkey
    from pg_catalog.pg_constraint c where c.contype='f' and c.confrelid=v_relation
@@ -127,6 +163,7 @@ declare
  v_check jsonb;
  v_relation regclass;
  v_count integer;
+ v_history_relation regclass;
 begin
  if target_reason is null or char_length(btrim(target_reason)) not between 1 and 500 then
   raise exception using errcode='22023',message='ENTITY_DELETE_REASON_REQUIRED';
@@ -138,10 +175,9 @@ begin
  end if;
  perform set_config('lock_timeout','1500ms',true);
  -- Serialize non-FK writers during the authoritative dependency recheck.
- lock table excellence_private.paper_followup_sheets,public.app_notifications,public.guardian_import_batches,
- public.guardian_import_rows,public.notification_campaigns,public.payroll_audit_events,public.platform_audit_log,
- public.school_track_result_history,public.student_import_batches,public.student_import_rows,
- public.treasury_audit_events,public.treasury_movements in share row exclusive mode;
+ for v_history_relation in select academic_lifecycle_private.historical_reference_tables() loop
+  execute format('lock table %s in share row exclusive mode',v_history_relation);
+ end loop;
  v_check:=academic_lifecycle_private.inspect_entity(target_school_id,target_kind,target_id,true);
  if not coalesce((v_check->>'canDelete')::boolean,false) then
   raise exception using errcode='23503',message='ENTITY_DELETE_HAS_DEPENDENCIES';
