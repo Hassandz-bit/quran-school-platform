@@ -1103,4 +1103,9 @@ create trigger academic_substitution_notice after insert or update of revoked_at
 -- substitute profile status and overlapping regular teaching assignments,
 -- protected mutation integration, append-only academic grant audit, list/UI,
 -- and isolated behavioral SQL tests. Do not remove rollback yet.
+
+-- Permit a client-generated operation UUID for idempotent individual Quran capture.
+-- Preserve RLS, ownership triggers and column-level restrictions on all other fields.
+grant insert (id) on public.memorization_records to authenticated;
+
 rollback;
