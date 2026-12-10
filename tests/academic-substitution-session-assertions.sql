@@ -49,6 +49,16 @@ begin
  if not public.has_active_academic_substitution(sc,br,cl,d,'attendance') then raise exception 'QA session grant inactive';end if;
  perform set_config('request.jwt.claim.sub',adm::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',adm,'role','authenticated')::text,true);
+ -- An altered original timetable must invalidate the grant, even if now is still inside both windows.
+ update public.classes set start_time=time '00:01' where id=cl;
+ w:=public.get_academic_substitution_workspace(sc,br,d);
+ if not exists(select 1 from jsonb_array_elements(w->'assignments') x where x->>'id'=g::text and x->>'status'='invalidated') then raise exception 'QA manager schedule invalidation missing';end if;
+ perform set_config('request.jwt.claim.sub',tch::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',tch,'role','authenticated')::text,true);
+ if public.has_active_academic_substitution(sc,br,cl,d,'attendance') then raise exception 'QA original timetable change not rejected';end if;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',adm,'role','authenticated')::text,true);
+ update public.classes set start_time=time '00:00' where id=cl;
  update public.classes set study_days=days where id=regular_class;
  perform set_config('request.jwt.claim.sub',tch::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',tch,'role','authenticated')::text,true);
@@ -65,4 +75,4 @@ begin
  perform public.revoke_academic_substitution(g,'Synthetic cancellation');
  if (select count(*) from public.app_notifications where school_id=sc and source_id=g and source_type='substitution_revoked' and event_type='substitution_revoked' and recipient_profile_id=tch and student_id is null and recipient_audiences=array['teacher'])<>1 then raise exception 'QA revocation notification';end if;
 end $qa$;
-select 'Synthetic session-only absence, wrong class denial, regular timetable conflict, later conflict and changed evidence denial and role-scoped notifications passed' as qa;
+select 'Synthetic session-only absence, wrong class denial, regular timetable conflict, later conflict, original timetable change, changed evidence and role-scoped notifications passed' as qa;

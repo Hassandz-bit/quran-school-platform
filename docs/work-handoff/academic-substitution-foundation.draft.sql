@@ -79,6 +79,21 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function academic_private.has_regular_timetable_conflict(uuid,date,time,time) from public,anon,authenticated;
 
+-- A grant must still describe the exact current timetable and sole teacher.
+create function academic_private.substitution_schedule_matches(p_school uuid,p_branch uuid,p_class uuid,p_teacher uuid,p_date date,p_starts timestamptz,p_ends timestamptz)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(
+  select 1 from public.classes c
+  left join public.duwams d on d.id=c.duwam_id and d.school_id=c.school_id and d.branch_id=c.branch_id and d.status='active'
+  where c.id=p_class and c.school_id=p_school and c.branch_id=p_branch and c.status='active'
+  and (case extract(dow from p_date)::int when 0 then 'sunday' when 1 then 'monday' when 2 then 'tuesday' when 3 then 'wednesday' when 4 then 'thursday' when 5 then 'friday' when 6 then 'saturday' end)=any(case when cardinality(c.study_days)>0 then c.study_days else d.study_days end)
+  and ((p_date+coalesce(c.start_time,d.start_time)) at time zone 'Africa/Algiers')=p_starts
+  and ((p_date+coalesce(c.end_time,d.end_time)) at time zone 'Africa/Algiers')=p_ends
+  and not exists(select 1 from public.class_teachers ct join public.teachers t on t.id=ct.teacher_id and t.school_id=ct.school_id and t.branch_id=ct.branch_id and t.status='active' where ct.school_id=p_school and ct.branch_id=p_branch and ct.class_id=p_class and ct.status='active' and ct.teacher_id<>p_teacher)
+ )
+$$;
+revoke all on function academic_private.substitution_schedule_matches(uuid,uuid,uuid,uuid,date,timestamptz,timestamptz) from public,anon,authenticated;
+
 -- One transaction lock for grants and writes on the same school/class/date.
 -- The grant's validity is evaluated again after acquisition. A competing
 -- direct table write may deadlock and roll back, rather than bypass the gate.
@@ -117,7 +132,8 @@ create function academic_private.active_substitution(
    and t.profile_id is distinct from auth.uid()
    and s.school_id=p_school and s.branch_id=p_branch and s.class_id=p_class
    and s.session_date=p_date and s.revoked_at is null
-   and statement_timestamp() >= s.starts_at and statement_timestamp() < s.ends_at
+   and clock_timestamp() >= s.starts_at and clock_timestamp() < s.ends_at
+   and academic_private.substitution_schedule_matches(s.school_id,s.branch_id,s.class_id,s.absent_teacher_id,s.session_date,s.starts_at,s.ends_at)
    and not academic_private.has_regular_timetable_conflict(s.substitute_profile_id,s.session_date,(s.starts_at at time zone 'Africa/Algiers')::time,(s.ends_at at time zone 'Africa/Algiers')::time)
    and ((p_action='attendance' and s.allow_attendance)
      or (p_action='memorization' and s.allow_memorization))
@@ -205,7 +221,7 @@ begin
  end if;
  v_starts := (target_session_date+v_start) at time zone 'Africa/Algiers';
  v_ends := (target_session_date+v_end) at time zone 'Africa/Algiers';
- if v_ends<=statement_timestamp() then
+ if v_ends<=clock_timestamp() then
   raise exception using errcode='22023',message='SUBSTITUTION_SESSION_ENDED';
  end if;
  select * into a from public.staff_attendance_records
@@ -356,7 +372,7 @@ begin
     'allowMemorization',s.allow_memorization,'reason',s.reason,'revokedAt',s.revoked_at,
     'status',case when s.revoked_at is not null then 'revoked'
       when statement_timestamp()>=s.ends_at then 'expired'
-      when not academic_private.absence_matches_class(a.id,s.class_id) or academic_private.has_regular_timetable_conflict(s.substitute_profile_id,s.session_date,(s.starts_at at time zone 'Africa/Algiers')::time,(s.ends_at at time zone 'Africa/Algiers')::time) then 'invalidated'
+      when not academic_private.absence_matches_class(a.id,s.class_id) or not academic_private.substitution_schedule_matches(s.school_id,s.branch_id,s.class_id,s.absent_teacher_id,s.session_date,s.starts_at,s.ends_at) or academic_private.has_regular_timetable_conflict(s.substitute_profile_id,s.session_date,(s.starts_at at time zone 'Africa/Algiers')::time,(s.ends_at at time zone 'Africa/Algiers')::time) then 'invalidated'
       when statement_timestamp()<s.starts_at then 'scheduled' else 'active' end)
     order by s.created_at desc)
   from academic_private.substitutions s
