@@ -8,7 +8,7 @@ declare
  branch_id uuid:=gen_random_uuid(); empty_class uuid:=gen_random_uuid(); used_class uuid:=gen_random_uuid();
  empty_teacher uuid:=gen_random_uuid(); used_teacher uuid:=gen_random_uuid(); empty_student uuid:=gen_random_uuid(); used_student uuid:=gen_random_uuid();
  main_branch uuid; v jsonb; denied boolean:=false; rejected boolean:=false; deleted boolean; audit_count int;
- suffix text:=substr(replace(gen_random_uuid()::text,'-',''),1,8);
+ suffix text:=upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
 begin
  if not exists(select 1 from public.schools where id=sc) then raise exception 'Synthetic fixture missing';end if;
  perform set_config('request.jwt.claim.sub',adm::text,true);
