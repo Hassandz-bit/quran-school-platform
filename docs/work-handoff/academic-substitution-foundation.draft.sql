@@ -893,8 +893,8 @@ create function public.list_my_academic_substitutions(target_school_id uuid)
 returns jsonb language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'classId',s.class_id,'className',c.name,'branchId',s.branch_id,'sessionDate',s.session_date,
  'startsAt',s.starts_at,'endsAt',s.ends_at,'allowAttendance',s.allow_attendance,'allowMemorization',s.allow_memorization,
- 'active',academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'attendance')=s.id
- or academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'memorization')=s.id)
+ 'active',coalesce(academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'attendance')=s.id,false)
+ or coalesce(academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'memorization')=s.id,false))
  order by s.starts_at),'[]'::jsonb)
  from academic_private.substitutions s join public.classes c on c.id=s.class_id and c.school_id=s.school_id and c.branch_id=s.branch_id
  where auth.uid() is not null and public.current_profile_is_active() and s.substitute_profile_id=auth.uid()
