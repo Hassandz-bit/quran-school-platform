@@ -505,6 +505,387 @@ create trigger academic_memorization_record_guard after insert or update or dele
 create trigger academic_memorization_follow_up_guard after insert or update or delete on public.memorization_follow_up_notes
  for each row execute function academic_private.enforce_academic_session_write();
 
+
+-- Keep the existing batch validations, idempotency and concurrency checks.
+-- Only an active grant for this exact date can pass the legacy class-level gate.
+CREATE OR REPLACE FUNCTION public.save_attendance_batch(target_operation_id uuid, target_school_id uuid, target_branch_id uuid, target_class_id uuid, target_session_date date, target_rows jsonb)
+ RETURNS TABLE(session_id uuid, saved_count integer, replayed boolean)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  actor_id uuid := (select auth.uid());
+  prior_operation public.attendance_sync_operations%rowtype;
+  resolved_session_id uuid;
+  row_item jsonb;
+  student_id_value uuid;
+  status_value text;
+  arrival_value time;
+  note_value text;
+  expected_updated_at_value timestamptz;
+  current_updated_at_value timestamptz;
+  batch_size integer;
+  distinct_student_count integer;
+  affected_count integer;
+begin
+  if actor_id is null then
+    raise exception using errcode = '28000', message = 'ATTENDANCE_AUTH_REQUIRED';
+  end if;
+
+  if target_operation_id is null
+    or target_school_id is null
+    or target_branch_id is null
+    or target_class_id is null
+    or target_session_date is null
+    or jsonb_typeof(target_rows) is distinct from 'array'
+  then
+    raise exception using errcode = '22023', message = 'ATTENDANCE_INVALID_BATCH';
+  end if;
+
+  batch_size := jsonb_array_length(target_rows);
+  if batch_size < 1 or batch_size > 200 then
+    raise exception using errcode = '22023', message = 'ATTENDANCE_INVALID_BATCH_SIZE';
+  end if;
+
+  select count(distinct parsed.student_id)
+  into distinct_student_count
+  from jsonb_to_recordset(target_rows) as parsed(student_id uuid, status text);
+
+  if distinct_student_count <> batch_size then
+    raise exception using errcode = '22023', message = 'ATTENDANCE_DUPLICATE_OR_INVALID_STUDENT';
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_to_recordset(target_rows)
+      as parsed(student_id uuid, status text, arrival_time text, note text)
+    where parsed.student_id is null
+      or parsed.status is null
+      or parsed.status not in ('present', 'absent', 'late', 'excused_absence')
+      or (parsed.note is not null and char_length(btrim(parsed.note)) > 500)
+      or (parsed.arrival_time is not null and parsed.status not in ('present', 'late'))
+  ) then
+    raise exception using errcode = '22023', message = 'ATTENDANCE_INVALID_ROW';
+  end if;
+
+  insert into public.attendance_sync_operations (
+    actor_profile_id, school_id, operation_id, request_payload
+  ) values (
+    actor_id, target_school_id, target_operation_id,
+    jsonb_build_object(
+      'school_id', target_school_id,
+      'branch_id', target_branch_id,
+      'class_id', target_class_id,
+      'session_date', target_session_date,
+      'rows', target_rows
+    )
+  )
+  on conflict (actor_profile_id, operation_id) do nothing;
+
+  select operation.*
+  into prior_operation
+  from public.attendance_sync_operations as operation
+  where operation.actor_profile_id = actor_id
+    and operation.operation_id = target_operation_id
+  for update;
+
+  if prior_operation.request_payload is distinct from jsonb_build_object(
+    'school_id', target_school_id,
+    'branch_id', target_branch_id,
+    'class_id', target_class_id,
+    'session_date', target_session_date,
+    'rows', target_rows
+  ) then
+    raise exception using errcode = '22023', message = 'ATTENDANCE_OPERATION_ID_REUSED';
+  end if;
+
+  if prior_operation.session_id is not null then
+    return query select prior_operation.session_id, prior_operation.saved_count, true;
+    return;
+  end if;
+
+  if not coalesce(public.can_access_attendance_class(
+    target_school_id, target_branch_id, target_class_id, 'attendance.manage'
+  ),false) and academic_private.active_substitution(target_school_id,target_branch_id,target_class_id,target_session_date,'attendance') is null then
+    raise exception using errcode = '42501', message = 'ATTENDANCE_PERMISSION_REQUIRED';
+  end if;
+
+  perform student.id
+  from public.students as student
+  where student.school_id = target_school_id
+    and student.branch_id = target_branch_id
+    and student.class_id = target_class_id
+    and student.status = 'active'
+    and student.id in (
+      select parsed.student_id
+      from jsonb_to_recordset(target_rows) as parsed(student_id uuid)
+    )
+  order by student.id
+  for share;
+
+  if (
+    select count(*)
+    from public.students as student
+    where student.school_id = target_school_id
+      and student.branch_id = target_branch_id
+      and student.class_id = target_class_id
+      and student.status = 'active'
+      and student.id in (
+        select parsed.student_id
+        from jsonb_to_recordset(target_rows) as parsed(student_id uuid)
+      )
+  ) <> batch_size then
+    raise exception using errcode = '23514', message = 'ATTENDANCE_ROSTER_CHANGED';
+  end if;
+
+  insert into public.attendance_sessions (
+    school_id, branch_id, class_id, session_date, created_by
+  ) values (
+    target_school_id, target_branch_id, target_class_id, target_session_date, actor_id
+  )
+  on conflict (class_id, session_date) do nothing;
+
+  select session.id
+  into strict resolved_session_id
+  from public.attendance_sessions as session
+  where session.school_id = target_school_id
+    and session.branch_id = target_branch_id
+    and session.class_id = target_class_id
+    and session.session_date = target_session_date
+  for update;
+
+  for row_item in select value from jsonb_array_elements(target_rows)
+  loop
+    student_id_value := (row_item ->> 'student_id')::uuid;
+    status_value := row_item ->> 'status';
+    arrival_value := nullif(row_item ->> 'arrival_time', '')::time;
+    note_value := nullif(btrim(coalesce(row_item ->> 'note', '')), '');
+    expected_updated_at_value := nullif(row_item ->> 'expected_updated_at', '')::timestamptz;
+    current_updated_at_value := null;
+
+    select record.updated_at
+    into current_updated_at_value
+    from public.attendance_records as record
+    where record.session_id = resolved_session_id
+      and record.student_id = student_id_value
+    for update;
+
+    if current_updated_at_value is distinct from expected_updated_at_value then
+      raise exception using
+        errcode = '40001',
+        message = 'ATTENDANCE_RECORD_CONFLICT';
+    end if;
+
+    if expected_updated_at_value is null then
+      begin
+        insert into public.attendance_records (
+          session_id, student_id, status, arrival_time, note
+        ) values (
+          resolved_session_id, student_id_value, status_value, arrival_value, note_value
+        );
+      exception
+        when unique_violation then
+          raise exception using
+            errcode = '40001',
+            message = 'ATTENDANCE_RECORD_CONFLICT';
+      end;
+    else
+      update public.attendance_records
+      set status = status_value,
+          arrival_time = arrival_value,
+          note = note_value
+      where session_id = resolved_session_id
+        and student_id = student_id_value
+        and updated_at = expected_updated_at_value;
+
+      get diagnostics affected_count = ROW_COUNT;
+      if affected_count <> 1 then
+        raise exception using
+          errcode = '40001',
+          message = 'ATTENDANCE_RECORD_CONFLICT';
+      end if;
+    end if;
+  end loop;
+
+  update public.attendance_sync_operations as operation
+  set session_id = resolved_session_id,
+      saved_count = batch_size
+  where operation.id = prior_operation.id;
+
+  return query select resolved_session_id, batch_size, false;
+end;
+$function$;
+
+-- Preserve normal identity checks, permitting only the absent teacher's identity
+-- for a currently authorized substitute. Actual actor remains auth.uid().
+CREATE OR REPLACE FUNCTION public.prepare_memorization_record()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  resolved_school_id uuid;
+  resolved_branch_id uuid;
+  resolved_teacher_profile_id uuid;
+  caller_has_non_teacher_manage boolean;
+begin
+  if (select auth.uid()) is null then
+    raise exception using
+      errcode = '42501',
+      message = 'MEMORIZATION_AUTH_REQUIRED';
+  end if;
+
+  if tg_op = 'INSERT' then
+    select target_class.school_id, target_class.branch_id
+      into strict resolved_school_id, resolved_branch_id
+    from public.classes as target_class
+    where target_class.id = new.class_id
+      and target_class.status = 'active';
+
+    if not exists (
+      select 1
+      from public.students as student
+      where student.id = new.student_id
+        and student.school_id = resolved_school_id
+        and student.branch_id = resolved_branch_id
+        and student.class_id = new.class_id
+        and student.status = 'active'
+    ) then
+      raise exception using
+        errcode = '23514',
+        message = 'MEMORIZATION_STUDENT_NOT_IN_ACTIVE_CLASS';
+    end if;
+
+    select teacher.profile_id
+      into resolved_teacher_profile_id
+    from public.teachers as teacher
+    join public.class_teachers as class_teacher
+      on class_teacher.school_id = teacher.school_id
+     and class_teacher.branch_id = teacher.branch_id
+     and class_teacher.teacher_id = teacher.id
+     and class_teacher.class_id = new.class_id
+     and class_teacher.status = 'active'
+    where teacher.id = new.teacher_id
+      and teacher.school_id = resolved_school_id
+      and teacher.branch_id = resolved_branch_id
+      and teacher.status = 'active';
+
+    if not found then
+      raise exception using
+        errcode = '23514',
+        message = 'MEMORIZATION_TEACHER_NOT_ASSIGNED_TO_CLASS';
+    end if;
+
+    select exists (
+      select 1
+      from public.school_memberships as membership
+      join public.membership_roles as membership_role
+        on membership_role.school_id = membership.school_id
+       and membership_role.membership_id = membership.id
+      join public.roles as role
+        on role.school_id = membership_role.school_id
+       and role.id = membership_role.role_id
+       and role.status = 'active'
+      join public.role_permissions as role_permission
+        on role_permission.school_id = role.school_id
+       and role_permission.role_id = role.id
+      join public.permissions as permission
+        on permission.id = role_permission.permission_id
+      where membership.school_id = resolved_school_id
+        and membership.profile_id = (select auth.uid())
+        and membership.status = 'active'
+        and role.code <> 'teacher'
+        and permission.code = 'memorization.manage'
+        and (
+          membership_role.branch_id is null
+          or membership_role.branch_id = resolved_branch_id
+        )
+    ) into caller_has_non_teacher_manage;
+
+    if not caller_has_non_teacher_manage
+      and resolved_teacher_profile_id is distinct from (select auth.uid())
+      and not exists(select 1 from academic_private.substitutions s where s.id=academic_private.active_substitution(resolved_school_id,resolved_branch_id,new.class_id,new.record_date,'memorization') and s.absent_teacher_id=new.teacher_id)
+    then
+      raise exception using
+        errcode = '42501',
+        message = 'MEMORIZATION_TEACHER_IDENTITY_MISMATCH';
+    end if;
+
+    new.school_id := resolved_school_id;
+    new.branch_id := resolved_branch_id;
+    new.recorded_by := (select auth.uid());
+    new.last_modified_by := (select auth.uid());
+  else
+    if new.school_id is distinct from old.school_id
+      or new.branch_id is distinct from old.branch_id
+      or new.class_id is distinct from old.class_id
+      or new.student_id is distinct from old.student_id
+      or new.teacher_id is distinct from old.teacher_id
+      or new.recorded_by is distinct from old.recorded_by
+    then
+      raise exception using
+        errcode = '23514',
+        message = 'MEMORIZATION_IDENTITY_FIELDS_IMMUTABLE';
+    end if;
+
+    select exists (
+      select 1
+      from public.school_memberships as membership
+      join public.membership_roles as membership_role
+        on membership_role.school_id = membership.school_id
+       and membership_role.membership_id = membership.id
+      join public.roles as role
+        on role.school_id = membership_role.school_id
+       and role.id = membership_role.role_id
+       and role.status = 'active'
+      join public.role_permissions as role_permission
+        on role_permission.school_id = role.school_id
+       and role_permission.role_id = role.id
+      join public.permissions as permission
+        on permission.id = role_permission.permission_id
+      where membership.school_id = old.school_id
+        and membership.profile_id = (select auth.uid())
+        and membership.status = 'active'
+        and role.code <> 'teacher'
+        and permission.code = 'memorization.manage'
+        and (
+          membership_role.branch_id is null
+          or membership_role.branch_id = old.branch_id
+        )
+    ) into caller_has_non_teacher_manage;
+
+    if not caller_has_non_teacher_manage then
+      select teacher.profile_id
+        into resolved_teacher_profile_id
+      from public.teachers as teacher
+      where teacher.id = old.teacher_id
+        and teacher.school_id = old.school_id
+        and teacher.branch_id = old.branch_id
+        and teacher.status = 'active';
+
+      if resolved_teacher_profile_id is distinct from (select auth.uid())
+        and not exists(select 1 from academic_private.substitutions s where s.id=academic_private.active_substitution(old.school_id,old.branch_id,old.class_id,old.record_date,'memorization') and s.absent_teacher_id=old.teacher_id)
+      then
+        raise exception using
+          errcode = '42501',
+          message = 'MEMORIZATION_TEACHER_UPDATE_FORBIDDEN';
+      end if;
+    end if;
+
+    new.last_modified_by := (select auth.uid());
+  end if;
+
+  return new;
+exception
+  when no_data_found then
+    raise exception using
+      errcode = '23503',
+      message = 'MEMORIZATION_ACTIVE_CLASS_NOT_FOUND';
+end;
+$function$;
+
 -- Remaining gates: weekday/timetable verification, session-level absence,
 -- substitute profile status and overlapping regular teaching assignments,
 -- protected mutation integration, append-only academic grant audit, list/UI,
