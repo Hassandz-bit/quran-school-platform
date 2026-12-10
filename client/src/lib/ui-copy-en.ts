@@ -2860,4 +2860,6 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "يحفظ الأرشيف الصورة المرفوعة أو صورة الصفحة من ملف PDF، ولا يغير السجلات المعتمدة.": "The archive keeps the uploaded image or rendered PDF page without changing approved records.",
   "تنزيل النسخة المؤرشفة": "Download archived scan",
   "حفظ النسخة في الأرشيف": "Save scan to archive",
+  "إيقاف صوت الإشعارات": "Mute notification sound",
+  "تفعيل صوت الإشعارات": "Enable notification sound",
 };
