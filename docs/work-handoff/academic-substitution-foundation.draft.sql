@@ -353,6 +353,74 @@ create function academic_private.can_write_academic_session(
 $$;
 revoke all on function academic_private.can_write_academic_session(uuid,uuid,uuid,date,text,uuid) from public,anon,authenticated;
 
+-- Private transaction-bound authorization for the already deployed paper import.
+-- An authenticated client cannot create this row or call the inner import.
+-- Only the existing reviewed sheet is eligible; ordinary direct writes remain denied.
+create table academic_private.paper_import_context(
+ backend_pid integer not null,
+ transaction_id bigint not null,
+ actor_id uuid not null,
+ sheet_id uuid not null references excellence_private.paper_followup_sheets(id),
+ primary key(backend_pid,transaction_id,actor_id)
+);
+alter table academic_private.paper_import_context enable row level security;
+revoke all on academic_private.paper_import_context from public,anon,authenticated;
+
+create function academic_private.paper_import_sheet(
+ p_school uuid,p_branch uuid,p_class uuid,p_date date,p_teacher uuid,p_student uuid
+) returns uuid language sql stable security definer set search_path='' as $$
+ select p.id from academic_private.paper_import_context ctx
+ join excellence_private.paper_followup_sheets p on p.id=ctx.sheet_id
+ where ctx.backend_pid=pg_backend_pid() and ctx.transaction_id=txid_current()
+ and ctx.actor_id=auth.uid() and p.committed_at is null
+ and p.school_id=p_school and p.branch_id=p_branch and p.class_id=p_class and p.session_date=p_date
+ and (p_teacher is null or p.teacher_id=p_teacher)
+ and (p_student is null or exists(select 1 from jsonb_array_elements(p.roster) x where x->>'id'=p_student::text))
+ and excellence_private.can_manage_paper_followup(p_school,p_branch,p_class)
+ and private.school_subscription_can_operate(p_school)
+$$;
+revoke all on function academic_private.paper_import_sheet(uuid,uuid,uuid,date,uuid,uuid) from public,anon,authenticated;
+
+-- Keep the original import checks, idempotency, notification triggers and audit.
+alter function public.commit_paper_followup_sheet(uuid,uuid,text,jsonb) set schema academic_private;
+revoke all on function academic_private.commit_paper_followup_sheet(uuid,uuid,text,jsonb) from public,anon,authenticated;
+create function public.commit_paper_followup_sheet(target_school_id uuid,target_sheet_id uuid,target_digest text,target_rows jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare p excellence_private.paper_followup_sheets%rowtype; v_result jsonb;
+begin
+ select * into p from excellence_private.paper_followup_sheets where school_id=target_school_id and id=target_sheet_id for update;
+ if not found or auth.uid() is null or not coalesce(excellence_private.can_manage_paper_followup(p.school_id,p.branch_id,p.class_id),false)
+ or not coalesce(private.school_subscription_can_operate(p.school_id),false)
+ then raise exception using errcode='42501',message='PAPER_FOLLOWUP_DENIED';end if;
+ insert into academic_private.paper_import_context(backend_pid,transaction_id,actor_id,sheet_id)
+ values(pg_backend_pid(),txid_current(),auth.uid(),p.id);
+ v_result:=academic_private.commit_paper_followup_sheet(target_school_id,target_sheet_id,target_digest,target_rows);
+ delete from academic_private.paper_import_context where backend_pid=pg_backend_pid() and transaction_id=txid_current() and actor_id=auth.uid();
+ return v_result;
+end;$$;
+revoke all on function public.commit_paper_followup_sheet(uuid,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.commit_paper_followup_sheet(uuid,uuid,text,jsonb) to authenticated;
+
+-- Audit only delegated writes, with no copied student names, notes or assessment values.
+create table academic_private.delegated_write_audit(
+ id uuid primary key default gen_random_uuid(),
+ school_id uuid not null references public.schools(id),
+ branch_id uuid not null references public.branches(id),
+ class_id uuid not null references public.classes(id),
+ actor_id uuid not null references public.profiles(id),
+ session_date date not null,
+ action text not null check(action in ('attendance','memorization')),
+ entity_table text not null check(entity_table in ('attendance_sessions','attendance_records','memorization_records','memorization_follow_up_notes')),
+ entity_id uuid not null,
+ operation text not null check(operation in ('INSERT','UPDATE','DELETE')),
+ substitution_id uuid references academic_private.substitutions(id),
+ paper_sheet_id uuid references excellence_private.paper_followup_sheets(id),
+ occurred_at timestamptz not null default statement_timestamp(),
+ check(num_nonnulls(substitution_id,paper_sheet_id)=1)
+);
+alter table academic_private.delegated_write_audit enable row level security;
+revoke all on academic_private.delegated_write_audit from public,anon,authenticated;
+
 -- Use an AFTER trigger so existing BEFORE triggers have already resolved
 -- canonical scope/identity fields. Failure rolls back the entire mutation,
 -- including notifications and audit, even through SECURITY DEFINER RPCs.
@@ -368,6 +436,9 @@ declare
  v_date date;
  v_teacher uuid;
  v_action text;
+ v_sheet uuid;
+ v_grant uuid;
+ v_student uuid;
 begin
  -- No implicit bypass for missing auth.uid(), including service-role calls.
  -- Legitimate system jobs must be separately reviewed before deployment.
@@ -395,9 +466,24 @@ begin
   else
    raise exception using errcode='42501',message='ACADEMIC_WRITE_SCOPE_UNKNOWN';
   end if;
-  if not coalesce(academic_private.can_write_academic_session(
+  v_student:=nullif(row_value->>'student_id','')::uuid;
+  -- Paper import is INSERT only, never a general correction or deletion right.
+  v_sheet:=null;
+  if tg_op='INSERT' and tg_table_name<>'memorization_follow_up_notes' then
+   v_sheet:=academic_private.paper_import_sheet(v_school,v_branch,v_class,v_date,v_teacher,v_student);
+  end if;
+  if v_sheet is null and not coalesce(academic_private.can_write_academic_session(
      v_school,v_branch,v_class,v_date,v_action,v_teacher),false) then
     raise exception using errcode='42501',message='ACADEMIC_SUBSTITUTION_REQUIRED';
+  end if;
+  v_grant:=null;
+  if v_sheet is null then
+   v_grant:=academic_private.active_substitution(v_school,v_branch,v_class,v_date,v_action);
+  end if;
+  -- One audit record per mutation, using NEW (or OLD on DELETE).
+  if (v_sheet is not null or v_grant is not null) and ((tg_op='DELETE' and row_value=old_row) or (tg_op<>'DELETE' and row_value=new_row)) then
+   insert into academic_private.delegated_write_audit(school_id,branch_id,class_id,actor_id,session_date,action,entity_table,entity_id,operation,substitution_id,paper_sheet_id)
+   values(v_school,v_branch,v_class,auth.uid(),v_date,v_action,tg_table_name,(row_value->>'id')::uuid,tg_op,v_grant,v_sheet);
   end if;
  end loop;
  return null;
