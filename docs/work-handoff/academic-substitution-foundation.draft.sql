@@ -886,6 +886,104 @@ exception
 end;
 $function$;
 
+
+-- Dedicated workspace for the substitute; never widen the normal class RLS or history.
+-- Future grants reveal only session metadata. Student data requires an active grant now.
+create function public.list_my_academic_substitutions(target_school_id uuid)
+returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'classId',s.class_id,'className',c.name,'branchId',s.branch_id,'sessionDate',s.session_date,
+ 'startsAt',s.starts_at,'endsAt',s.ends_at,'allowAttendance',s.allow_attendance,'allowMemorization',s.allow_memorization,
+ 'active',academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'attendance')=s.id
+ or academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'memorization')=s.id)
+ order by s.starts_at),'[]'::jsonb)
+ from academic_private.substitutions s join public.classes c on c.id=s.class_id and c.school_id=s.school_id and c.branch_id=s.branch_id
+ where auth.uid() is not null and public.current_profile_is_active() and s.substitute_profile_id=auth.uid()
+ and s.school_id=target_school_id and public.is_active_school_member(s.school_id) and c.status='active'
+ and s.revoked_at is null and s.ends_at>statement_timestamp()
+ and exists(select 1 from public.school_memberships m join public.membership_roles mr on mr.school_id=m.school_id and mr.membership_id=m.id
+ join public.roles r on r.school_id=m.school_id and r.id=mr.role_id and r.status='active'
+ where m.school_id=s.school_id and m.profile_id=auth.uid() and m.status='active'
+ and (mr.branch_id is null or mr.branch_id=s.branch_id) and r.code in ('teacher','school_admin','branch_manager','academic_supervisor'))
+$$;
+revoke all on function public.list_my_academic_substitutions(uuid) from public,anon,authenticated;
+grant execute on function public.list_my_academic_substitutions(uuid) to authenticated;
+
+create function public.get_my_substitution_roster(target_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare s academic_private.substitutions%rowtype; allow_a boolean; allow_m boolean;
+begin
+ select * into s from academic_private.substitutions where id=target_id and substitute_profile_id=auth.uid();
+ if not found then raise exception using errcode='42501',message='SUBSTITUTION_REQUIRED';end if;
+ allow_a:=coalesce(academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'attendance')=s.id,false);
+ allow_m:=coalesce(academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'memorization')=s.id,false);
+ if not (allow_a or allow_m) then raise exception using errcode='42501',message='SUBSTITUTION_REQUIRED';end if;
+ return jsonb_build_object('grantId',s.id,'schoolId',s.school_id,'branchId',s.branch_id,'classId',s.class_id,'date',s.session_date,
+ 'teacherId',s.absent_teacher_id,'allowAttendance',allow_a,'allowMemorization',allow_m,'students',coalesce((
+ select jsonb_agg(jsonb_build_object('id',st.id,'name',concat_ws(' ',st.first_name,st.last_name),
+ 'attendance',case when allow_a and ar.id is not null then jsonb_build_object('status',ar.status,'arrivalTime',ar.arrival_time,'note',ar.note,'updatedAt',ar.updated_at) else null end)
+ order by st.last_name,st.first_name,st.id)
+ from public.students st
+ left join public.attendance_sessions se on se.school_id=s.school_id and se.branch_id=s.branch_id and se.class_id=s.class_id and se.session_date=s.session_date
+ left join public.attendance_records ar on ar.session_id=se.id and ar.student_id=st.id
+ where st.school_id=s.school_id and st.branch_id=s.branch_id and st.class_id=s.class_id and st.status='active' and st.start_date<=s.session_date
+ ),'[]'::jsonb));
+end;$$;
+revoke all on function public.get_my_substitution_roster(uuid) from public,anon,authenticated;
+grant execute on function public.get_my_substitution_roster(uuid) to authenticated;
+
+-- New-entry-only memorization endpoint, using normal validation/history triggers.
+-- UUID operation key and immutable input prevent duplicate writes on retry.
+create table academic_private.substitute_quran_operations(
+ actor_id uuid not null references public.profiles(id),
+ operation_id uuid not null,
+ substitution_id uuid not null references academic_private.substitutions(id),
+ payload jsonb not null,
+ result_id uuid references public.memorization_records(id),
+ primary key(actor_id,operation_id)
+);
+alter table academic_private.substitute_quran_operations enable row level security;
+revoke all on academic_private.substitute_quran_operations from public,anon,authenticated;
+
+create function public.save_substitute_memorization(target_id uuid,target_operation_id uuid,target_record jsonb)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare s academic_private.substitutions%rowtype; op academic_private.substitute_quran_operations%rowtype;
+ v_student uuid; v_kind text; v_surah integer; v_start integer; v_end integer; v_rating integer; v_errors integer; v_result text; v_id uuid;
+begin
+ if target_operation_id is null or jsonb_typeof(target_record) is distinct from 'object' or octet_length(target_record::text)>16000
+ then raise exception using errcode='22023',message='SUBSTITUTION_INVALID_INPUT';end if;
+ select * into s from academic_private.substitutions where id=target_id and substitute_profile_id=auth.uid() for share;
+ if not found or academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'memorization') is distinct from s.id
+ then raise exception using errcode='42501',message='SUBSTITUTION_REQUIRED';end if;
+ v_student:=(target_record->>'studentId')::uuid;v_kind:=target_record->>'kind';v_surah:=(target_record->>'surah')::int;
+ v_start:=(target_record->>'start')::int;v_end:=(target_record->>'end')::int;v_rating:=(target_record->>'rating')::int;
+ v_errors:=(target_record->>'errors')::int;v_result:=target_record->>'result';
+ if v_student is null or v_kind is null or v_kind not in ('new_hifz','new_memorization','near_revision','distant_revision')
+ or v_surah is null or v_surah not between 1 and 114 or v_start is null or v_start<1 or v_end is null or v_end<v_start
+ or v_rating is null or v_rating not in (1,2,4,5) or v_errors is null or v_errors not between 0 and 100
+ or v_result is null or (v_kind in ('new_hifz','new_memorization') and v_result not in ('memorized','not_memorized'))
+ or (v_kind in ('near_revision','distant_revision') and v_result not in ('revised','not_revised'))
+ or char_length(coalesce(target_record->>'notes',''))>1000 or char_length(coalesce(target_record->>'next',''))>1000
+ then raise exception using errcode='22023',message='SUBSTITUTION_INVALID_INPUT';end if;
+ if not exists(select 1 from public.students st where st.id=v_student and st.school_id=s.school_id and st.branch_id=s.branch_id and st.class_id=s.class_id
+ and st.status='active' and st.start_date<=s.session_date) then raise exception using errcode='42501',message='SUBSTITUTION_STUDENT_SCOPE';end if;
+ insert into academic_private.substitute_quran_operations(actor_id,operation_id,substitution_id,payload)
+ values(auth.uid(),target_operation_id,s.id,target_record) on conflict do nothing;
+ select * into strict op from academic_private.substitute_quran_operations where actor_id=auth.uid() and operation_id=target_operation_id for update;
+ if op.substitution_id<>s.id or op.payload is distinct from target_record then raise exception using errcode='22023',message='SUBSTITUTION_OPERATION_REUSED';end if;
+ if op.result_id is not null then return op.result_id;end if;
+ -- Serialize the same student/session passage before checking for an overlap.
+ perform pg_advisory_xact_lock(hashtextextended(concat_ws(':','substitute-quran',s.class_id,s.session_date,v_student,v_kind),0));
+ if exists(select 1 from public.memorization_records m where m.school_id=s.school_id and m.class_id=s.class_id and m.student_id=v_student
+ and m.record_date=s.session_date and m.session_type=v_kind and m.surah_number=v_surah and m.ayah_start<=v_end and m.ayah_end>=v_start)
+ then raise exception using errcode='40001',message='SUBSTITUTION_EXISTING_RECORD';end if;
+ insert into public.memorization_records(class_id,student_id,teacher_id,record_date,session_type,surah_number,ayah_start,ayah_end,rating,errors_count,recitation_result,notes,next_assignment)
+ values(s.class_id,v_student,s.absent_teacher_id,s.session_date,v_kind,v_surah,v_start,v_end,v_rating,v_errors,v_result,nullif(btrim(target_record->>'notes'),''),nullif(btrim(target_record->>'next'),'')) returning id into v_id;
+ update academic_private.substitute_quran_operations set result_id=v_id where actor_id=auth.uid() and operation_id=target_operation_id;
+ return v_id;
+end;$$;
+revoke all on function public.save_substitute_memorization(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.save_substitute_memorization(uuid,uuid,jsonb) to authenticated;
+
 -- Remaining gates: weekday/timetable verification, session-level absence,
 -- substitute profile status and overlapping regular teaching assignments,
 -- protected mutation integration, append-only academic grant audit, list/UI,
