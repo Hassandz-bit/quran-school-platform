@@ -7,7 +7,7 @@ declare
  tch constant uuid:='60000000-0000-4000-8000-000000000003';
  branch_id uuid:=gen_random_uuid(); empty_class uuid:=gen_random_uuid(); used_class uuid:=gen_random_uuid();
  empty_teacher uuid:=gen_random_uuid(); used_teacher uuid:=gen_random_uuid(); empty_student uuid:=gen_random_uuid(); used_student uuid:=gen_random_uuid();
- main_branch uuid; v jsonb; denied boolean:=false; rejected boolean:=false; deleted boolean; audit_count int;
+ fresh_branch uuid:=gen_random_uuid(); fresh_student uuid:=gen_random_uuid(); main_branch uuid; v jsonb; denied boolean:=false; rejected boolean:=false; deleted boolean; audit_count int;
  suffix text:=upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
 begin
  if not exists(select 1 from public.schools where id=sc) then raise exception 'Synthetic fixture missing';end if;
@@ -59,8 +59,19 @@ begin
  if not (v->>'canDelete')::boolean then raise exception 'QA empty teacher blocked: %',v->'blockers';end if;
  deleted:=public.delete_unused_academic_entity(sc,'teacher',empty_teacher,'Synthetic unused teacher');
  if not deleted or exists(select 1 from public.teachers where id=empty_teacher) then raise exception 'QA empty teacher deletion';end if;
- select count(*) into audit_count from academic_lifecycle_private.deletion_audit where entity_id in (empty_class,empty_teacher) and school_id=sc and actor_id=adm;
- if audit_count<>2 then raise exception 'QA deletion audit';end if;
+ insert into public.branches(id,school_id,name,code,is_main) values(fresh_branch,sc,'Synthetic standalone branch','QF_'||suffix,false);
+ insert into public.students(id,school_id,branch_id,first_name,last_name,birth_date,gender,guardian_name,guardian_relation,guardian_phone,status,created_by)
+ values(fresh_student,sc,fresh_branch,'Synthetic','Standalone',date '2016-01-03','male','Synthetic Guardian','father','0550000000','active',adm);
+ v:=public.preview_academic_entity_deletion(sc,'student',fresh_student);
+ if not (v->>'canDelete')::boolean then raise exception 'QA unused student blocked: %',v->'blockers';end if;
+ deleted:=public.delete_unused_academic_entity(sc,'student',fresh_student,'Synthetic unused student');
+ if not deleted or exists(select 1 from public.students where id=fresh_student) then raise exception 'QA unused student deletion';end if;
+ v:=public.preview_academic_entity_deletion(sc,'branch',fresh_branch);
+ if not (v->>'canDelete')::boolean then raise exception 'QA unused branch blocked: %',v->'blockers';end if;
+ deleted:=public.delete_unused_academic_entity(sc,'branch',fresh_branch,'Synthetic unused branch');
+ if not deleted or exists(select 1 from public.branches where id=fresh_branch) then raise exception 'QA unused branch deletion';end if;
+ select count(*) into audit_count from academic_lifecycle_private.deletion_audit where entity_id in (empty_class,empty_teacher,fresh_student,fresh_branch) and school_id=sc and actor_id=adm;
+ if audit_count<>4 then raise exception 'QA deletion audit';end if;
  if has_table_privilege('authenticated','public.branches','DELETE') or has_table_privilege('authenticated','public.branches','TRUNCATE') or has_function_privilege('anon','public.delete_unused_academic_entity(uuid,text,uuid,text)','EXECUTE') then raise exception 'QA browser bypass';end if;
 end $qa$;
-select 'Synthetic main branch, cross-tenant, teacher denial, FK protection, JSON roster protection, unused class/teacher deletion and audit passed' as qa;
+select 'Synthetic main branch, cross-tenant, teacher denial, FK protection, JSON roster protection, all four unused entity deletions and audit passed' as qa;
