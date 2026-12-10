@@ -14,6 +14,8 @@ const labels: Record<EntityKind, [string,string]> = {
  student:["التلميذ","student"],teacher:["المعلم","teacher"],class:["الحلقة","class"],branch:["الفرع","branch"],
 };
 const blockers: Record<string,[string,string]> = {
+ HISTORICAL_REFERENCES:["توجد مراجع تاريخية أو كشوف ورقية مرتبطة بهذا العنصر. استخدم الأرشفة بدل الحذف.","Historical references or paper sheets exist for this entity. Archive instead of deleting."],
+ SUBSCRIPTION_RESTRICTED:["الحذف غير متاح ضمن حالة الاشتراك الحالية.","Deletion is unavailable under the current subscription status."],
  MAIN_BRANCH:["لا يمكن حذف الفرع الرئيسي.","The main branch cannot be deleted."],
  LINKED_ACCOUNT:["المعلم مرتبط بحساب مستخدم. يجب معالجة الحساب أولًا.","This teacher has a linked account. Resolve the account first."],
  STUDENT_PHOTO:["توجد صورة للتلميذ. أزل الصورة من ملفه أولًا.","Remove the student photo from their record first."],
