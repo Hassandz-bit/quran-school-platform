@@ -9,7 +9,7 @@ export function changedSubstituteAttendanceRows(students: RosterStudent[], draft
     const prior = student.attendance;
     const arrival = (draft.status === "late" || draft.status === "present") && draft.arrivalTime ? draft.arrivalTime : null;
     const note = draft.note.trim() || null;
-    const normalizedTime = (value: string | null) => value?.replace(/:00(?:\.0+)?$/, "") ?? null;
+    const normalizedTime = (value: string | null) => value?.replace(/^(\d{2}:\d{2}):00(?:\.0+)?$/, "$1") ?? null;
     if (prior && draft.status === prior.status && note === (prior.note?.trim() || null) && normalizedTime(arrival) === normalizedTime(prior.arrivalTime)) return [];
     return [{ student_id: student.id, status: draft.status, arrival_time: arrival, note, expected_updated_at: prior?.updatedAt ?? null }];
   });
