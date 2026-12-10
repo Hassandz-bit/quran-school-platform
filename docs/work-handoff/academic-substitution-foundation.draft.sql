@@ -1045,6 +1045,36 @@ $$;
 revoke all on function public.get_my_regular_academic_write_access(uuid,uuid,uuid,date,text) from public,anon,authenticated;
 grant execute on function public.get_my_regular_academic_write_access(uuid,uuid,uuid,date,text) to authenticated;
 
+-- Notify the original teacher, substitute and original approver (if
+-- another manager revokes). Never copy the absence reason or student data.
+create function academic_private.notify_substitution_change()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare recipient uuid; original_profile uuid; context_list text[]; actor uuid; event_name text; subject text; msg text;
+begin
+ if tg_op='UPDATE' then
+  if old.revoked_at is not null or new.revoked_at is null then return new;end if;
+  actor:=new.revoked_by; event_name:='substitution_revoked';
+  subject:='إلغاء تكليف الاستخلاف';msg:='أُلغي تكليف استخلاف. راجع حصص الاستخلاف في المنصة.';
+ else
+  actor:=new.approved_by;event_name:='substitution_assigned';
+  subject:='تكليف استخلاف جديد';msg:='تم اعتماد تكليف استخلاف. راجع تفاصيل الحصة والصلاحيات في المنصة.';
+ end if;
+ select t.profile_id into original_profile from public.teachers t where t.id=new.absent_teacher_id and t.school_id=new.school_id and t.branch_id=new.branch_id and t.status='active';
+ for recipient in select distinct x.id from unnest(array[new.substitute_profile_id,original_profile,case when tg_op='UPDATE' then new.approved_by else null end]) x(id)
+ where x.id is not null and x.id is distinct from actor loop
+  select array_agg(v order by v) into context_list
+  from unnest(public.resolve_app_notification_audiences(new.school_id,recipient,null)) v where v in ('teacher','staff');
+  if coalesce(cardinality(context_list),0)=0 or not exists(select 1 from public.profiles p where p.id=recipient and p.status='active') then continue;end if;
+  insert into public.app_notifications(school_id,recipient_profile_id,sender_profile_id,student_id,category,event_type,title,body,target_path,source_type,source_id,recipient_audiences,sender_audiences)
+  values(new.school_id,recipient,actor,null,'teachers',event_name,subject,msg,'/academic-substitutions',event_name,new.id,context_list,
+    array(select v from unnest(public.resolve_app_notification_audiences(new.school_id,actor,null)) v where v in ('teacher','staff')));
+ end loop;
+ return new;
+end;$$;
+revoke all on function academic_private.notify_substitution_change() from public,anon,authenticated;
+create trigger academic_substitution_notice after insert or update of revoked_at on academic_private.substitutions
+ for each row execute function academic_private.notify_substitution_change();
+
 -- Remaining gates: weekday/timetable verification, session-level absence,
 -- substitute profile status and overlapping regular teaching assignments,
 -- protected mutation integration, append-only academic grant audit, list/UI,
