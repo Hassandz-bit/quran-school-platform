@@ -984,6 +984,22 @@ end;$$;
 revoke all on function public.save_substitute_memorization(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.save_substitute_memorization(uuid,uuid,jsonb) to authenticated;
 
+-- Ordinary portals may edit only a caller's own currently assigned teaching scope.
+-- The substitute workspace uses separate, explicitly scoped endpoints.
+create function public.get_my_regular_academic_write_access(
+ target_school_id uuid,target_branch_id uuid,target_class_id uuid,target_session_date date,target_action text)
+returns boolean language sql stable security definer set search_path='' as $$
+ select auth.uid() is not null and exists (
+  select 1 from public.teachers t
+  join public.class_teachers ct on ct.school_id=t.school_id and ct.branch_id=t.branch_id and ct.teacher_id=t.id and ct.status='active'
+  where t.school_id=target_school_id and t.branch_id=target_branch_id and t.profile_id=auth.uid() and t.status='active'
+  and ct.class_id=target_class_id
+  and academic_private.can_write_academic_session(target_school_id,target_branch_id,target_class_id,target_session_date,target_action,t.id)
+ )
+$$;
+revoke all on function public.get_my_regular_academic_write_access(uuid,uuid,uuid,date,text) from public,anon,authenticated;
+grant execute on function public.get_my_regular_academic_write_access(uuid,uuid,uuid,date,text) to authenticated;
+
 -- Remaining gates: weekday/timetable verification, session-level absence,
 -- substitute profile status and overlapping regular teaching assignments,
 -- protected mutation integration, append-only academic grant audit, list/UI,
