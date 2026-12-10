@@ -372,7 +372,7 @@ export function parentRecordSection(sessionType: string): ParentSection {
 type GuardianModule="academic"|"finance"|"learning"|"track";
 const initialModules:Record<GuardianModule,ModuleStatus>={academic:"loading",finance:"loading",learning:"loading",track:"loading"};
 function ModuleNotice({status,retry}:{status:ModuleStatus;retry:()=>void}){
- return status==="loading"?<p role="status" className="rounded-xl border bg-white p-4 text-sm text-muted-foreground">جارٍ التحميل...</p>:<section role="alert" className="rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700">تعذر تحميل هذا القسم حاليًا. <Button type="button" variant="outline" onClick={retry}>إعادة المحاولة</Button></section>;
+ return status==="loading"?<p role="status" className="rounded-xl border bg-white p-4 text-sm text-muted-foreground">جارٍ التحميل...</p>:<section role="alert" className="rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700">تعذر جلب البيانات حاليًا. لم يتم عرض أي بيانات بديلة. <Button type="button" variant="outline" onClick={retry}>إعادة المحاولة</Button></section>;
 }
 export default function ParentStudent() {
   const [, params] = useRoute("/parent/students/:studentId");
