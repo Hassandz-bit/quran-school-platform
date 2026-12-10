@@ -32,6 +32,7 @@ export type AppNavigationInput = {
   canViewRegistrations?: boolean;
   canViewDocuments?: boolean;
   enableExcellence?: boolean;
+  enableSubstitutions?: boolean;
   locale?: AppLocale;
 };
 
@@ -43,6 +44,7 @@ export type AppNavigationItem = {
     | "classes"
     | "excellence"
     | "paper-followup"
+    | "academic-substitutions"
     | "attendance"
     | "memorization"
     | "teacher-recitation"
@@ -79,6 +81,7 @@ export function getAppNavigation({
   canViewRegistrations = false,
   canViewDocuments = false,
   enableExcellence = false,
+  enableSubstitutions = false,
   locale = "ar",
 }: AppNavigationInput): AppNavigationItem[] {
   const roles = new Set(activeRoleCodes);
@@ -158,6 +161,7 @@ export function getAppNavigation({
           },
         ]
       : []),
+    ...(enableSubstitutions && canUseLearning ? [{id:"academic-substitutions" as const,label:locale==="ar"?"استخلاف المعلمين":"Teacher substitutions",path:"/academic-substitutions",group:"learning" as const,icon:UserRoundCheck}] : []),
     ...(enableExcellence && isSchoolAdmin ? [{id:"paper-followup" as const,label:locale==="ar"?"المتابعة الورقية الذكية":"Smart paper follow-up",path:"/paper-followup",group:"learning" as const,icon:ClipboardList}] : []),
     ...(enableExcellence && (isSchoolAdmin || roles.has("teacher")) ? [{id:"excellence" as const,label:locale==="ar"?"سباق المتميزين":"Race of excellence",path:"/excellence",group:"learning" as const,icon:Trophy}] : []),
     ...(teacherOnly ? [
