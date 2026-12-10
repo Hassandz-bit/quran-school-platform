@@ -1,3 +1,4 @@
+import { isAcademicSyncConflict, isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
 import WhatsAppSessionReports from "@/components/WhatsAppSessionReports";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -182,10 +183,7 @@ export default function Attendance() {
       setBranchId(firstBranchId);
       setClassId(firstClassId);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline =
-        (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       const cached = offline && user?.id
         ? await getOfflineAttendanceScope(user.id, school.id).catch(() => null)
         : null;
@@ -294,15 +292,9 @@ export default function Attendance() {
             toast.success(replayMessage);
             return;
           } catch (syncError) {
-            const syncErrorText = syncError instanceof Error
-              ? syncError.message.toLowerCase()
-              : String(syncError).toLowerCase();
-            const networkFailure =
-              (typeof navigator !== "undefined" && !navigator.onLine) ||
-              /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(syncErrorText);
+            const networkFailure = isAcademicSyncNetworkFailure(syncError, typeof navigator === "undefined" || navigator.onLine);
             if (!networkFailure) {
-              const conflict =
-                /attendance_record_conflict|attendance_roster_changed|attendance_permission_required|attendance_operation_id_reused|42501|row-level security/.test(syncErrorText);
+              const conflict = isAcademicSyncConflict(syncError);
               const message = getAttendanceErrorMessage(syncError);
               await updateOfflineAttendanceDraftState(
                 draftScope,
@@ -357,10 +349,7 @@ export default function Attendance() {
       })
       .catch(async error => {
         if (!active) return;
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const offline =
-          (typeof navigator !== "undefined" && !navigator.onLine) ||
-          /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(errorText);
+        const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         const cached = offline && draftScope
           ? await getOfflineAttendanceRoster(draftScope).catch(() => null)
           : null;
@@ -530,10 +519,7 @@ export default function Attendance() {
       toast.success(message);
 
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline =
-        (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       if (offline && user?.id) {
         try {
           const offlineScope: AttendanceDraftScope = {
@@ -558,8 +544,7 @@ export default function Attendance() {
       } else {
         setNeedsOfflineSync(false);
         const message = getAttendanceErrorMessage(error);
-        const conflict =
-          /attendance_record_conflict|attendance_roster_changed|attendance_permission_required|42501|row-level security/.test(errorText);
+        const conflict = isAcademicSyncConflict(error);
         if (user?.id) {
           await updateOfflineAttendanceDraftState({
             userId: user.id,

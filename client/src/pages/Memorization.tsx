@@ -1,3 +1,4 @@
+import { isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
@@ -287,9 +288,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       setBranchId(firstBranchId);
       setClassId(firstClassId);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504|timeout|connection reset|502|503|504/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       const cached = offline && user?.id
         ? await getTeacherMemorizationScope(user.id, school.id).catch(() => null)
         : null;
@@ -413,9 +412,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       })
       .catch(async error => {
         if (!active) return;
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-          /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+        const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         const offlineScope: TeacherOfflineScope | null = user?.id && school?.id
           ? { userId: user.id, schoolId: school.id, branchId, classId, recordDate }
           : null;
@@ -485,9 +482,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       })
       .catch(async error => {
         if (!active) return;
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-          /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+        const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         const offlineScope: TeacherOfflineScope | null = user?.id && school?.id
           ? { userId: user.id, schoolId: school.id, branchId, classId, recordDate }
           : null;
@@ -647,9 +642,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       toast.success(message);
       setRecordsReload(current => current + 1);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       if (offline && user?.id && !draft.recordId) {
         try {
           const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school!.id, branchId, classId, recordDate };
@@ -807,8 +800,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               setDirty(false);
             }
           } catch (error) {
-            const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-            const transient = !navigator.onLine || /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+            const transient = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
             const message = isStaleAppVersionError(error)
               ? "توجد نسخة أحدث من المنصة. حدّث الصفحة قبل مزامنة المسودة."
               : getMemorizationErrorMessage(error);
@@ -847,8 +839,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
           setWorkspaceError(null);
         }
       } catch (error) {
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const transient = !navigator.onLine || /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+        const transient = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         setNeedsOfflineSync(transient);
         setWorkspaceError(isStaleAppVersionError(error)
           ? "توجد نسخة أحدث من المنصة. حدّث الصفحة قبل مزامنة المسودات."
