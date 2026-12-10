@@ -74,9 +74,12 @@ const Guardians = lazy(() => import("./pages/Guardians"));
 const GuardianBulkImport = lazy(() => import("./pages/GuardianBulkImport"));
 const Registrations = lazy(() => import("./pages/Registrations"));
 const Documents = lazy(() => import("./pages/Documents"));
+const ExcellenceRaces = lazy(() => import("./pages/ExcellenceRaces"));
+const ParentExcellenceCertificates = lazy(() => import("./pages/ParentExcellenceCertificates"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Student360 = lazy(() => import("./pages/Student360"));
 const StudentBulkImport = lazy(() => import("./pages/StudentBulkImport"));
+const SmartPaperFollowup = lazy(() => import("./pages/SmartPaperFollowup"));
 const SmartPaperRegistration = lazy(() => import("./pages/SmartPaperRegistration"));
 const PrintableStudentRegistrationForm = lazy(() => import("./pages/PrintableStudentRegistrationForm"));
 const AcademicReports = lazy(() => import("./pages/AcademicReports"));
@@ -172,7 +175,7 @@ captureGuardianInviteSession();
 
 function Router() {
   const { locale } = useLocale();
-  const { user, school, loading } = useAuth();
+  const { user, school, loading, isSchoolAdmin, activeRoleCodes } = useAuth();
   const offlineSession =
     typeof navigator !== "undefined" &&
     !navigator.onLine &&
@@ -230,6 +233,9 @@ function Router() {
           <Suspense fallback={<AcceptInvitePageFallback />}>
             <AcceptGuardianInvite />
           </Suspense>
+        </Route>
+        <Route path="/parent/excellence-certificates">
+          {isPaperWebAvailable() ? <ParentRoute><ParentShell><Suspense fallback={<NotificationsPageFallback />}><ParentExcellenceCertificates key={user?.id??"anonymous"} /></Suspense></ParentShell></ParentRoute> : <Redirect to="/parent" />}
         </Route>
         <Route path="/parent/notifications">
           <ParentRoute>
@@ -439,6 +445,12 @@ function Router() {
         <Route path="/finance/reports">
           <FinanceRoute><Shell><FinancialReports /></Shell></FinanceRoute>
         </Route>
+        <Route path="/paper-followup">
+          {isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
+        </Route>
+        <Route path="/excellence">
+          {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.includes("teacher")) ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><ExcellenceRaces key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
+        </Route>
         <Route path="/attendance">
           <AttendanceRoute>
             <Shell>
@@ -519,7 +531,7 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <LocaleProvider>
-          <ThemeProvider defaultTheme="light">
+          <ThemeProvider defaultTheme="light" switchable={isPaperWebAvailable()}>
             <TooltipProvider>
               <Toaster />
               <Router />

@@ -52,7 +52,7 @@ test("V2 navigation and routes expose guardians and notifications to staff and p
   assert.match(app, /path="\/guardians"/);
   assert.match(app, /path="\/notifications"/);
   assert.match(app, /path="\/parent\/notifications"/);
-  assert.match(parentShell, /fetchUnreadNotificationCount/);
+  assert.match(parentShell, /usePortalNotifications/);
   assert.match(parentShell, /\/parent\/notifications/);
 });
 

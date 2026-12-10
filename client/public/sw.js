@@ -105,6 +105,7 @@ function safeParentNotificationUrl(value) {
   try {
     const url = new URL(value, self.location.origin);
     if (url.origin !== self.location.origin) return "/parent";
+    if (url.pathname === "/notifications" && !url.search && !url.hash) return "/notifications";
     if (url.pathname !== "/parent" && !url.pathname.startsWith("/parent/")) return "/parent";
     return `${url.pathname}${url.search}`;
   } catch {

@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { Award, Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { isPaperWebAvailable } from "@/lib/paper-web-only";
 import { useLocation } from "wouter";
 import PreferencesDialog from "@/components/PreferencesDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
-import { fetchUnreadNotificationCount } from "@/lib/notifications";
+import { usePortalNotifications } from "@/hooks/usePortalNotifications";
+import PortalNotificationControls from "@/components/PortalNotificationControls";
 import { fetchMyGuardianSchoolLogo, listMyGuardianStudents, type ParentStudent } from "@/lib/parent-portal";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
 import SchoolIdentity from "./SchoolIdentity";
@@ -52,7 +54,8 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(() => readStorage(localStorage, SIDEBAR_KEY, "true") !== "false");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const alerts=usePortalNotifications(user?.id,undefined,"guardian",location);
+  const unreadCount=alerts.unreadCount;
   const [linkedStudents, setLinkedStudents] = useState<ParentStudent[]>([]);
   const [guardianSchoolLogo, setGuardianSchoolLogo] = useState<{ schoolId: string; path: string | null } | null>(null);
   const currentStudentId = studentFromPath(location);
@@ -93,14 +96,6 @@ export default function ParentShell({ children }: { children: ReactNode }) {
       .catch(() => { if (active) setGuardianSchoolLogo(null); });
     return () => { active = false; };
   }, [user?.id, visibleSchool?.schoolId, school?.id]);
-
-  useEffect(() => {
-    let active = true;
-    void fetchUnreadNotificationCount("guardian")
-      .then(count => { if (active) setUnreadCount(count); })
-      .catch(() => { if (active) setUnreadCount(0); });
-    return () => { active = false; };
-  }, [location]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -160,11 +155,12 @@ export default function ParentShell({ children }: { children: ReactNode }) {
       </div>)}
     </>}
     <div className="my-3 border-t border-white/20" />
+    {isPaperWebAvailable() && navButton(locale==="ar"?"شهادات أبنائي":"My children's certificates", Award, location === "/parent/excellence-certificates", () => navigate("/parent/excellence-certificates"), compact)}
     {navButton(t("parent.notifications"), Bell, location === "/parent/notifications", () => navigate("/parent/notifications"), compact, unreadCount)}
   </nav>;
 
   return <ParentNavigationContext.Provider value={{ section, setSection }}>
-    <div className="min-h-screen overflow-x-clip bg-[#F7F5EF] text-[#173B2D]" dir={direction}>
+    <div className="qos-themed-shell min-h-screen overflow-x-clip bg-[#F7F5EF] text-[#173B2D]" dir={direction}>
       <header className="sticky top-0 z-40 flex min-h-20 py-1.5 md:h-20 md:py-1 items-center justify-between gap-1.5 border-b border-[#164F3B] bg-[#0B4738] px-2 text-white sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
           <button type="button" onClick={toggleExpanded} aria-expanded={expanded} aria-controls="parent-desktop-nav" aria-label={expanded ? "طي الشريط الجانبي" : "توسيع الشريط الجانبي"} className="hidden size-10 shrink-0 place-items-center rounded-lg text-white/90 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:grid">
@@ -177,7 +173,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <button type="button" onClick={() => navigate("/parent/notifications")} aria-label={t("parent.notifications")} className="relative grid size-10 place-items-center rounded-lg hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white"><Bell size={20}/>{unreadCount > 0 && <span className="absolute -end-1 -top-1 min-w-5 rounded-full bg-[#E3B854] px-1 text-center text-[10px] font-bold leading-5 text-[#173B2D]">{unreadCount > 99 ? "99+" : unreadCount}</span>}</button>
+          <PortalNotificationControls count={unreadCount} onOpen={()=>navigate("/parent/notifications")} soundEnabled={alerts.soundEnabled} toggleSound={alerts.toggleSound} soundAvailable={alerts.soundAvailable}/>
           <div className="rounded-lg bg-white text-[#173B2D]"><PreferencesDialog /></div>
           <span className="hidden border-s border-white/20 ps-3 text-sm font-extrabold sm:inline" dir="ltr">Quran<span className="text-[#E3B854]">OS</span></span>
         </div>
