@@ -480,12 +480,13 @@ begin
   if v_sheet is null then
    v_grant:=academic_private.active_substitution(v_school,v_branch,v_class,v_date,v_action);
   end if;
-  -- One audit record per mutation, using NEW (or OLD on DELETE).
-  if (v_sheet is not null or v_grant is not null) and ((tg_op='DELETE' and row_value=old_row) or (tg_op<>'DELETE' and row_value=new_row)) then
-   insert into academic_private.delegated_write_audit(school_id,branch_id,class_id,actor_id,session_date,action,entity_table,entity_id,operation,substitution_id,paper_sheet_id)
-   values(v_school,v_branch,v_class,auth.uid(),v_date,v_action,tg_table_name,(row_value->>'id')::uuid,tg_op,v_grant,v_sheet);
-  end if;
  end loop;
+ -- Last non-null image is NEW, except DELETE. Audit exactly once even on no-op updates.
+ row_value:=coalesce(new_row,old_row);
+ if v_sheet is not null or v_grant is not null then
+  insert into academic_private.delegated_write_audit(school_id,branch_id,class_id,actor_id,session_date,action,entity_table,entity_id,operation,substitution_id,paper_sheet_id)
+  values(v_school,v_branch,v_class,auth.uid(),v_date,v_action,tg_table_name,(row_value->>'id')::uuid,tg_op,v_grant,v_sheet);
+ end if;
  return null;
 end;
 $$;
