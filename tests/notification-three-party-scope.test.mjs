@@ -43,7 +43,8 @@ test("inbox and unread counts reject messages from unauthorized human senders", 
 test("teacher, guardian and administration portals use separate notification contexts", () => {
   assert.match(page, /parentMode[\s\S]*?\? "guardian"/);
   assert.match(page, /teacherMode[\s\S]*?\? "teacher"/);
-  assert.match(page, /notificationContexts\.includes\("staff"\)/);
+  assert.match(page, /staffNotificationContext\(activeRoleCodes,isSchoolAdmin\)/);
+  assert.match(page, /authorized\.contexts\.includes\(notificationContext\)/);
   assert.match(composer, /value: "staff", ar: "الإدارة", en: "Administration"/);
   assert.match(composer, /value: "teachers"/);
   assert.match(composer, /value: "guardians"/);
