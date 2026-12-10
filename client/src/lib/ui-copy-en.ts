@@ -2894,4 +2894,13 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "تفعيل إشعارات الجهاز": "Enable device notifications",
   "اختبار صوت الجهاز": "Test device sound",
   "صوت إشعارات الجهاز": "Device notification sound",
+  "ألوان مخصصة": "Custom colors",
+  "اختر لونك من الدائرة أو اضبط الدرجات بدقة": "Choose from the wheel or fine-tune the shades",
+  "درجة اللون": "Hue",
+  "التشبّع": "Saturation",
+  "السطوع": "Lightness",
+  "رمز اللون (HEX)": "Color code (HEX)",
+  "أدخل رمزًا صحيحًا مثل #17663B": "Enter a valid code such as #17663B",
+  "درجات الثيم الناتجة": "Generated theme shades",
+  "تُضبط درجات الأزرار والخلفيات تلقائيًا للحفاظ على وضوح النصوص.": "Button and background shades are adjusted automatically for readable text.",
 };
