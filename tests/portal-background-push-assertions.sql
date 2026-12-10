@@ -63,3 +63,37 @@ begin
 end $qa$;
 rollback;
 select 'Synthetic staff, teacher, guardian, account transfer, role denial, privacy, mute, route, and opt-out checks passed; rolled back' as result;
+
+-- Multi-role opt-out must retain another opted-in context and cancel its own queued alert.
+begin;
+do $qa$
+declare
+ sc constant uuid:='10000000-0000-4000-8000-000000000001';
+ adm constant uuid:='60000000-0000-4000-8000-000000000001';
+ tch constant uuid:='60000000-0000-4000-8000-000000000003';
+ ep text:='https://fcm.googleapis.com/fcm/send/synthetic-multi-role-'||gen_random_uuid();
+ sid uuid; nid uuid; jid uuid; removed boolean; owned boolean; contexts jsonb;
+begin
+ insert into public.student_guardians(id,school_id,student_id,guardian_profile_id,relationship_type,is_primary,status,created_by,activated_at)
+ values(gen_random_uuid(),sc,'50000000-0000-4000-8000-000000000001',tch,'father',false,'active',adm,now()) on conflict do nothing;
+ perform set_config('request.jwt.claim.sub',tch::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',tch,'role','authenticated')::text,true);
+ perform public.register_my_portal_push_subscription('teacher',ep,repeat('a',87),repeat('b',22),'synthetic QA');
+ perform public.register_my_guardian_push_subscription(ep,repeat('a',87),repeat('b',22),'synthetic QA');
+ contexts:=public.get_my_portal_push_device(ep)->'contexts';
+ if not (contexts @> '["guardian","teacher"]'::jsonb) then raise exception 'QA dual role registration';end if;
+ select id into sid from public.guardian_push_subscriptions where endpoint=ep;
+ nid:=gen_random_uuid();
+ insert into public.app_notifications(id,school_id,recipient_profile_id,category,event_type,title,body,source_type,source_id,recipient_audiences)
+ values(nid,sc,tch,'guardians','qa_multi','Synthetic title','Synthetic body','qa_multi',gen_random_uuid(),array['guardian']);
+ select id into jid from public.guardian_phone_push_queue where notification_id=nid and subscription_id=sid and queued_contexts=array['guardian'];
+ if jid is null then raise exception 'QA guardian queue missing';end if;
+ removed:=public.remove_my_portal_push_context('guardian',ep);
+ owned:=public.has_my_guardian_push_subscription(ep);
+ contexts:=public.get_my_portal_push_device(ep)->'contexts';
+ if removed or owned or contexts<>'["teacher"]'::jsonb or (select status from public.guardian_phone_push_queue where id=jid)<>'cancelled' then raise exception 'QA independent role opt-out';end if;
+ perform public.register_my_guardian_push_subscription(ep,repeat('a',87),repeat('b',22),'synthetic QA');
+ if (select status from public.guardian_phone_push_queue where id=jid)<>'cancelled' then raise exception 'QA replay after opt-in';end if;
+end $qa$;
+rollback;
+select 'Independent dual-role opt-out and cancelled-queue non-replay passed; rolled back' as result;
