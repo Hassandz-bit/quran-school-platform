@@ -42,6 +42,8 @@ begin
  update public.classes set study_days=array[case extract(dow from d)::int when 0 then 'monday' when 1 then 'tuesday' when 2 then 'wednesday' when 3 then 'thursday' when 4 then 'friday' when 5 then 'saturday' when 6 then 'sunday' end] where id=regular_class;
  g:=public.issue_academic_substitution(sc,br,cl,abs_id,tch,d,true,true,'Synthetic session absence');
  if g is null then raise exception 'QA nonoverlapping timetable refused';end if;
+ if (select count(*) from public.app_notifications where school_id=sc and source_id=g and source_type='substitution_assigned' and event_type='substitution_assigned' and recipient_profile_id=tch and student_id is null and recipient_audiences=array['teacher'])<>1 then raise exception 'QA assignment notification';end if;
+ if exists(select 1 from public.app_notifications where source_id=g and ('guardian'=any(recipient_audiences) or student_id is not null)) then raise exception 'QA notification audience leak';end if;
  perform set_config('request.jwt.claim.sub',tch::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',tch,'role','authenticated')::text,true);
  if not public.has_active_academic_substitution(sc,br,cl,d,'attendance') then raise exception 'QA session grant inactive';end if;
@@ -58,5 +60,9 @@ begin
  perform set_config('request.jwt.claim.sub',tch::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',tch,'role','authenticated')::text,true);
  if public.has_active_academic_substitution(sc,br,cl,d,'attendance') then raise exception 'QA changed absence evidence not rejected';end if;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',adm,'role','authenticated')::text,true);
+ perform public.revoke_academic_substitution(g,'Synthetic cancellation');
+ if (select count(*) from public.app_notifications where school_id=sc and source_id=g and source_type='substitution_revoked' and event_type='substitution_revoked' and recipient_profile_id=tch and student_id is null and recipient_audiences=array['teacher'])<>1 then raise exception 'QA revocation notification';end if;
 end $qa$;
-select 'Synthetic session-only absence, wrong class denial, regular timetable conflict, later conflict and changed evidence denial passed' as qa;
+select 'Synthetic session-only absence, wrong class denial, regular timetable conflict, later conflict and changed evidence denial and role-scoped notifications passed' as qa;
