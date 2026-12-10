@@ -179,6 +179,11 @@ begin
  select * into dev from public.guardian_push_subscriptions where guardian_profile_id=uid and endpoint=target_endpoint for update;
  if not found then return false;end if;
  remaining:=array_remove(dev.portal_contexts,target_context);
+ -- Do not replay queued alerts after a user disables and re-enables a context.
+ update public.guardian_phone_push_queue set status='cancelled'
+ where subscription_id=dev.id and profile_id=uid and status in ('pending','processing') and queued_contexts=array[target_context];
+ update public.guardian_phone_push_queue set queued_contexts=array_remove(queued_contexts,target_context)
+ where subscription_id=dev.id and profile_id=uid and status in ('pending','processing') and target_context=any(queued_contexts) and cardinality(queued_contexts)>1;
  if cardinality(remaining)=0 then delete from public.guardian_push_subscriptions where id=dev.id;return true;end if;
  update public.guardian_push_subscriptions set portal_contexts=remaining where id=dev.id;
  return false;
