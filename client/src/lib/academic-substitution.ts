@@ -94,3 +94,47 @@ export function getSubstitutionErrorMessage(error: unknown, locale: "ar" | "en" 
   return pair?.[locale === "ar" ? 0 : 1] ??
     (locale === "ar" ? "تعذر تنفيذ عملية الاستخلاف. تحقق من الصلاحيات والاتصال." : "The substitution operation could not be completed. Check permissions and connectivity.");
 }
+
+export type SubstitutionAbsence={id:string;teacherId:string;teacherName:string;classId:string;className:string};
+export type SubstitutionCandidate={profileId:string;name:string;role:string};
+export type SubstitutionAssignment={id:string;className:string;teacherName:string;substituteName:string;startsAt:string;endsAt:string;allowAttendance:boolean;allowMemorization:boolean;status:string;reason:string};
+export type SubstitutionWorkspace={absences:SubstitutionAbsence[];candidates:SubstitutionCandidate[];assignments:SubstitutionAssignment[]};
+export type MySubstitution={id:string;classId:string;className:string;branchId:string;sessionDate:string;startsAt:string;endsAt:string;allowAttendance:boolean;allowMemorization:boolean;active:boolean};
+export type SubstituteAttendanceStatus="present"|"late"|"absent"|"excused_absence";
+export type SubstituteRoster={grantId:string;schoolId:string;branchId:string;classId:string;date:string;teacherId:string;allowAttendance:boolean;allowMemorization:boolean;students:{id:string;name:string;attendance:null|{status:SubstituteAttendanceStatus;arrivalTime:string|null;note:string|null;updatedAt:string}}[]};
+export type SubstituteQuranRecord={studentId:string;kind:"new_hifz"|"new_memorization"|"near_revision"|"distant_revision";surah:number;start:number;end:number;rating:number;errors:number;result:"memorized"|"not_memorized"|"revised"|"not_revised";notes:string;next:string};
+export async function getSubstitutionWorkspace(schoolId:string,branchId:string,date:string):Promise<SubstitutionWorkspace>{
+ const {data,error}=await getSupabaseClient().rpc("get_academic_substitution_workspace",{target_school_id:schoolId,target_branch_id:branchId,target_session_date:date});
+ if(error)throw error;
+ if(!data||!Array.isArray(data.absences)||!Array.isArray(data.candidates)||!Array.isArray(data.assignments))throw Error("SUBSTITUTION_INVALID_RESPONSE");
+ return data as SubstitutionWorkspace;
+}
+export async function listMySubstitutions(schoolId:string):Promise<MySubstitution[]>{
+ const {data,error}=await getSupabaseClient().rpc("list_my_academic_substitutions",{target_school_id:schoolId});
+ if(error)throw error;
+ if(!Array.isArray(data))throw Error("SUBSTITUTION_INVALID_RESPONSE");
+ return data as MySubstitution[];
+}
+export async function getMySubstitutionRoster(grantId:string):Promise<SubstituteRoster>{
+ const {data,error}=await getSupabaseClient().rpc("get_my_substitution_roster",{target_id:grantId});
+ if(error)throw error;
+ if(!data||data.grantId!==grantId||!Array.isArray(data.students))throw Error("SUBSTITUTION_INVALID_RESPONSE");
+ return data as SubstituteRoster;
+}
+export async function saveSubstituteAttendance(roster:SubstituteRoster,operationId:string,rows:{student_id:string;status:SubstituteAttendanceStatus;arrival_time:string|null;note:string|null;expected_updated_at:string|null}[]){
+ if(!roster.allowAttendance||!rows.length||!operationId)throw Error("SUBSTITUTION_INVALID_INPUT");
+ const {data,error}=await getSupabaseClient().rpc("save_attendance_batch",{target_operation_id:operationId,target_school_id:roster.schoolId,target_branch_id:roster.branchId,target_class_id:roster.classId,target_session_date:roster.date,target_rows:rows});
+ if(error)throw error;
+ const result=Array.isArray(data)?data[0]:data;
+ if(!result||result.saved_count!==rows.length||typeof result.session_id!=="string")throw Error("SUBSTITUTION_INVALID_RESPONSE");
+}
+export async function saveSubstituteQuran(grantId:string,operationId:string,record:SubstituteQuranRecord):Promise<string>{
+ const {data,error}=await getSupabaseClient().rpc("save_substitute_memorization",{target_id:grantId,target_operation_id:operationId,target_record:record});
+ if(error)throw error;
+ if(typeof data!=="string"||!data)throw Error("SUBSTITUTION_INVALID_RESPONSE");
+ return data;
+}
+export function operationForPayload(previous:{payload:string;id:string}|null,payload:unknown,createId:()=>string=()=>crypto.randomUUID()){
+ const encoded=JSON.stringify(payload);
+ return previous?.payload===encoded?previous:{payload:encoded,id:createId()};
+}
