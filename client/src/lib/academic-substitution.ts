@@ -84,6 +84,7 @@ const messages: Record<string, readonly [string, string]> = {
   SUBSTITUTION_TEACHER_INVALID: ["المعلم الغائب غير مسند إلى الحلقة أو تم اختياره مستخلفًا لنفسه.", "The absent teacher is not assigned to the class or was selected as their own substitute."],
   SUBSTITUTION_COTEACHER_REVIEW_REQUIRED: ["توجد للحلقة تعيينات تعليمية أخرى تحتاج إلى مراجعة.", "Other teaching assignments for this class require review."],
   SUBSTITUTION_RECIPIENT_INELIGIBLE: ["الشخص المختار غير مؤهل للاستخلاف في هذا الفرع.", "The selected person is not eligible to substitute in this branch."],
+  SUBSTITUTION_REGULAR_TIMETABLE_CONFLICT: ["للمستخلف حصة أصلية متداخلة أو جدول غير مكتمل.", "The substitute has a conflicting regular class or incomplete timetable."],
   SUBSTITUTION_OVERLAP: ["للمستخلف تكليف متداخل مع توقيت هذه الحصة.", "The substitute has an overlapping assignment."],
   SUBSTITUTION_REASON_REQUIRED: ["أدخل سبب الإلغاء.", "Enter a cancellation reason."],
 };
@@ -95,7 +96,7 @@ export function getSubstitutionErrorMessage(error: unknown, locale: "ar" | "en" 
     (locale === "ar" ? "تعذر تنفيذ عملية الاستخلاف. تحقق من الصلاحيات والاتصال." : "The substitution operation could not be completed. Check permissions and connectivity.");
 }
 
-export type SubstitutionAbsence={id:string;teacherId:string;teacherName:string;classId:string;className:string};
+export type SubstitutionAbsence={id:string;teacherId:string;teacherName:string;classId:string;className:string;absenceKind:"day"|"session"};
 export type SubstitutionCandidate={profileId:string;name:string;role:string};
 export type SubstitutionAssignment={id:string;className:string;teacherName:string;substituteName:string;startsAt:string;endsAt:string;allowAttendance:boolean;allowMemorization:boolean;status:string;reason:string};
 export type SubstitutionWorkspace={absences:SubstitutionAbsence[];candidates:SubstitutionCandidate[];assignments:SubstitutionAssignment[]};
