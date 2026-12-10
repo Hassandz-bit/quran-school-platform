@@ -73,6 +73,7 @@ create function academic_private.active_substitution(
      where m.school_id=s.school_id and m.profile_id=auth.uid() and m.status='active'
        and (mr.branch_id is null or mr.branch_id=s.branch_id)
        and r.code in ('teacher','school_admin','branch_manager','academic_supervisor')
+       and (r.code<>'teacher' or exists(select 1 from public.teachers u where u.school_id=s.school_id and u.branch_id=s.branch_id and u.profile_id=auth.uid() and u.status='active'))
    )
  limit 1
 $$;
@@ -957,10 +958,10 @@ begin
  v_student:=(target_record->>'studentId')::uuid;v_kind:=target_record->>'kind';v_surah:=(target_record->>'surah')::int;
  v_start:=(target_record->>'start')::int;v_end:=(target_record->>'end')::int;v_rating:=(target_record->>'rating')::int;
  v_errors:=(target_record->>'errors')::int;v_result:=target_record->>'result';
- if v_student is null or v_kind is null or v_kind not in ('new_hifz','new_memorization','near_revision','distant_revision')
+ if v_student is null or v_kind is null or v_kind not in ('new_hifz','new_memorization','near_revision','distant_revision','assessment')
  or v_surah is null or v_surah not between 1 and 114 or v_start is null or v_start<1 or v_end is null or v_end<v_start
  or v_rating is null or v_rating not in (1,2,4,5) or v_errors is null or v_errors not between 0 and 100
- or v_result is null or (v_kind in ('new_hifz','new_memorization') and v_result not in ('memorized','not_memorized'))
+ or v_result is null or (v_kind in ('new_hifz','new_memorization','assessment') and v_result not in ('memorized','not_memorized'))
  or (v_kind in ('near_revision','distant_revision') and v_result not in ('revised','not_revised'))
  or char_length(coalesce(target_record->>'notes',''))>1000 or char_length(coalesce(target_record->>'next',''))>1000
  then raise exception using errcode='22023',message='SUBSTITUTION_INVALID_INPUT';end if;
