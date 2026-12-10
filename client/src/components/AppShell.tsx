@@ -36,6 +36,9 @@ import { fetchSchoolTrackScope } from "@/lib/school-track";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
 import SchoolIdentity from "@/components/SchoolIdentity";
 import PortalHeading from "@/components/PortalHeading";
+import PortalNotificationControls from "@/components/PortalNotificationControls";
+import {usePortalNotifications} from "@/hooks/usePortalNotifications";
+import {staffNotificationContext} from "@/lib/notification-sound-policy";
 import {getStaffPortalHeading} from "@/lib/portal-heading";
 import {
   getAppNavigation,
@@ -338,6 +341,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     [navigation]
   );
   const currentHeading = getStaffPortalHeading(location,navigation,activeRoleCodes,isSchoolAdmin,locale);
+  const alerts=usePortalNotifications(user?.id,school?.id,staffNotificationContext(activeRoleCodes,isSchoolAdmin),location);
   const groupLabels = useMemo(
     () => ({
       school: t("group.school"),
@@ -488,6 +492,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {navigation.some(item=>item.id==="notifications")&&<PortalNotificationControls count={alerts.unreadCount} onOpen={()=>navigate("/notifications")} soundEnabled={alerts.soundEnabled} toggleSound={alerts.toggleSound} soundAvailable={alerts.soundAvailable}/>}
             <PrepareTeacherOffline />
             <PreferencesDialog />
             <span className="hidden rounded-full bg-[#F3E8C6] px-3 py-1 text-xs font-extrabold text-[#0F5132] sm:inline" dir="ltr">
