@@ -79,6 +79,19 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function academic_private.has_regular_timetable_conflict(uuid,date,time,time) from public,anon,authenticated;
 
+-- One transaction lock for grants and writes on the same school/class/date.
+-- The grant's validity is evaluated again after acquisition. A competing
+-- direct table write may deadlock and roll back, rather than bypass the gate.
+create function academic_private.lock_academic_session(p_school uuid,p_branch uuid,p_class uuid,p_date date)
+returns void language plpgsql volatile security definer set search_path='' as $$
+begin
+ if p_school is null or p_branch is null or p_class is null or p_date is null then
+  raise exception using errcode='22023',message='ACADEMIC_WRITE_SCOPE_UNKNOWN';
+ end if;
+ perform pg_advisory_xact_lock(hashtextextended(concat_ws(':','quranos-academic-session',p_school,p_branch,p_class,p_date),0));
+end;$$;
+revoke all on function academic_private.lock_academic_session(uuid,uuid,uuid,date) from public,anon,authenticated;
+
 -- Private, scoped evaluator. Not itself an API and not a substitute for
 -- integrating every mutation RPC, trigger and policy. Return the grant ID
 -- so callers can attach the actual actor and grant to immutable audit events.
@@ -166,6 +179,7 @@ begin
     or target_substitute_profile_id is null then
   raise exception using errcode='22023',message='SUBSTITUTION_INVALID_INPUT';
  end if;
+ perform academic_private.lock_academic_session(target_school_id,target_branch_id,target_class_id,target_session_date);
  select * into c from public.classes
  where id=target_class_id and school_id=target_school_id and branch_id=target_branch_id
  and status='active' for update;
@@ -261,6 +275,11 @@ begin
  if target_reason is null or char_length(btrim(target_reason)) not between 1 and 500 then
   raise exception using errcode='22023',message='SUBSTITUTION_REASON_REQUIRED';
  end if;
+ select * into s from academic_private.substitutions where id=target_id;
+ if not found or not academic_private.is_substitution_manager(s.school_id,s.branch_id) then
+  raise exception using errcode='42501',message='SUBSTITUTION_MANAGER_REQUIRED';
+ end if;
+ perform academic_private.lock_academic_session(s.school_id,s.branch_id,s.class_id,s.session_date);
  select * into s from academic_private.substitutions where id=target_id for update;
  if not found or not academic_private.is_substitution_manager(s.school_id,s.branch_id) then
   raise exception using errcode='42501',message='SUBSTITUTION_MANAGER_REQUIRED';
@@ -511,6 +530,7 @@ begin
   else
    raise exception using errcode='42501',message='ACADEMIC_WRITE_SCOPE_UNKNOWN';
   end if;
+  perform academic_private.lock_academic_session(v_school,v_branch,v_class,v_date);
   v_student:=nullif(row_value->>'student_id','')::uuid;
   -- Paper import is INSERT only, never a general correction or deletion right.
   v_sheet:=null;
@@ -650,6 +670,7 @@ begin
     return;
   end if;
 
+  perform academic_private.lock_academic_session(target_school_id,target_branch_id,target_class_id,target_session_date);
   if not coalesce(public.can_access_attendance_class(
     target_school_id, target_branch_id, target_class_id, 'attendance.manage'
   ),false) and academic_private.active_substitution(target_school_id,target_branch_id,target_class_id,target_session_date,'attendance') is null then
@@ -996,6 +1017,9 @@ declare s academic_private.substitutions%rowtype; op academic_private.substitute
 begin
  if target_operation_id is null or jsonb_typeof(target_record) is distinct from 'object' or octet_length(target_record::text)>16000
  then raise exception using errcode='22023',message='SUBSTITUTION_INVALID_INPUT';end if;
+ select * into s from academic_private.substitutions where id=target_id and substitute_profile_id=auth.uid();
+ if not found then raise exception using errcode='42501',message='SUBSTITUTION_REQUIRED';end if;
+ perform academic_private.lock_academic_session(s.school_id,s.branch_id,s.class_id,s.session_date);
  select * into s from academic_private.substitutions where id=target_id and substitute_profile_id=auth.uid() for share;
  if not found or academic_private.active_substitution(s.school_id,s.branch_id,s.class_id,s.session_date,'memorization') is distinct from s.id
  then raise exception using errcode='42501',message='SUBSTITUTION_REQUIRED';end if;
