@@ -1,3 +1,4 @@
+import {useRegularAcademicWriteAccess} from "@/hooks/useRegularAcademicWriteAccess";
 import WhatsAppSessionReports from "@/components/WhatsAppSessionReports";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -132,7 +133,7 @@ function LoadingCard({ label }: { label: string }) {
 }
 
 export default function Attendance() {
-  const { school, user, isSchoolAdmin, signOut } = useAuth();
+  const { school, user, isSchoolAdmin, activeRoleCodes, signOut } = useAuth();
   const [, setLocation] = useLocation();
   const [scope, setScope] = useState<AttendanceScope | null>(null);
   const [scopeLoading, setScopeLoading] = useState(true);
@@ -442,7 +443,8 @@ export default function Attendance() {
   const summary = useMemo(() => summarizeAttendance(rows), [rows]);
   const allStudentsHaveStatus =
     rows.length > 0 && rows.every(row => row.status !== null);
-  const canManageSelectedClass = selectedClass?.canManage === true;
+  const teacherOfflineEligible=!isSchoolAdmin&&activeRoleCodes.includes("teacher")&&activeRoleCodes.every(r=>r==="teacher"||r==="guardian");
+  const canManageSelectedClass = useRegularAcademicWriteAccess({userId:user?.id,schoolId:school?.id,branchId,classId,date:sessionDate,action:"attendance",classCanManage:selectedClass?.canManage===true,teacherOfflineEligible});
 
   const handleBranchChange = (nextBranchId: string) => {
     setBranchId(nextBranchId);
@@ -829,7 +831,7 @@ export default function Attendance() {
               ))}
             </section>
 
-            {canManageSelectedClass && school?.id && branchId && classId && sessionDate && selectedClass && !dirty && !saving && !needsOfflineSync && !rosterLoading && !rosterError && !offlineSnapshotAt && (
+            {selectedClass?.canManage && school?.id && branchId && classId && sessionDate && selectedClass && !dirty && !saving && !needsOfflineSync && !rosterLoading && !rosterError && !offlineSnapshotAt && (
               <WhatsAppSessionReports key={`${school.id}:${branchId}:${classId}:${sessionDate}:${rosterReload}`} schoolId={school.id} branchId={branchId} classId={classId} date={sessionDate} schoolName={school.name} className={selectedClass.name} />
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
