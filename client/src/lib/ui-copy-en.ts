@@ -2898,7 +2898,7 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "أُلغي التكليف.": "Assignment revoked.",
   "اعتماد الاستخلاف": "Approve substitution",
   "تحديث": "Refresh",
-  "يشترط غياب يوم كامل مثبت، وحلقة ذات توقيت مضبوط. لا يمنح التكليف صلاحية دائمة.": "A documented full-day absence and a valid class schedule are required. Assignment grants no permanent access.",
+  "يشترط غياب مثبت ليوم أو حصة محددة، وحلقة ذات توقيت مضبوط. لا يمنح التكليف صلاحية دائمة.": "A documented day or session absence and a valid class schedule are required. Assignment grants no permanent access.",
   "المعلم الغائب والحلقة": "Absent teacher and class",
   "اختر الغياب المثبت": "Select confirmed absence",
   "المستخلف": "Substitute",
@@ -2934,4 +2934,7 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "لا توجد حصص استخلاف حالية.": "No current substitute sessions.",
   "غير نشط": "Inactive",
   "فتح الحصة": "Open session",
+  "غياب حصة": "Session absence",
+  "غياب يوم": "Day absence",
+  "للمستخلف حصة أصلية متداخلة أو جدول غير مكتمل.": "The substitute has a conflicting regular class or incomplete timetable.",
 };
