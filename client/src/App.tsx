@@ -75,6 +75,7 @@ const GuardianBulkImport = lazy(() => import("./pages/GuardianBulkImport"));
 const Registrations = lazy(() => import("./pages/Registrations"));
 const Documents = lazy(() => import("./pages/Documents"));
 const ExcellenceRaces = lazy(() => import("./pages/ExcellenceRaces"));
+const AcademicSubstitutions = lazy(() => import("./pages/AcademicSubstitutions"));
 const ParentExcellenceCertificates = lazy(() => import("./pages/ParentExcellenceCertificates"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Student360 = lazy(() => import("./pages/Student360"));
@@ -444,6 +445,9 @@ function Router() {
         </Route>
         <Route path="/finance/reports">
           <FinanceRoute><Shell><FinancialReports /></Shell></FinanceRoute>
+        </Route>
+        <Route path="/academic-substitutions">
+          {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.some(r=>["teacher","branch_manager","academic_supervisor"].includes(r))) ? <AttendanceRoute><Shell><Suspense fallback={<AttendancePageFallback />}><AcademicSubstitutions key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></AttendanceRoute> : <Redirect to="/dashboard" />}
         </Route>
         <Route path="/paper-followup">
           {isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
