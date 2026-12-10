@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import NotificationComposerDialog from "@/components/NotificationComposerDialog";
+import StaffPhonePushSettings from "@/components/StaffPhonePushSettings";
 import { useLocale } from "@/contexts/LocaleContext";
 import {
   fetchMyNotificationSenderSchools,
@@ -158,6 +159,7 @@ export default function Notifications() {
         </div>
       </div>
 
+      {permitted&&user?.id&&notificationContext!=="guardian"&&<StaffPhonePushSettings key={scope} context={notificationContext} userId={user.id}/>}
       <Tabs value={box} onValueChange={value => setBox(value as NotificationBox)}>
         <TabsList className="grid w-full max-w-sm grid-cols-2">
           <TabsTrigger value="inbox" className="gap-2"><Inbox className="size-4" /> {en ? "Inbox" : "الوارد"}</TabsTrigger>
