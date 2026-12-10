@@ -4,6 +4,8 @@ import { normalizeWhatsAppPhone, whatsappDraftUrl, individualSessionMessage, cla
 
 test("Algerian mobile and international phone formats are normalized", () => {
   assert.equal(normalizeWhatsAppPhone("0550 123 456"), "213550123456");
+  assert.equal(normalizeWhatsAppPhone("٠٥٥٠ ١٢٣ ٤٥٦"), "213550123456");
+  assert.equal(normalizeWhatsAppPhone("۰۵۵۰ ۱۲۳ ۴۵۶"), "213550123456");
   assert.equal(normalizeWhatsAppPhone("+213 550 123 456"), "213550123456");
   assert.equal(normalizeWhatsAppPhone("00213 550 123 456"), "213550123456");
   for (const invalid of ["", "123", "0000000000", "https://example.test", "+213abc"]) assert.equal(normalizeWhatsAppPhone(invalid), null);
