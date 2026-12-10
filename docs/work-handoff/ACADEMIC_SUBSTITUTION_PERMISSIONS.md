@@ -1,6 +1,6 @@
 # Academic permissions and teacher substitution (QuranOS)
 
-Status: design and acceptance criteria only; no migration, runtime changes or tests completed. Separate from notification PR #185. Do not release Android in this change.
+Status: implemented review draft on current main; no production migration. Web workspace, ordinary academic capability checks, scoped substitute attendance/Quran APIs and isolated SQL tests are implemented. Do not release Android in this change.
 
 ## Confirmed problem
 The original definition of public.can_access_attendance_class in supabase/013_attendance_module.sql grants non-teacher roles matching attendance permissions at their school or branch boundary without requiring teacher absence. Teacher access is additionally scoped to active class_teachers assignments. Audit current effective definitions and grants, including later migrations; memorization uses public.can_access_memorization_class from 014. 084 save_attendance_batch calls the attendance access helper. 094 staff attendance records teacher attendance by date/session; reuse compatible evidence, do not conflate student absence with teacher absence or payroll units.
@@ -29,3 +29,11 @@ Administration: Academic supervision read-only; dedicated Teacher absence and su
 - Prevent ordinary teacher conflicting writes in same actively substituted session; preserve other sessions and co-teacher legitimate work per explicit policy.
 - Validate staff absence versus student absence, authorization evidence, concurrent grants, update OLD/NEW, audit completeness, historical correction and offline replay.
 - No regressions attendance, memorization, revision, assessments, reports, guardian read-only, notifications and teacher offline. Run real SQL/RLS test assertions with separate accounts and realistic tenant fixtures, then typecheck, runtime tests, build and web preview smoke test. Distinguish skipped or runner allocation failure from pass. Only after tests merge and deploy web; report exact SHA and production status.
+
+## Current verification
+
+- Isolated SQL suites pass (rolled back): issuance and revocation; paper imports; actual substitute writes; session-only absence, conflicting timetable, changed absence evidence and notifications; public RPC calls executed under the authenticated database role.
+- Session absence currently resolves an existing staff-attendance session label only if it uniquely matches an active teacher/class assignment; the grant stores the class UUID. Ambiguous labels are refused. This is not a general structured attendance schema migration.
+- Class/date transaction lock serializes issuance, revocation, attendance and Quran writes. Real simultaneous independent connection testing has not been performed. Schedule mutations outside these paths and native client compatibility require review.
+- Notices use separate assignment and revocation source keys and only authorized staff/teacher contexts, never guardian/student details. Real-device delivery is not tested.
+- Release blockers: concurrent two-connection tests; real browser/REST smoke test; offline conflict acceptance; native-client compatibility; review of legacy system/cleanup paths and historical corrections; final build and authorized production migration. Remain draft until these are closed.
