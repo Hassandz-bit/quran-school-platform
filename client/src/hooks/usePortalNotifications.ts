@@ -44,9 +44,10 @@ export function usePortalNotifications(userId:string|undefined,schoolId:string|u
  const toggleSound=()=>{
   if(!web||!userId)return;
   const next=!enabled;
+  enabledRef.current=next;
   setSound({scope,enabled:next});
   try{localStorage.setItem(key,next?"on":"off");}catch{/* optional */}
-  if(next){try{const ctx=getAudio();if(ctx)void ctx.resume().then(()=>{if(preference(key)||enabledRef.current)playChime(ctx);}).catch(()=>{});}catch{/* unsupported */}}
+  if(next){try{const ctx=getAudio();if(ctx)void ctx.resume().then(()=>{if(enabledRef.current)playChime(ctx);}).catch(()=>{});}catch{/* unsupported */}}
  };
  useEffect(()=>{
   let live=true,running=false;let previous:NotificationSnapshot|null=null;
