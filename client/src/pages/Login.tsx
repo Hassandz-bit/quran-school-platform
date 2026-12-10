@@ -11,11 +11,12 @@ import {
 } from "@/lib/pwa";
 import { useLocation } from "wouter";
 import { isNativeAndroid } from "@/lib/native-app";
+import {parseLoginPortal} from "@/lib/portal-entry";
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [selectedPortal, setSelectedPortal] = useState<"admin" | "teacher" | "guardian">("teacher");
+  const [selectedPortal, setSelectedPortal] = useState<"admin" | "teacher" | "guardian">(()=>parseLoginPortal(new URLSearchParams(window.location.search).get("portal"))??"teacher");
   const [isLoading, setIsLoading] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
   const [canInstall, setCanInstall] = useState(false);
@@ -23,6 +24,8 @@ const Login: React.FC = () => {
   const [, setLocation] = useLocation();
   const { signInWithPassword } = useAuth();
   const { locale: language, direction, setLocale } = useLocale();
+  const [entryError,setEntryError]=useState(()=>new URLSearchParams(window.location.search).get("error"));
+  const entryMessage=entryError==="portal"?(language==="ar"?"هذا الحساب لا يملك صلاحية البوابة المختارة. اختر الحساب الصحيح.":"This account does not have access to the selected portal. Choose the correct account."):entryError==="verification"?(language==="ar"?"تعذر التحقق من صلاحية البوابة. حاول مجددًا.":"Could not verify portal access. Try again."):"";
 
   useEffect(() => {
     const refreshInstallState = () => {
@@ -43,6 +46,7 @@ const Login: React.FC = () => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage("");
+    setEntryError(null);
 
     try {
       const { error } = await signInWithPassword(email, password);
@@ -306,12 +310,12 @@ const Login: React.FC = () => {
               </button>
             </div>
 
-            {errorMessage && (
+            {(errorMessage||entryMessage) && (
               <p
                 role="alert"
                 className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
               >
-                {errorMessage}
+                {errorMessage||entryMessage}
               </p>
             )}
 

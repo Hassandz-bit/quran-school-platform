@@ -2876,4 +2876,6 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "راجعت محتوى الرسالة والمستلم": "I reviewed the message and recipient",
   "فتح واتساب": "Open WhatsApp",
   "فتح المسودة لا يعني إرسال الرسالة أو تسليمها.": "Opening a draft does not mean the message was sent or delivered.",
+  "هذا الحساب لا يملك صلاحية البوابة المختارة. اختر الحساب الصحيح.": "This account does not have access to the selected portal. Choose the correct account.",
+  "تعذر التحقق من صلاحية البوابة. حاول مجددًا.": "Could not verify portal access. Try again.",
 };
