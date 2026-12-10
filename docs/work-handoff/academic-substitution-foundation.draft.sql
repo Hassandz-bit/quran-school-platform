@@ -58,6 +58,7 @@ create function academic_private.active_substitution(
    and ar.payee_kind='teacher' and ar.status in ('absent','leave')
    and ar.unit_kind='day'
  where auth.uid() is not null and public.current_profile_is_active()
+   and private.school_subscription_can_operate(p_school)
    and s.substitute_profile_id=auth.uid()
    and t.profile_id is distinct from auth.uid()
    and s.school_id=p_school and s.branch_id=p_branch and s.class_id=p_class
@@ -81,7 +82,7 @@ revoke all on function academic_private.active_substitution(uuid,uuid,uuid,date,
 -- whole-day absence and one scheduled class/day. Session-level absence needs
 -- a structured session reference rather than matching a free-text label.
 create function academic_private.is_substitution_manager(p_school uuid,p_branch uuid)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select auth.uid() is not null and public.current_profile_is_active()
  and exists (
   select 1 from public.school_memberships m
@@ -91,7 +92,7 @@ returns boolean language sql stable security definer set search_path='' as $
     and (mr.branch_id is null or mr.branch_id=p_branch)
     and r.code in ('school_admin','branch_manager')
  )
-$;
+$$;
 revoke all on function academic_private.is_substitution_manager(uuid,uuid) from public,anon,authenticated;
 
 create function public.issue_academic_substitution(
@@ -99,7 +100,7 @@ create function public.issue_academic_substitution(
  target_absence_record_id uuid,target_substitute_profile_id uuid,
  target_session_date date,target_allow_attendance boolean,
  target_allow_memorization boolean,target_reason text
-) returns uuid language plpgsql security definer set search_path='' as $
+) returns uuid language plpgsql security definer set search_path='' as $$
 declare
  c public.classes%rowtype;
  a public.staff_attendance_records%rowtype;
@@ -113,6 +114,9 @@ declare
 begin
  if not academic_private.is_substitution_manager(target_school_id,target_branch_id) then
   raise exception using errcode='42501',message='SUBSTITUTION_MANAGER_REQUIRED';
+ end if;
+ if not coalesce(private.school_subscription_can_operate(target_school_id),false) then
+  raise exception using errcode='42501',message='SUBSTITUTION_SUBSCRIPTION_REQUIRED';
  end if;
  if target_session_date is null or target_session_date < (statement_timestamp() at time zone 'Africa/Algiers')::date
     or not (coalesce(target_allow_attendance,false) or coalesce(target_allow_memorization,false))
@@ -201,12 +205,12 @@ begin
  returning id into v_id;
  return v_id;
 end;
-$;
+$$;
 revoke all on function public.issue_academic_substitution(uuid,uuid,uuid,uuid,uuid,date,boolean,boolean,text) from public,anon,authenticated;
 grant execute on function public.issue_academic_substitution(uuid,uuid,uuid,uuid,uuid,date,boolean,boolean,text) to authenticated;
 
 create function public.revoke_academic_substitution(target_id uuid,target_reason text)
-returns boolean language plpgsql security definer set search_path='' as $
+returns boolean language plpgsql security definer set search_path='' as $$
 declare s academic_private.substitutions%rowtype;
 begin
  if target_reason is null or char_length(btrim(target_reason)) not between 1 and 500 then
@@ -221,7 +225,7 @@ begin
  revoked_by=auth.uid(),revocation_reason=btrim(target_reason) where id=s.id;
  return true;
 end;
-$;
+$$;
 revoke all on function public.revoke_academic_substitution(uuid,text) from public,anon,authenticated;
 grant execute on function public.revoke_academic_substitution(uuid,text) to authenticated;
 
@@ -230,9 +234,9 @@ grant execute on function public.revoke_academic_substitution(uuid,text) to auth
 create function public.has_active_academic_substitution(
  target_school_id uuid,target_branch_id uuid,target_class_id uuid,
  target_session_date date,target_action text
-) returns boolean language sql stable security definer set search_path='' as $
+) returns boolean language sql stable security definer set search_path='' as $$
  select academic_private.active_substitution(target_school_id,target_branch_id,target_class_id,target_session_date,target_action) is not null
-$;
+$$;
 revoke all on function public.has_active_academic_substitution(uuid,uuid,uuid,date,text) from public,anon,authenticated;
 grant execute on function public.has_active_academic_substitution(uuid,uuid,uuid,date,text) to authenticated;
 
@@ -240,7 +244,7 @@ grant execute on function public.has_active_academic_substitution(uuid,uuid,uuid
 -- never accept a browser-supplied membership or arbitrary profile list.
 create function public.get_academic_substitution_workspace(
  target_school_id uuid,target_branch_id uuid,target_session_date date
-) returns jsonb language plpgsql stable security definer set search_path='' as $
+) returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if not academic_private.is_substitution_manager(target_school_id,target_branch_id) then
   raise exception using errcode='42501',message='SUBSTITUTION_MANAGER_REQUIRED';
@@ -300,7 +304,7 @@ begin
  ),'[]'::jsonb)
  );
 end;
-$;
+$$;
 revoke all on function public.get_academic_substitution_workspace(uuid,uuid,date) from public,anon,authenticated;
 grant execute on function public.get_academic_substitution_workspace(uuid,uuid,date) to authenticated;
 
@@ -310,8 +314,9 @@ grant execute on function public.get_academic_substitution_workspace(uuid,uuid,d
 create function academic_private.can_write_academic_session(
  p_school uuid,p_branch uuid,p_class uuid,p_date date,p_action text,
  p_teacher uuid default null
-) returns boolean language sql stable security definer set search_path='' as $
+) returns boolean language sql stable security definer set search_path='' as $$
  select auth.uid() is not null and public.current_profile_is_active()
+ and private.school_subscription_can_operate(p_school)
  and p_date is not null and p_action in ('attendance','memorization')
  and exists (select 1 from public.classes c
   where c.school_id=p_school and c.branch_id=p_branch and c.id=p_class and c.status='active')
@@ -345,14 +350,14 @@ create function academic_private.can_write_academic_session(
     where s.id=academic_private.active_substitution(p_school,p_branch,p_class,p_date,p_action)
       and (p_teacher is null or p_teacher=s.absent_teacher_id))
  )
-$;
+$$;
 revoke all on function academic_private.can_write_academic_session(uuid,uuid,uuid,date,text,uuid) from public,anon,authenticated;
 
 -- Use an AFTER trigger so existing BEFORE triggers have already resolved
 -- canonical scope/identity fields. Failure rolls back the entire mutation,
 -- including notifications and audit, even through SECURITY DEFINER RPCs.
 create function academic_private.enforce_academic_session_write()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 declare
  old_row jsonb;
  new_row jsonb;
@@ -397,7 +402,7 @@ begin
  end loop;
  return null;
 end;
-$;
+$$;
 revoke all on function academic_private.enforce_academic_session_write() from public,anon,authenticated;
 
 -- Install only in isolated integration tests until existing RLS, teacher
