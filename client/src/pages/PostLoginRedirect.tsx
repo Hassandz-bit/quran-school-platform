@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {parseLoginPortal,verifiedPortalPath} from "@/lib/portal-entry";
 import { Loader2, LogOut, ShieldAlert, GraduationCap, Users, Wallet, BookOpen, UserRound } from "lucide-react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -43,9 +44,11 @@ export default function PostLoginRedirect() {
   const [parentCheck, setParentCheck] = useState<"idle" | "checking" | "none" | "error">("idle");
   const [portalChoices, setPortalChoices] = useState<Array<{ path: string; label: string }>>([]);
   const [portalSelectionError, setPortalSelectionError] = useState("");
-  const requestedPortal = typeof window !== "undefined"
+  const requestedPortal = parseLoginPortal(typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).get("portal")
-    : null;
+    : null);
+  const rejection=useRef<{userId:string;url:string}|null>(null);
+  const [rejectionError,setRejectionError]=useState(false);
 
   const availableRoutes = useMemo(
     () => getAvailableAuthenticatedRoutes({ isSchoolAdmin, activeRoleCodes }),
@@ -60,12 +63,23 @@ export default function PostLoginRedirect() {
     if (loading || authorizationLoading) return () => { cancelled = true; };
 
     if (!session) {
-      setLocation("/login");
+      if(rejection.current)setLocation(rejection.current.url,{replace:true});
+      else setLocation("/login");
       return () => { cancelled = true; };
     }
 
+    if(rejection.current?.userId===session.user.id)return()=>{cancelled=true;};
+    rejection.current=null;
+    setRejectionError(false);
     setPortalChoices([]);
     setPortalSelectionError("");
+    const rejectPortal=(reason:"portal"|"verification")=>{
+      if(cancelled||!requestedPortal)return;
+      const url=`/login?portal=${requestedPortal}&error=${reason}`;
+      rejection.current={userId:session.user.id,url};
+      setParentCheck("checking");
+      void signOut().then(({error})=>{if(error){setRejectionError(true);setParentCheck("error");}else setLocation(url,{replace:true});}).catch(()=>{setRejectionError(true);setParentCheck("error");});
+    };
 
     if (school && !authorizationError && availableRoutes.length > 0) {
       setParentCheck("checking");
@@ -78,27 +92,10 @@ export default function PostLoginRedirect() {
               ? [{ path: "/parent", label: "بوابة ولي الأمر" }]
               : []),
           ];
-          const requestedPath = requestedPortal === "admin"
-            ? "/dashboard"
-            : requestedPortal === "teacher"
-              ? "/attendance"
-              : requestedPortal === "guardian"
-                ? "/parent"
-                : null;
-          if (requestedPath) {
-            if (choices.some(choice => choice.path === requestedPath)) {
-              setLocation(requestedPath);
-            } else {
-              setPortalSelectionError(
-                requestedPortal === "guardian"
-                  ? "هذا الحساب لا يرتبط بوليّ أمر نشط. اختر بوابة أخرى متاحة أو استخدم حساب ولي الأمر الصحيح."
-                  : requestedPortal === "teacher"
-                    ? "هذا الحساب لا يملك دور المعلم النشط. اختر بوابة أخرى متاحة أو تحقق من إسناد دور المعلم للحساب."
-                    : "هذا الحساب لا يملك صلاحية إدارة المدرسة. اختر بوابة أخرى متاحة أو تحقق من صلاحيات الحساب."
-              );
-              setPortalChoices(choices);
-              setParentCheck("none");
-            }
+          if (requestedPortal) {
+            const requestedPath=verifiedPortalPath(requestedPortal,availableRoutes,activeRoleCodes,students.length>0);
+            if(requestedPath)setLocation(requestedPath);
+            else rejectPortal("portal");
           } else if (choices.length === 1) {
             setLocation(choices[0].path);
           } else {
@@ -108,6 +105,7 @@ export default function PostLoginRedirect() {
         })
         .catch(() => {
           if (cancelled) return;
+          if(requestedPortal){rejectPortal("verification");return;}
           if (availableRoutes.length === 1) {
             setLocation(availableRoutes[0].path);
           } else {
@@ -129,6 +127,7 @@ export default function PostLoginRedirect() {
             .maybeSingle();
           if (cancelled) return;
           if (!ownerError && ownerRecord?.user_id === session.user.id) {
+            if(requestedPortal&&requestedPortal!=="admin"){rejectPortal("portal");return;}
             setLocation("/platform-owner");
             return;
           }
@@ -142,6 +141,7 @@ export default function PostLoginRedirect() {
             .maybeSingle();
           if (cancelled) return;
           if (!profileLookupError && !profileRecord) {
+            if(requestedPortal&&requestedPortal!=="admin"){rejectPortal("portal");return;}
             setLocation("/school-registration");
             return;
           }
@@ -155,6 +155,7 @@ export default function PostLoginRedirect() {
             .maybeSingle();
           if (cancelled) return;
           if (schoolRequest && ["pending", "rejected"].includes(schoolRequest.status)) {
+            if(requestedPortal&&requestedPortal!=="admin"){rejectPortal("portal");return;}
             setLocation("/school-registration");
             return;
           }
@@ -162,22 +163,23 @@ export default function PostLoginRedirect() {
 
         const students = await listMyGuardianStudents();
         if (cancelled) return;
-        if (students.length > 0) {
+        if (students.length > 0 && (!requestedPortal||requestedPortal==="guardian")) {
           setLocation("/parent");
           return;
         }
+        if(requestedPortal&&(requestedPortal!=="admin"||school||students.length>0||authorizationError)){rejectPortal(authorizationError?"verification":"portal");return;}
         if (!school && !authorizationError) {
           setLocation("/school-registration");
           return;
         }
         setParentCheck("none");
       } catch {
-        if (!cancelled) setParentCheck("error");
+        if (!cancelled){if(requestedPortal)rejectPortal("verification");else setParentCheck("error");}
       }
     })();
 
     return () => { cancelled = true; };
-  }, [authorizationError, authorizationLoading, availableRoutes, loading, requestedPortal, school, session, setLocation]);
+  }, [authorizationError, authorizationLoading, availableRoutes, activeRoleCodes, loading, requestedPortal, school, session, setLocation,signOut]);
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -246,7 +248,7 @@ export default function PostLoginRedirect() {
     );
   }
 
-  if (school && !authorizationError && defaultRoutePath) {
+  if (!rejectionError && school && !authorizationError && defaultRoutePath) {
     return <LoadingState message={`جارٍ فتح ${defaultRoute.label}...`} />;
   }
 
@@ -256,7 +258,7 @@ export default function PostLoginRedirect() {
         <ShieldAlert className="mx-auto mb-3 text-amber-700" size={32} />
         <h1 className="text-xl font-bold text-[#2C3E50]">لا توجد وجهة متاحة</h1>
         <p className="mt-3 text-sm leading-7 text-gray-700">
-          {parentCheck === "error"
+          {rejectionError ? "تعذر تسجيل الخروج حاليًا. حاول مرة أخرى." : parentCheck === "error"
             ? "تعذر التحقق من بوابة ولي الأمر حاليًا. حاول مرة أخرى لاحقًا."
             : authorizationError ?? "لا توجد عضوية مدرسية أو علاقة ولي أمر نشطة متاحة لهذا الحساب."}
         </p>
