@@ -182,14 +182,13 @@ export async function disableGuardianPush(): Promise<GuardianPushStatus> {
 
   const endpoint = subscription.endpoint;
   const client = getSupabaseClient();
-  const { data, error } = await client.rpc("delete_my_guardian_push_subscription", {
+  const { data, error } = await client.rpc("remove_my_portal_push_context", {
+    target_context: "guardian",
     target_endpoint: endpoint,
   });
-
   if (error) throw error;
-  if (data !== true) throw new GuardianPushError("push_subscription_not_deleted");
-
-  await subscription.unsubscribe();
+  // A shared browser subscription may still be opted in for staff or teacher.
+  if (data === true) await subscription.unsubscribe();
   return "available";
 }
 
