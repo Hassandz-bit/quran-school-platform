@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
 import { navigationTabPath } from "@/lib/navigation-history";
+import {loadGuardianModule,type ModuleStatus} from "@/lib/guardian-module-load";
 import { Button } from "@/components/ui/button";
 import { useParentNavigation, type ParentSection } from "@/components/ParentNavigationContext";
 import { QURAN_SURAHS, MEMORIZATION_RATING_OPTIONS, getMemorizationRatingColor, getMemorizationRatingLabel, normalizeMemorizationRating } from "@/lib/memorization";
@@ -368,6 +369,11 @@ export function parentRecordSection(sessionType: string): ParentSection {
   return "assessment";
 }
 
+type GuardianModule="academic"|"finance"|"learning"|"track";
+const initialModules:Record<GuardianModule,ModuleStatus>={academic:"loading",finance:"loading",learning:"loading",track:"loading"};
+function ModuleNotice({status,retry}:{status:ModuleStatus;retry:()=>void}){
+ return status==="loading"?<p role="status" className="rounded-xl border bg-white p-4 text-sm text-muted-foreground">جارٍ التحميل...</p>:<section role="alert" className="rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700">تعذر تحميل هذا القسم حاليًا. <Button type="button" variant="outline" onClick={retry}>إعادة المحاولة</Button></section>;
+}
 export default function ParentStudent() {
   const [, params] = useRoute("/parent/students/:studentId");
   const [, setLocation] = useLocation();
@@ -390,6 +396,7 @@ export default function ParentStudent() {
   const [finance, setFinance] = useState<ParentStudentFinanceData | null>(null);
   const [learning, setLearning] = useState<ParentLearningFollowUp | null>(null);
   const [schoolTrack, setSchoolTrack] = useState<ParentSchoolTrack | null>(null);
+  const [modules,setModules]=useState(initialModules);
   const [archiveMore, setArchiveMore] = useState({ attendance: false, memorization: false });
   const [archiveBusy, setArchiveBusy] = useState<"attendance" | "memorization" | null>(null);
   const [archiveError, setArchiveError] = useState("");
@@ -399,65 +406,46 @@ export default function ParentStudent() {
     setFrom(""); setTo(""); setUnit("surah"); setUnitNumber(""); setSessionFilter(""); setRatingFilter("");
     setAttendanceFilter(""); setAttendanceMonth("");
     setArchiveError("");
-  }, [tab, studentId]);
+  }, [studentId]);
 
+  const loadModules=useCallback((currentStudent:ParentStudent,version:number,only?:GuardianModule)=>{
+    const isCurrent=()=>version===requestVersion.current;
+    const run=<T,>(key:GuardianModule,fetchData:()=>Promise<T>,accept:(value:T)=>void)=>{
+      if(only&&only!==key)return;
+      void loadGuardianModule(fetchData,isCurrent,accept,status=>setModules(current=>({...current,[key]:status})));
+    };
+    const {schoolId,studentId:childId}=currentStudent;
+    run("academic",()=>fetchParentStudentAcademic(schoolId,childId,undefined,{attendance:PARENT_ARCHIVE_PAGE_SIZE,memorization:PARENT_ARCHIVE_PAGE_SIZE,archive:true}),academic=>{
+      setData(academic);
+      setArchiveMore({attendance:academic.attendanceRecords.length===PARENT_ARCHIVE_PAGE_SIZE,memorization:academic.memorizationRecords.length===PARENT_ARCHIVE_PAGE_SIZE});
+      setArchiveError("");
+    });
+    run("finance",()=>fetchParentStudentFinance(schoolId,childId),setFinance);
+    run("learning",()=>fetchParentStudentLearningFollowUp(schoolId,childId),setLearning);
+    run("track",()=>fetchParentSchoolTrack(schoolId,childId),setSchoolTrack);
+  },[]);
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
-    if (!studentId) {
-      setState("missing");
-      return;
-    }
-
+    if (!studentId) {setState("missing");return;}
     setState("loading");
-    setArchiveBusy(null);
+    setStudent(null);setData(null);setFinance(null);setLearning(null);setSchoolTrack(null);
+    setModules(initialModules);setArchiveMore({attendance:false,memorization:false});setArchiveBusy(null);
     try {
       const students = await listMyGuardianStudents();
       if (version !== requestVersion.current) return;
       setChildren(students);
       const currentStudent = students.find(item => item.studentId === studentId) ?? null;
-      if (!currentStudent) {
-        setStudent(null);
-        setData(null);
-        setFinance(null);
-        setLearning(null);
-        setSchoolTrack(null);
-        setState("missing");
-        return;
-      }
-
-      const [academic, financeData, learningData, trackData] = await Promise.all([
-        fetchParentStudentAcademic(
-          currentStudent.schoolId,
-          currentStudent.studentId,
-          undefined,
-          { attendance: PARENT_ARCHIVE_PAGE_SIZE, memorization: PARENT_ARCHIVE_PAGE_SIZE, archive: true }
-        ),
-        fetchParentStudentFinance(
-          currentStudent.schoolId,
-          currentStudent.studentId
-        ),
-        fetchParentStudentLearningFollowUp(
-          currentStudent.schoolId,
-          currentStudent.studentId
-        ),
-        fetchParentSchoolTrack(currentStudent.schoolId, currentStudent.studentId).catch(() => null),
-      ]);
-      if (version !== requestVersion.current) return;
+      if (!currentStudent) {setState("missing");return;}
       setStudent(currentStudent);
-      setData(academic);
-      setFinance(financeData);
-      setLearning(learningData);
-      setSchoolTrack(trackData);
-      setArchiveMore({
-        attendance: academic.attendanceRecords.length === PARENT_ARCHIVE_PAGE_SIZE,
-        memorization: academic.memorizationRecords.length === PARENT_ARCHIVE_PAGE_SIZE,
-      });
-      setArchiveError("");
       setState("ready");
+      loadModules(currentStudent,version);
     } catch {
       if (version === requestVersion.current) setState("error");
     }
-  }, [studentId]);
+  }, [studentId,loadModules]);
+  const retryModule=(key:GuardianModule)=>{
+    if(student?.studentId===studentId)loadModules(student,requestVersion.current,key);
+  };
 
   useEffect(() => {
     void load();
@@ -522,7 +510,7 @@ export default function ParentStudent() {
     );
   }
 
-  if (state === "error" || !student || !data || !finance || !learning) {
+  if (state === "error" || !student) {
     return (
       <section className="rounded-2xl border border-red-200 bg-white p-7 text-center shadow-sm">
         <h1 className="text-xl font-bold text-[#173B2D]">تعذر تحميل ملف الطالب</h1>
@@ -534,13 +522,14 @@ export default function ParentStudent() {
     );
   }
 
-  const sectionRecords = data.memorizationRecords.filter(r => parentRecordSection(r.sessionType) === tab);
+  const sectionRecords = (data?.memorizationRecords ?? []).filter(r => parentRecordSection(r.sessionType) === tab);
   const ratedRecords = sectionRecords.filter(r => r.rating >= 1 && r.rating <= 5);
   const sectionAverage = ratedRecords.length ? ratedRecords.reduce((sum, r) => sum + r.rating, 0) / ratedRecords.length : null;
   const filteredRecords = sectionRecords.filter(r => (tab !== "revision" || !sessionFilter || r.sessionType === sessionFilter) && (!ratingFilter || normalizeMemorizationRating(r.rating) === Number(ratingFilter)) && (!from || r.date >= from) && (!to || r.date <= to) && (!unitNumber || (unit === "surah" ? r.surahNumber === Number(unitNumber) : getQuranDivisionsForRange(unit, r.surahNumber, r.ayahStart, r.ayahEnd).includes(Number(unitNumber)))));
 
-  const filteredAttendance = data.attendanceRecords.filter(r => (!attendanceFilter || r.status === attendanceFilter) && (!attendanceMonth || r.date.startsWith(attendanceMonth + "-")));
+  const filteredAttendance = (data?.attendanceRecords ?? []).filter(r => (!attendanceFilter || r.status === attendanceFilter) && (!attendanceMonth || r.date.startsWith(attendanceMonth + "-")));
 
+  const academicSection=tab==="today"||tab==="attendance"||tab==="quran"||tab==="quran-map"||Boolean(recordSectionTitle);
   return (
     <div className="min-w-0 space-y-5">
       <header className="min-w-0 rounded-2xl border border-[#DCE7DF] bg-white p-3 sm:p-4">
@@ -563,7 +552,8 @@ export default function ParentStudent() {
       </header>
 
       <div className="min-w-0 space-y-5">
-      {tab === "today" && <section className="space-y-4 rounded-2xl border border-[#DCE7DF] bg-white p-4">
+      {academicSection && (!data || modules.academic!=="ready") && <ModuleNotice status={modules.academic} retry={()=>retryModule("academic")}/>}
+      {data && modules.academic==="ready" && tab === "today" && <section className="space-y-4 rounded-2xl border border-[#DCE7DF] bg-white p-4">
         <h2 className="text-lg font-bold text-[#173B2D]">محصلة اليوم</h2>
         <label className="flex flex-wrap items-center gap-2 text-sm">تاريخ الحصة <input type="date" value={day} onChange={e => setDay(e.target.value)} className="rounded-lg border p-2" /></label>
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">الحضور</h3><button type="button" className="text-xs font-bold text-[#17663B] underline" onClick={() => setSection("attendance")}>الحضور والانضباط</button></div>
@@ -580,14 +570,14 @@ export default function ParentStudent() {
         {!data.memorizationRecords.some(r => r.date === day) && <p className="text-sm text-[#607368]">لا توجد متابعة مسجلة لهذا التاريخ ضمن السجلات المتاحة.</p>}
 
       </section>}
-      {(tab === "quran" || tab === "quran-map") && <>
+      {data && modules.academic==="ready" && (tab === "quran" || tab === "quran-map") && <>
         {tab === "quran" && <StudentAlertSummary attendance={null} memorization={data.memorizationRecords} />}
         <ParentQuranProgress key={`${studentId}:${tab}`} records={data.memorizationRecords} mode={tab === "quran" ? "summary" : "map"} />
         {archiveMore.memorization && <Button type="button" variant="outline" disabled={archiveBusy !== null} onClick={() => void loadMore("memorization")}>{archiveBusy === "memorization" ? "جارٍ التحميل..." : "تحميل سجلات حفظ ومراجعة أقدم"}</Button>}
         {archiveError && <p role="alert" className="text-sm text-red-700">{archiveError}</p>}
       </>}
 
-      {tab === "attendance" && <section className="space-y-4">
+      {data && modules.academic==="ready" && tab === "attendance" && <section className="space-y-4">
         <div className="flex items-center gap-2">
           <CalendarCheck2 size={20} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">الحضور والانضباط</h2>
@@ -598,10 +588,10 @@ export default function ParentStudent() {
           <Stat label="غائب" value={data.attendanceSummary.absentCount} />
           <Stat label="متأخر" value={data.attendanceSummary.lateCount} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        {learning && modules.learning==="ready"?<div className="grid grid-cols-2 gap-3">
           <Stat label="غياب آخر 30 يومًا" value={learning.attendance.absenceCount} />
           <Stat label="تأخر آخر 30 يومًا" value={learning.attendance.lateCount} />
-        </div>
+        </div>:<ModuleNotice status={modules.learning} retry={()=>retryModule("learning")}/>}
         <StudentAlertSummary attendance={data.attendanceRecords} memorization={null} />
         <p className="text-xs text-[#718279]">
           آخر تسجيل حضور: {formatDate(data.attendanceSummary.lastSessionDate)} · غياب بعذر: {data.attendanceSummary.excusedAbsenceCount}
@@ -639,7 +629,7 @@ export default function ParentStudent() {
         {archiveError && tab === "attendance" && <p role="alert" className="text-sm text-red-700">{archiveError}</p>}
       </section>}
 
-      {recordSectionTitle && <section className="space-y-4">
+      {data && modules.academic==="ready" && recordSectionTitle && <section className="space-y-4">
         <div className="flex items-center gap-2">
           <BookOpenCheck size={20} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">{recordSectionTitle}</h2>
@@ -705,7 +695,8 @@ export default function ParentStudent() {
         {archiveError && <p role="alert" className="text-sm text-red-700">{archiveError}</p>}
       </section>}
 
-      {tab === "assignments" && <section className="space-y-4">
+      {tab === "assignments" && (!learning||modules.learning!=="ready") && <ModuleNotice status={modules.learning} retry={()=>retryModule("learning")}/>}
+      {learning && modules.learning==="ready" && tab === "assignments" && <section className="space-y-4">
         <div className="flex items-center gap-2">
           <BookOpenCheck size={20} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">التكليفات القادمة ومتابعة المواضع</h2>
@@ -744,7 +735,7 @@ export default function ParentStudent() {
         )}
       </section>}
 
-      {schoolTrack ? <section hidden={tab !== "school"} className="space-y-4">
+      {schoolTrack && modules.track==="ready" ? <section hidden={tab !== "school"} className="space-y-4">
         <h2 className="text-lg font-bold text-[#173B2D]">المسار الدراسي</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Stat label="المرحلة الدراسية" value={({ primary: "ابتدائي", middle: "متوسط", secondary: "ثانوي", university: "جامعي" } as Record<string, string>)[schoolTrack.educationLevel ?? ""] ?? "غير محددة"} />
@@ -764,9 +755,10 @@ export default function ParentStudent() {
             ))}
           </div>
         )}
-      </section> : tab === "school" && <section role="alert" className="rounded-2xl border border-red-200 bg-white p-6 text-sm text-red-700">تعذر تحميل المسار الدراسي حاليًا. <Button type="button" variant="outline" onClick={() => void load()}>إعادة المحاولة</Button></section>}
+      </section> : tab === "school" && <ModuleNotice status={modules.track} retry={()=>retryModule("track")}/>}
 
-      <section hidden={tab !== "finance"} className="space-y-4">
+      {tab==="finance" && (!finance||modules.finance!=="ready") && <ModuleNotice status={modules.finance} retry={()=>retryModule("finance")}/>}
+      {finance && modules.finance==="ready" && tab==="finance" && <section className="space-y-4">
         <div className="flex items-center gap-2">
           <CircleDollarSign size={21} className="text-[#17663B]" />
           <h2 className="text-lg font-bold text-[#173B2D]">المالية</h2>
@@ -867,7 +859,7 @@ export default function ParentStudent() {
             </div>
           )}
         </div>
-      </section>
+      </section>}
       </div>
     </div>
   );
