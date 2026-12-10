@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {useAuth} from "@/contexts/AuthContext";
+import {staffNotificationContext} from "@/lib/notification-sound-policy";
 import { Bell, CheckCheck, Inbox, RefreshCw, Send } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +44,8 @@ function formatDate(value: string, locale: "ar" | "en"): string {
 export default function Notifications() {
   const { locale, direction } = useLocale();
   const en = locale === "en";
+  const {user,school,activeRoleCodes,isSchoolAdmin}=useAuth();
+  const loadSequence=useRef(0);
   const [location, setLocation] = useLocation();
   const parentMode = location.startsWith("/parent/");
   const teacherMode = location.startsWith("/teacher/");
@@ -51,16 +55,14 @@ export default function Notifications() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [senderSchools, setSenderSchools] = useState<NotificationSenderSchool[]>([]);
-  const [notificationContexts, setNotificationContexts] = useState<NotificationContext[]>([]);
   const notificationContext: NotificationContext = parentMode
     ? "guardian"
     : teacherMode
       ? "teacher"
-      : notificationContexts.includes("staff")
-        ? "staff"
-        : notificationContexts.includes("teacher")
-          ? "teacher"
-          : "guardian";
+      : staffNotificationContext(activeRoleCodes,isSchoolAdmin);
+  const scope=JSON.stringify([user?.id,school?.id,notificationContext]);
+  const [authorized,setAuthorized]=useState<{scope:string;contexts:NotificationContext[]}|null>(null);
+  const permitted=authorized?.scope===scope&&authorized.contexts.includes(notificationContext);
   const visibleCategories = parentMode
     ? categories.filter(item => ["all", "administration", "finance", "guardians"].includes(item.value))
     : notificationContext === "teacher"
@@ -72,27 +74,30 @@ export default function Notifications() {
   }, [category, visibleCategories]);
 
   const load = useCallback(async () => {
+    const seq=++loadSequence.current;
     setLoading(true);
     setLoadError(false);
+    if(!permitted){setRows([]);setLoading(false);return;}
     try {
-      setRows(await fetchMyNotifications(
-        box,
-        category === "all" ? null : category,
-        notificationContext
-      ));
+      const result=await fetchMyNotifications(box,category==="all"?null:category,notificationContext);
+      if(seq===loadSequence.current)setRows(result);
     } catch {
-      setLoadError(true);
+      if(seq===loadSequence.current)setLoadError(true);
     } finally {
-      setLoading(false);
+      if(seq===loadSequence.current)setLoading(false);
     }
-  }, [box, category, notificationContext]);
+  }, [box, category, notificationContext,scope,permitted]);
 
   useEffect(() => {
+    setRows([]);
     void load();
+    return()=>{loadSequence.current++;};
   }, [load]);
 
   useEffect(() => {
     let active = true;
+    setSenderSchools([]);
+    if(!permitted)return()=>{active=false;};
     void fetchMyNotificationSenderSchools(notificationContext)
       .then(result => {
         if (active) setSenderSchools(result);
@@ -101,22 +106,23 @@ export default function Notifications() {
         if (active) setSenderSchools([]);
       });
     return () => { active = false; };
-  }, [notificationContext]);
+  }, [notificationContext,scope,permitted]);
 
   useEffect(() => {
     let active = true;
+    setAuthorized(null);
     void fetchMyNotificationContexts()
       .then(result => {
-        if (active) setNotificationContexts(result);
+        if (active) setAuthorized({scope,contexts:result});
       })
       .catch(() => {
-        if (active) setNotificationContexts([]);
+        if (active) setAuthorized({scope,contexts:[]});
       });
     return () => { active = false; };
-  }, []);
+  }, [scope]);
 
   const openNotification = async (row: AppNotification) => {
-    if (box !== "inbox") return;
+    if (box !== "inbox" || !permitted) return;
     if (!row.readAt) {
       const marked = await markNotificationRead(row.notificationId, notificationContext);
       if (marked) {

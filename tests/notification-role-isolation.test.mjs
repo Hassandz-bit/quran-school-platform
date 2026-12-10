@@ -57,5 +57,5 @@ test("manual sends attach intended audience to each recipient and guardian badge
   assert.match(composer, /actualContexts = recipient\?\.notificationContexts/);
   assert.match(composer, /fetchManualNotificationRecipients\(schoolId, selectedSchool\.senderKind\)/);
   assert.match(composer, /selectedSchool\.senderKind\);/);
-  assert.match(parentShell, /fetchUnreadNotificationCount\("guardian"\)/);
+  assert.match(parentShell, /usePortalNotifications\(user\?\.id,undefined,"guardian",location\)/);
 });
