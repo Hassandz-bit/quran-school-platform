@@ -323,6 +323,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         canViewRegistrations,
         canViewDocuments,
         enableExcellence: isPaperWebAvailable(),
+        enableSubstitutions: isPaperWebAvailable(),
         locale,
       }),
     [
