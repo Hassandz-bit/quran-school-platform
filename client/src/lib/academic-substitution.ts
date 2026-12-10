@@ -102,7 +102,7 @@ export type SubstitutionWorkspace={absences:SubstitutionAbsence[];candidates:Sub
 export type MySubstitution={id:string;classId:string;className:string;branchId:string;sessionDate:string;startsAt:string;endsAt:string;allowAttendance:boolean;allowMemorization:boolean;active:boolean};
 export type SubstituteAttendanceStatus="present"|"late"|"absent"|"excused_absence";
 export type SubstituteRoster={grantId:string;schoolId:string;branchId:string;classId:string;date:string;teacherId:string;allowAttendance:boolean;allowMemorization:boolean;students:{id:string;name:string;attendance:null|{status:SubstituteAttendanceStatus;arrivalTime:string|null;note:string|null;updatedAt:string}}[]};
-export type SubstituteQuranRecord={studentId:string;kind:"new_hifz"|"new_memorization"|"near_revision"|"distant_revision";surah:number;start:number;end:number;rating:number;errors:number;result:"memorized"|"not_memorized"|"revised"|"not_revised";notes:string;next:string};
+export type SubstituteQuranRecord={studentId:string;kind:"new_hifz"|"new_memorization"|"near_revision"|"distant_revision"|"assessment";surah:number;start:number;end:number;rating:number;errors:number;result:"memorized"|"not_memorized"|"revised"|"not_revised";notes:string;next:string};
 export async function getSubstitutionWorkspace(schoolId:string,branchId:string,date:string):Promise<SubstitutionWorkspace>{
  const {data,error}=await getSupabaseClient().rpc("get_academic_substitution_workspace",{target_school_id:schoolId,target_branch_id:branchId,target_session_date:date});
  if(error)throw error;
