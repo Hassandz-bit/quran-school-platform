@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
+import { navigationTabPath } from "@/lib/navigation-history";
 import { Button } from "@/components/ui/button";
 import { useParentNavigation, type ParentSection } from "@/components/ParentNavigationContext";
 import { QURAN_SURAHS, MEMORIZATION_RATING_OPTIONS, getMemorizationRatingColor, getMemorizationRatingLabel, normalizeMemorizationRating } from "@/lib/memorization";
@@ -558,7 +559,7 @@ export default function ParentStudent() {
         <p className="mt-2 text-sm text-[#607368]">
           {student.branchName} · {student.className ?? "غير مسند إلى حلقة حاليًا"}
         </p>
-        {children.length > 1 && <label className="mt-3 block text-sm">اختيار الابن <select className="block w-full rounded-lg border bg-white p-2 sm:w-auto" value={studentId} onChange={e => setLocation(`/parent/students/${e.target.value}`)}>{children.map(child => <option key={`${child.schoolId}-${child.studentId}`} value={child.studentId}>{child.firstName} {child.lastName} · {child.schoolName}</option>)}</select></label>}
+        {children.length > 1 && <label className="mt-3 block text-sm">اختيار الابن <select className="block w-full rounded-lg border bg-white p-2 sm:w-auto" value={studentId} onChange={e => setLocation(navigationTabPath(`/parent/students/${encodeURIComponent(e.target.value)}`,"",tab))}>{children.map(child => <option key={`${child.schoolId}-${child.studentId}`} value={child.studentId}>{child.firstName} {child.lastName} · {child.schoolName}</option>)}</select></label>}
       </header>
 
       <div className="min-w-0 space-y-5">

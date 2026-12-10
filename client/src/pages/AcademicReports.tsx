@@ -1,3 +1,4 @@
+import { useNavigationTab } from "@/hooks/useNavigationHistory";
 import {
   BookOpenCheck,
   CalendarDays,
@@ -96,7 +97,7 @@ export default function AcademicReports() {
   const [data, setData] = useState<AcademicReportsData | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [dataLoading, setDataLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<ReportTab>("overview");
+  const [activeTab, setActiveTab] = useNavigationTab<ReportTab>(["overview","attendance","memorization","analytics","smart","classes"],"overview");
   const [draftFilters, setDraftFilters] = useState<AcademicReportFilters>(
     getDefaultAcademicReportFilters
   );
