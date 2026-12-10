@@ -21,10 +21,10 @@ revoke all on academic_lifecycle_private.deletion_audit from public,anon,authent
 create function academic_lifecycle_private.historical_reference_tables()
 returns setof regclass language sql stable set search_path='' as $$
  select to_regclass(q.name) from unnest(array[
- 'excellence_private.badge_awards','excellence_private.badge_cycles',
+ 'academic_private.delegated_write_audit','excellence_private.badge_awards','excellence_private.badge_cycles',
  'excellence_private.conduct_assessment_audit','excellence_private.events',
  'excellence_private.paper_followup_sheets',
- 'public.app_notifications','public.attendance_history','public.attendance_sync_operations',
+ 'public.app_notifications','public.attendance_record_history','public.attendance_sync_operations',
  'public.guardian_access_events','public.guardian_import_batches','public.guardian_import_rows',
  'public.memorization_follow_up_note_history','public.memorization_record_history',
  'public.notification_campaigns','public.payroll_audit_events','public.platform_audit_log',
