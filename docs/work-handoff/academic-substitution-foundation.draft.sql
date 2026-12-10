@@ -38,6 +38,47 @@ create unique index substitutions_unrevoked_class_date
 alter table academic_private.substitutions enable row level security;
 revoke all on academic_private.substitutions from public, anon, authenticated;
 
+-- A session attendance label is accepted only when it resolves to exactly
+-- one active assignment of the absent teacher in that branch. The grant
+-- persists the explicit class UUID, not merely the label.
+create function academic_private.absence_matches_class(p_absence uuid,p_class uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists (
+  select 1 from public.staff_attendance_records a
+  join public.classes c on c.id=p_class and c.school_id=a.school_id and c.branch_id=a.branch_id and c.status='active'
+  join public.class_teachers ct on ct.class_id=c.id and ct.school_id=c.school_id and ct.branch_id=c.branch_id
+    and ct.teacher_id=a.teacher_id and ct.status='active'
+  where a.id=p_absence and a.payee_kind='teacher' and a.status in ('absent','leave')
+  and (a.unit_kind='day' or (a.unit_kind='session' and a.session_label=c.name
+    and (select count(*) from public.class_teachers ct2 join public.classes c2 on c2.id=ct2.class_id
+    and c2.school_id=ct2.school_id and c2.branch_id=ct2.branch_id and c2.status='active'
+    where ct2.school_id=a.school_id and ct2.branch_id=a.branch_id and ct2.teacher_id=a.teacher_id
+      and ct2.status='active' and c2.name=a.session_label)=1))
+ )
+$$;
+revoke all on function academic_private.absence_matches_class(uuid,uuid) from public,anon,authenticated;
+
+-- Refuse a conflicting regular class in any school where the substitute
+-- teaches. Missing timetable fields on a possible study day fail closed.
+create function academic_private.has_regular_timetable_conflict(p_profile uuid,p_date date,p_start time,p_end time)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists (
+  select 1 from public.teachers t
+  join public.class_teachers ct on ct.teacher_id=t.id and ct.school_id=t.school_id and ct.branch_id=t.branch_id and ct.status='active'
+  join public.classes c on c.id=ct.class_id and c.school_id=ct.school_id and c.branch_id=ct.branch_id and c.status='active'
+  left join public.duwams d on d.id=c.duwam_id and d.school_id=c.school_id and d.branch_id=c.branch_id and d.status='active'
+  cross join lateral (select case when cardinality(c.study_days)>0 then c.study_days else d.study_days end as days,
+    coalesce(c.start_time,d.start_time) as start_time,coalesce(c.end_time,d.end_time) as end_time) schedule
+  where t.profile_id=p_profile and t.status='active'
+  and (coalesce(cardinality(schedule.days),0)=0 or
+    (case extract(dow from p_date)::int when 0 then 'sunday' when 1 then 'monday' when 2 then 'tuesday'
+    when 3 then 'wednesday' when 4 then 'thursday' when 5 then 'friday' when 6 then 'saturday' end)=any(schedule.days))
+  and (schedule.start_time is null or schedule.end_time is null or schedule.end_time<=schedule.start_time
+    or (schedule.start_time<p_end and schedule.end_time>p_start))
+ )
+$$;
+revoke all on function academic_private.has_regular_timetable_conflict(uuid,date,time,time) from public,anon,authenticated;
+
 -- Private, scoped evaluator. Not itself an API and not a substitute for
 -- integrating every mutation RPC, trigger and policy. Return the grant ID
 -- so callers can attach the actual actor and grant to immutable audit events.
@@ -56,7 +97,7 @@ create function academic_private.active_substitution(
    and ar.school_id=s.school_id and ar.branch_id=s.branch_id
    and ar.teacher_id=t.id and ar.attendance_date=s.session_date
    and ar.payee_kind='teacher' and ar.status in ('absent','leave')
-   and ar.unit_kind='day'
+   and academic_private.absence_matches_class(ar.id,s.class_id)
  where auth.uid() is not null and public.current_profile_is_active()
    and private.school_subscription_can_operate(p_school)
    and s.substitute_profile_id=auth.uid()
@@ -64,6 +105,7 @@ create function academic_private.active_substitution(
    and s.school_id=p_school and s.branch_id=p_branch and s.class_id=p_class
    and s.session_date=p_date and s.revoked_at is null
    and statement_timestamp() >= s.starts_at and statement_timestamp() < s.ends_at
+   and not academic_private.has_regular_timetable_conflict(s.substitute_profile_id,s.session_date,(s.starts_at at time zone 'Africa/Algiers')::time,(s.ends_at at time zone 'Africa/Algiers')::time)
    and ((p_action='attendance' and s.allow_attendance)
      or (p_action='memorization' and s.allow_memorization))
    and exists (
@@ -79,9 +121,8 @@ create function academic_private.active_substitution(
 $$;
 revoke all on function academic_private.active_substitution(uuid,uuid,uuid,date,text) from public,anon,authenticated;
 
--- Issuance and revocation endpoints. Strict initial scope: a documented
--- whole-day absence and one scheduled class/day. Session-level absence needs
--- a structured session reference rather than matching a free-text label.
+-- Issuance and revocation endpoints: explicit class UUID and confirmed day or
+-- unambiguous session absence. One scheduled academic session per class/day.
 create function academic_private.is_substitution_manager(p_school uuid,p_branch uuid)
 returns boolean language sql stable security definer set search_path='' as $$
  select auth.uid() is not null and public.current_profile_is_active()
@@ -156,7 +197,7 @@ begin
  select * into a from public.staff_attendance_records
  where id=target_absence_record_id and school_id=target_school_id and branch_id=target_branch_id
  and attendance_date=target_session_date and payee_kind='teacher'
- and status in ('absent','leave') and unit_kind='day' for share;
+ and status in ('absent','leave') and academic_private.absence_matches_class(id,target_class_id) for share;
  if not found then
   raise exception using errcode='42501',message='SUBSTITUTION_CONFIRMED_ABSENCE_REQUIRED';
  end if;
@@ -192,6 +233,9 @@ begin
  end if;
  -- Serialize assignments to the same substitute, including across classes.
  perform pg_advisory_xact_lock(hashtextextended(target_substitute_profile_id::text,0));
+ if academic_private.has_regular_timetable_conflict(target_substitute_profile_id,target_session_date,v_start,v_end) then
+  raise exception using errcode='23505',message='SUBSTITUTION_REGULAR_TIMETABLE_CONFLICT';
+ end if;
  if exists (select 1 from academic_private.substitutions s
   where s.substitute_profile_id=target_substitute_profile_id and s.revoked_at is null
     and s.starts_at<v_ends and s.ends_at>v_starts) then
@@ -256,7 +300,7 @@ begin
  return jsonb_build_object(
  'absences',coalesce((
   select jsonb_agg(jsonb_build_object('id',a.id,'teacherId',t.id,
-    'teacherName',concat_ws(' ',t.first_name,t.last_name),'classId',c.id,'className',c.name)
+    'teacherName',concat_ws(' ',t.first_name,t.last_name),'classId',c.id,'className',c.name,'absenceKind',a.unit_kind)
     order by t.last_name,t.first_name,c.name)
   from public.staff_attendance_records a
   join public.teachers t on t.id=a.teacher_id and t.school_id=a.school_id
@@ -267,7 +311,7 @@ begin
     and c.branch_id=ct.branch_id and c.status='active'
   where a.school_id=target_school_id and a.branch_id=target_branch_id
     and a.attendance_date=target_session_date and a.payee_kind='teacher'
-    and a.unit_kind='day' and a.status in ('absent','leave')
+    and academic_private.absence_matches_class(a.id,c.id)
  ),'[]'::jsonb),
  'candidates',coalesce((
   select jsonb_agg(jsonb_build_object('profileId',q.id,'name',q.full_name,'role',q.role_code)
@@ -293,7 +337,7 @@ begin
     'allowMemorization',s.allow_memorization,'reason',s.reason,'revokedAt',s.revoked_at,
     'status',case when s.revoked_at is not null then 'revoked'
       when statement_timestamp()>=s.ends_at then 'expired'
-      when a.status not in ('absent','leave') then 'invalidated'
+      when not academic_private.absence_matches_class(a.id,s.class_id) or academic_private.has_regular_timetable_conflict(s.substitute_profile_id,s.session_date,(s.starts_at at time zone 'Africa/Algiers')::time,(s.ends_at at time zone 'Africa/Algiers')::time) then 'invalidated'
       when statement_timestamp()<s.starts_at then 'scheduled' else 'active' end)
     order by s.created_at desc)
   from academic_private.substitutions s
@@ -340,7 +384,7 @@ create function academic_private.can_write_academic_session(
        join public.staff_attendance_records a on a.id=s.absence_record_id
          and a.school_id=s.school_id and a.branch_id=s.branch_id
          and a.teacher_id=s.absent_teacher_id and a.attendance_date=s.session_date
-         and a.payee_kind='teacher' and a.status in ('absent','leave')
+         and academic_private.absence_matches_class(a.id,s.class_id)
        where s.school_id=p_school and s.branch_id=p_branch and s.class_id=p_class
         and s.session_date=p_date and s.absent_teacher_id=t.id and s.revoked_at is null
         and ((p_action='attendance' and s.allow_attendance) or
