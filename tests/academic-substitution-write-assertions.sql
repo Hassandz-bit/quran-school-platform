@@ -44,7 +44,10 @@ begin
  qid:=public.save_substitute_memorization(grant_id,qop_id,qr);
  second_id:=public.save_substitute_memorization(grant_id,qop_id,qr);
  if qid is null or second_id<>qid or not exists(select 1 from public.memorization_records where id=qid and teacher_id=original and recorded_by=tch) then raise exception 'QA memorization identity/idempotency';end if;
- if (select count(*) from academic_private.delegated_write_audit where substitution_id=grant_id and actor_id=tch)<>3 then raise exception 'QA delegated audit';end if;
+ if public.get_my_regular_academic_write_access(sc,br,cl,d,'attendance') or public.get_my_regular_academic_write_access(sc,br,cl,d,'memorization') then raise exception 'QA ordinary portal exposed to substitute';end if;
+ perform public.save_substitute_memorization(grant_id,gen_random_uuid(),qr||jsonb_build_object('kind','near_revision','result','revised'));
+ perform public.save_substitute_memorization(grant_id,gen_random_uuid(),qr||jsonb_build_object('kind','assessment','result','memorized'));
+ if (select count(*) from academic_private.delegated_write_audit where substitution_id=grant_id and actor_id=tch)<>5 then raise exception 'QA delegated audit';end if;
  denied:=false;
  begin perform public.save_attendance_batch(gen_random_uuid(),sc,br,cl,d+1,rr); exception when insufficient_privilege then denied:=true;end;
  if not denied then raise exception 'QA different date write';end if;
