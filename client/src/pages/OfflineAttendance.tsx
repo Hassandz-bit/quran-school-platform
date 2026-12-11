@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
@@ -6,6 +6,7 @@ import {
   getOfflineAttendanceDraft,
   getOfflineAttendanceScope,
   listOfflineAttendanceRosters,
+  listOfflineAttendanceDrafts,
   type AttendanceDraftScope,
   type AttendanceSyncState,
   type CachedAttendanceRoster,
@@ -13,6 +14,8 @@ import {
 import type { AttendanceDraftRow, AttendanceScope } from "@/lib/attendance";
 import { listTeacherMemorizationDrafts } from "@/lib/teacher-offline";
 import OfflineSyncSummary from "@/components/OfflineSyncSummary";
+import { nextQueuedSession } from "@/lib/offline-sync-summary";
+import { sessionHref } from "@/lib/teacher-session";
 
 const statusLabels: Record<string, string> = {
   present: "حاضر",
@@ -47,8 +50,8 @@ function sameRoster(
 }
 
 export default function OfflineAttendance() {
-  const { user, school, activeRoleCodes, authorizationLoading } = useAuth();
-  const schoolId = !authorizationLoading && activeRoleCodes.includes("teacher") ? school?.id ?? "" : "";
+  const { user, school, activeRoleCodes, authorizationLoading, authorizationError } = useAuth();
+  const schoolId = !authorizationLoading && !authorizationError && activeRoleCodes?.includes("teacher") ? school?.id ?? "" : "";
   return <OfflineAttendanceContent key={JSON.stringify([user?.id, schoolId])} schoolId={schoolId} />;
 }
 
@@ -59,7 +62,10 @@ function OfflineAttendanceContent({ schoolId }: { schoolId: string }) {
   const [items, setItems] = useState<OfflineItem[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [memorizationDraftCount, setMemorizationDraftCount] = useState(0);
+  const [memorizationDraftCount, setMemorizationDraftCount] = useState<number | null>(null);
+  const [resumeError, setResumeError] = useState(false);
+  const resumeRef = useRef<(() => void) | null>(null);
+  const [resumeBusy, setResumeBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -87,7 +93,7 @@ function OfflineAttendanceContent({ schoolId }: { schoolId: string }) {
             classId: snapshot.classId,
             sessionDate: snapshot.sessionDate,
           };
-          const draft = await getOfflineAttendanceDraft(draftScope).catch(() => null);
+          const draft = await getOfflineAttendanceDraft(draftScope);
           const draftMatches = draft ? sameRoster(snapshot.roster.rows, draft.rows) : false;
           return {
             ...snapshot,
@@ -116,49 +122,38 @@ function OfflineAttendanceContent({ schoolId }: { schoolId: string }) {
 
   useEffect(() => {
     if (loading || !user?.id || !schoolId) {
-      setMemorizationDraftCount(0);
+      setMemorizationDraftCount(null);
       return;
     }
     let active = true;
     void listTeacherMemorizationDrafts(user.id)
       .then(drafts => { if (active) setMemorizationDraftCount(drafts.filter(draft => draft.schoolId === schoolId).length); })
-      .catch(() => { if (active) setMemorizationDraftCount(0); });
+      .catch(() => { if (active) setMemorizationDraftCount(null); });
     return () => { active = false; };
   }, [loading, user?.id, schoolId]);
 
   useEffect(() => {
-    if (busy || !user?.id || !schoolId || items.some(item => item.hasPendingDraft)) return;
+    if (!user?.id || !schoolId || loading) return;
     let active = true;
-    const resumeMemorizationSync = async () => {
-      if (!navigator.onLine) return;
-      const drafts = await listTeacherMemorizationDrafts(user.id).catch(() => []);
-      const hasQueuedMemorization = drafts.some(draft =>
-        draft.schoolId === schoolId && (draft.state === "pending" || draft.state === "syncing")
-      );
-      if (active && hasQueuedMemorization) {
-        window.location.assign("/memorization");
-      }
+    let inFlight = false;
+    const resumeSyncWhenOnline = async () => {
+      if (!navigator.onLine || inFlight) return;
+      inFlight = true; setResumeBusy(true); setResumeError(false);
+      try {
+        const [attendance, memorization] = await Promise.all([
+          listOfflineAttendanceDrafts(user.id), listTeacherMemorizationDrafts(user.id)
+        ]);
+        if (!active || !navigator.onLine) return;
+        const next = nextQueuedSession(user.id, schoolId, attendance, memorization);
+        if (next) window.location.assign(sessionHref(next.path, next.branchId, next.classId, next.date));
+        else setResumeError(true);
+      } catch { if (active) setResumeError(true); }
+      finally { inFlight = false; if (active) setResumeBusy(false); }
     };
-    void resumeMemorizationSync();
-    window.addEventListener("online", resumeMemorizationSync);
-    return () => {
-      active = false;
-      window.removeEventListener("online", resumeMemorizationSync);
-    };
-  }, [busy, user?.id, schoolId, items]);
-
-  useEffect(() => {
-    if (!schoolId || !items.some(item => item.hasPendingDraft && !item.draftNeedsReview && (item.draftSyncState === "pending" || item.draftSyncState === "syncing"))) return;
-    const resumeSyncWhenOnline = () => {
-      window.location.assign("/attendance");
-    };
-    if (typeof navigator !== "undefined" && navigator.onLine) {
-      resumeSyncWhenOnline();
-      return;
-    }
+    resumeRef.current = () => { void resumeSyncWhenOnline(); };
     window.addEventListener("online", resumeSyncWhenOnline);
-    return () => window.removeEventListener("online", resumeSyncWhenOnline);
-  }, [items, schoolId]);
+    return () => { active = false; resumeRef.current = null; window.removeEventListener("online", resumeSyncWhenOnline); };
+  }, [user?.id, schoolId, loading]);
 
   return (
     <main dir="rtl" className="min-h-screen bg-[#F7F8F3] px-4 py-6 text-[#173B2D] md:px-8">
@@ -178,7 +173,11 @@ function OfflineAttendanceContent({ schoolId }: { schoolId: string }) {
           <p>هذه البيانات مخزنة على الجهاز ولا يشفّرها هذا الوضع؛ استخدم جهازًا موثوقًا.</p>
         </section>
 
-        {user?.id && schoolId && <OfflineSyncSummary userId={user.id} schoolId={schoolId} />}
+        {user?.id && schoolId && <>
+          <OfflineSyncSummary userId={user.id} schoolId={schoolId} />
+          <button type="button" disabled={resumeBusy} onClick={()=>resumeRef.current?.()} className="rounded-lg border bg-white px-4 py-3 text-sm font-semibold">استئناف المزامنة عند الاتصال</button>
+          {resumeError && <p role="status" className="text-sm text-amber-800">لا توجد عملية جاهزة للإرسال أو تعذر قراءة المسودات. راجع مركز المزامنة.</p>}
+        </>}
 
         {busy ? (
           <div className="rounded-xl bg-white p-8 text-center text-sm text-gray-600">جارٍ استرجاع البيانات المحلية...</div>
@@ -256,9 +255,9 @@ function OfflineAttendanceContent({ schoolId }: { schoolId: string }) {
 
         <footer className="space-y-3 border-t border-gray-200 pt-4 text-sm">
           <p className="text-gray-600">
-            {memorizationDraftCount > 0
+            {memorizationDraftCount !== null && memorizationDraftCount > 0
               ? `لديك ${memorizationDraftCount} مسودة متابعة حفظ محفوظة على هذا الجهاز.`
-              : "يمكنك فتح متابعة الحفظ لعرض البيانات التي جرى تجهيزها مسبقًا."}
+              : memorizationDraftCount === null ? "تعذر تأكيد عدد مسودات متابعة الحفظ." : "يمكنك فتح متابعة الحفظ لعرض البيانات التي جرى تجهيزها مسبقًا."}
             {" "}المزامنة تتم بعد عودة الاتصال وفتح الوحدة المعنية، مع إعادة التحقق من الصلاحيات.
           </p>
           <div className="flex flex-wrap gap-4">

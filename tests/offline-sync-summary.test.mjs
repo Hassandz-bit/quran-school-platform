@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupLocalSyncReview, summarizeLocalSync } from "../client/src/lib/offline-sync-summary.ts";
+import { groupLocalSyncReview, summarizeLocalSync, nextQueuedSession } from "../client/src/lib/offline-sync-summary.ts";
 
 const a = (syncState, operationId = "op", userId = "u", schoolId = "s") => ({ syncState, operationId, userId, schoolId });
 const m = (state, userId = "u", schoolId = "s") => ({ state, userId, schoolId });
@@ -31,4 +31,14 @@ test("review groups are read-only and isolated by user, school, class and date",
   assert.equal(result.find(row => row.state === "conflict").count, 2);
   assert.equal(result.reduce((sum,row) => sum + row.count, 0), 4);
   assert.deepEqual(groupLocalSyncReview("","s",[],records),[]);
+});
+
+test("resume opens exact queued class and historical date, not local or conflicting drafts", () => {
+  const loc = {branchId:"b",classId:"c",sessionDate:"2026-12-01",savedAt:"2026-12-01T10:00:00Z"};
+  const memo = {...m("pending"),branchId:"b2",classId:"c2",recordDate:"2026-12-03",savedAt:"2026-12-03T10:00:00Z"};
+  const blocked = [{...a("conflict"),...loc},{...a("pending",null),...loc},{...a("pending","op","other"),...loc},{...a("pending","op","u","other"),...loc}];
+  assert.deepEqual(nextQueuedSession("u","s",blocked,[memo]),{path:"/memorization",branchId:"b2",classId:"c2",date:"2026-12-03",savedAt:memo.savedAt});
+  assert.equal(nextQueuedSession("u","s",[...blocked,{...a("pending"),...loc}],[memo]).date,"2026-12-01");
+  assert.equal(nextQueuedSession("u","s",[{...a("pending"),...loc,sessionDate:"2026-02-30"}],[]),null);
+  assert.equal(nextQueuedSession("u","s",blocked,[]),null);
 });

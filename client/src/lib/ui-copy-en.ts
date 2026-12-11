@@ -2932,4 +2932,7 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "تنظيم المدرسة": "School organization",
   "المتابعة التعليمية": "Learning follow-up",
   "المالية وحماية البيانات": "Finance and data protection",
+  "استئناف المزامنة عند الاتصال": "Resume synchronization when online",
+  "لا توجد عملية جاهزة للإرسال أو تعذر قراءة المسودات. راجع مركز المزامنة.": "No operation is ready or drafts could not be read. Review the synchronization center.",
+  "تعذر تأكيد عدد مسودات متابعة الحفظ.": "Unable to confirm the number of learning drafts.",
 };

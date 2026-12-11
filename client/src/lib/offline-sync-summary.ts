@@ -45,3 +45,30 @@ export function groupLocalSyncReview(
   for (const row of memorization) add(row, "memorization", row.recordDate, row.state);
   return [...groups.values()].sort((a,b) => b.date.localeCompare(a.date) || a.module.localeCompare(b.module));
 }
+
+/** Resume only submitted operations, scoped to the current account and school.
+ * Opening the relevant module lets the existing server authorization and replay checks run.
+ */
+export function nextQueuedSession(
+  userId: string, schoolId: string,
+  attendance: readonly (AttendanceEntry & DraftLocation & { sessionDate: string; savedAt: string })[],
+  memorization: readonly (MemorizationEntry & DraftLocation & { recordDate: string; savedAt: string })[]
+) {
+  if (!userId || !schoolId) return null;
+  const scoped = (r: DraftLocation) => r.userId === userId && r.schoolId === schoolId && Boolean(r.branchId && r.classId);
+  const queued = (s: string) => s === "pending" || s === "syncing";
+  const validDate = (s: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const d = new Date(s + "T00:00:00Z");
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === s;
+  };
+  const candidates = [
+    ...attendance.filter(r => scoped(r) && r.operationId && queued(r.syncState) && validDate(r.sessionDate)).map(r => ({
+      path: "/attendance" as const, branchId: r.branchId, classId: r.classId, date: r.sessionDate, savedAt: r.savedAt
+    })),
+    ...memorization.filter(r => scoped(r) && queued(r.state) && validDate(r.recordDate)).map(r => ({
+      path: "/memorization" as const, branchId: r.branchId, classId: r.classId, date: r.recordDate, savedAt: r.savedAt
+    })),
+  ];
+  return candidates.sort((a,b) => a.savedAt.localeCompare(b.savedAt) || a.path.localeCompare(b.path))[0] ?? null;
+}
