@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { CalendarDays, BookOpenCheck, Mic, Repeat, Star, Users, BookOpen, RefreshCw } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import { fetchAttendanceScope, getTodayInputValue, type AttendanceScope } from "@/lib/attendance";
-import { fetchMemorizationScope, type MemorizationScope } from "@/lib/memorization";
+import { fetchMemorizationScope } from "@/lib/memorization";
 import { getOfflineAttendanceScope } from "@/lib/attendance-offline";
 import { getTeacherMemorizationScope } from "@/lib/teacher-offline";
 import { selectSessionClass, sessionDateFromSearch, sessionHref } from "@/lib/teacher-session";
@@ -21,8 +21,8 @@ const modules = [
 ] as const;
 
 export default function TeacherSession() {
-  const { user, school, activeRoleCodes } = useAuth();
-  if (!user?.id || !school?.id || !activeRoleCodes.includes("teacher")) {
+  const { user, school, activeRoleCodes, authorizationLoading, authorizationError } = useAuth();
+  if (authorizationLoading || authorizationError || !user?.id || !school?.id || !activeRoleCodes?.includes("teacher")) {
     return <p role="alert" className="p-6 text-sm">هذه الصفحة مخصصة للمعلمين.</p>;
   }
   return <SessionContent key={JSON.stringify([user.id, school.id])} userId={user.id} schoolId={school.id}/>;
@@ -38,6 +38,11 @@ function SessionContent({userId, schoolId}: {userId: string; schoolId: string}) 
   const [partial, setPartial] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [revision, setRevision] = useState(0);
+  const selectionRef = useRef<{branchId:string; classId:string} | null>(null);
+  const choose = (branchId:string, classId:string) => {
+    selectionRef.current = {branchId, classId};
+    setBranchId(branchId); setClassId(classId);
+  };
 
   useEffect(() => {
     const refresh = () => setRevision(n => n + 1);
@@ -70,9 +75,9 @@ function SessionContent({userId, schoolId}: {userId: string; schoolId: string}) 
       const byBranch = new Map([...(attendance?.branches ?? []), ...(learning?.branches ?? [])].map(b => [b.id, {id:b.id,name:b.name}]));
       setChoices(next);
       setBranches([...byBranch.values()].filter(b => next.some(c => c.branchId === b.id)));
-      const selection = selectSessionClass(next, window.location.search);
-      setBranchId(selection?.branchId ?? "");
-      setClassId(selection?.id ?? "");
+      const previous = selectionRef.current;
+      const selection = previous ? next.find(c => c.id === previous.classId && c.branchId === previous.branchId) : selectSessionClass(next, window.location.search);
+      choose(selection?.branchId ?? "", selection?.id ?? "");
       setPartial(!attendance || !learning);
       setBusy(false);
     })().catch(() => { if (active) {setChoices([]);setBranches([]);setPartial(true);setBusy(false);} });
@@ -95,8 +100,8 @@ function SessionContent({userId, schoolId}: {userId: string; schoolId: string}) 
       {busy ? <p className="py-5 text-sm" role="status">جارٍ تحميل الحلقات...</p> : choices.length === 0 ? <p className="py-5 text-sm">لا توجد حلقات متاحة للتسجيل ضمن النطاق المحمّل.</p> :
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <label className="space-y-1 text-sm font-semibold"><span>التاريخ</span><input type="date" value={date} onChange={e=>setDate(e.target.value)} className="h-11 w-full rounded-lg border px-2"/></label>
-          <label className="space-y-1 text-sm font-semibold"><span>الفرع</span><select value={branchId} onChange={e=>{const b=e.target.value;setBranchId(b);setClassId(choices.find(c=>c.branchId===b)?.id??"");}} className="h-11 w-full rounded-lg border px-2"><option value="">اختر الفرع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-          {branchId && <HierarchyClassPicker classes={choices.filter(c=>c.branchId===branchId)} value={classId} onChange={setClassId}/>}
+          <label className="space-y-1 text-sm font-semibold"><span>الفرع</span><select value={branchId} onChange={e=>{const b=e.target.value;choose(b,choices.find(c=>c.branchId===b)?.id??"");}} className="h-11 w-full rounded-lg border px-2"><option value="">اختر الفرع</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+          {branchId && <HierarchyClassPicker classes={choices.filter(c=>c.branchId===branchId)} value={classId} onChange={id=>choose(branchId,id)}/>}
         </div>}
     </section>
     <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
