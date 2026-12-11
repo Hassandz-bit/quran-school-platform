@@ -26,3 +26,6 @@ The client preserves compact JSON serialization used for the registry checksum. 
 
 ## Unified read-only validation (2026-12-11)
 Browser and server-side validation now share one pure structural validator. It rejects absent or duplicate referenced profiles and permissions, absent/duplicate table primary keys and document manifest discrepancies. The UI exposes validation reason codes. This is a structural preflight, not a restore engine or verification of binary object presence. Existing checksum and tenant gates remain unchanged.
+
+## Core reference preflight (2026-12-11)
+26 selected single and composite FK relationships were verified from pg_constraint metadata (no school rows read). The read-only validator indexes exported parent rows and detects unresolved non-null references and incorrect branch/class tuples for attendance, Quran records, documents, roles and core financial records. Nullable and omitted fields are not treated as schema-complete; all required-column, trigger, FK, unique, storage and audit validation still belongs to an isolated database rehearsal. No actual restore, database change or storage copy was performed.

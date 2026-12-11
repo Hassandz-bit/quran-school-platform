@@ -162,6 +162,65 @@ function validatePermissionCatalog(
   if ([...allowedIds].some(id => !seen.has(id))) errors.push("missing_permission");
 }
 
+// Selected FK relationships verified against PostgreSQL catalog metadata on 2026-12-11.
+// This is a bounded preflight, not exhaustive schema or restore validation.
+const CORE_REFERENCES = [
+  ["attendance_records","attendance_sessions","school_id,branch_id,class_id,session_id","school_id,branch_id,class_id,id"],
+  ["attendance_records","students","student_id","id"],
+  ["attendance_sessions","classes","school_id,branch_id,class_id","school_id,branch_id,id"],
+  ["class_teachers","classes","school_id,branch_id,class_id","school_id,branch_id,id"],
+  ["class_teachers","teachers","school_id,branch_id,teacher_id","school_id,branch_id,id"],
+  ["classes","branches","school_id,branch_id","school_id,id"],
+  ["document_events","branches","school_id,branch_id","school_id,id"],
+  ["document_events","document_records","document_id","id"],
+  ["document_records","branches","school_id,branch_id","school_id,id"],
+  ["document_records","students","student_id","id"],
+  ["membership_roles","branches","school_id,branch_id","school_id,id"],
+  ["membership_roles","roles","school_id,role_id","school_id,id"],
+  ["membership_roles","school_memberships","school_id,membership_id","school_id,id"],
+  ["memorization_follow_up_notes","classes","school_id,branch_id,class_id","school_id,branch_id,id"],
+  ["memorization_follow_up_notes","memorization_records","source_record_id","id"],
+  ["memorization_follow_up_notes","students","student_id","id"],
+  ["memorization_follow_up_notes","teachers","teacher_id","id"],
+  ["memorization_records","classes","school_id,branch_id,class_id","school_id,branch_id,id"],
+  ["memorization_records","students","student_id","id"],
+  ["memorization_records","teachers","teacher_id","id"],
+  ["payments","students","school_id,branch_id,student_id","school_id,branch_id,id"],
+  ["student_charges","students","school_id,branch_id,student_id","school_id,branch_id,id"],
+  ["student_guardians","students","school_id,student_id","school_id,id"],
+  ["students","branches","school_id,branch_id","school_id,id"],
+  ["students","classes","school_id,branch_id,class_id","school_id,branch_id,id"],
+  ["teachers","branches","school_id,branch_id","school_id,id"],
+] as const;
+
+function validateCoreReferences(tables: Record<string, unknown[]>, errors: string[]) {
+  const indexes = new Map<string, Set<string>>();
+  for (const [source,target,fields,targetFields] of CORE_REFERENCES) {
+    const key = target + ":" + targetFields;
+    const dst = targetFields.split(",");
+    let index = indexes.get(key);
+    if (!index) {
+      index = new Set<string>();
+      for (const row of tables[target] ?? []) {
+        if (!isObject(row)) continue;
+        const values = dst.map(field => row[field]);
+        if (values.every(value => typeof value === "string" && value.length > 0)) index.add(JSON.stringify(values));
+      }
+      indexes.set(key,index);
+    }
+    for (const row of tables[source] ?? []) {
+      if (!isObject(row)) continue;
+      const values = fields.split(",").map(field => row[field]);
+      // MATCH SIMPLE semantics: optional/null references are not required to resolve.
+      // Older files may omit fields; required-column validation belongs to a schema-aware restore rehearsal.
+      if (values.some(value => value === null || value === undefined)) continue;
+      if (values.some(value => typeof value !== "string" || value.length === 0) || !index.has(JSON.stringify(values))) {
+        errors.push("missing_or_mismatched_reference:" + source + ":" + fields);
+      }
+    }
+  }
+}
+
 export function validateSchoolBackupPackage(
   value: unknown,
   expectedSchoolId: string
@@ -237,6 +296,7 @@ export function validateSchoolBackupPackage(
     }
   }
 
+  validateCoreReferences(tables, errors);
   validateScopedProfiles(pkg, tables, errors);
   validatePermissionCatalog(pkg, tables, errors);
 

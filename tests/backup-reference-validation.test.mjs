@@ -24,3 +24,17 @@ test("missing primary key and inconsistent document manifest are rejected",()=>{
  const p=fixture();delete p.tables.teachers[0].id;p.storage.documentObjectPaths=["different.pdf"];
  assert.ok(errors(p).includes("invalid_primary_key:teachers"));assert.ok(errors(p).includes("document_manifest_mismatch"));
 });
+
+test("core reference preflight rejects missing student and wrong-branch class",()=>{
+ const p=fixture();
+ p.tables.branches=[{id:"b1",school_id:school},{id:"b2",school_id:school}];
+ p.tables.classes=[{id:"c1",school_id:school,branch_id:"b1"}];
+ p.tables.students=[{id:"s1",school_id:school,branch_id:"b2",class_id:"c1"}];
+ p.tables.attendance_records=[{id:"a1",school_id:school,student_id:"missing"}];
+ const e=errors(p);
+ assert.ok(e.includes("missing_or_mismatched_reference:students:school_id,branch_id,class_id"));
+ assert.ok(e.includes("missing_or_mismatched_reference:attendance_records:student_id"));
+ p.tables.students[0].branch_id="b1";
+ p.tables.attendance_records[0].student_id="s1";
+ assert.deepEqual(errors(p),[]);
+});
