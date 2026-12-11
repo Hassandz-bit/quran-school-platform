@@ -43,6 +43,7 @@ export type AppNavigationItem = {
     | "classes"
     | "excellence"
     | "paper-followup"
+    | "teacher-session"
     | "attendance"
     | "memorization"
     | "teacher-recitation"
@@ -140,6 +141,7 @@ export function getAppNavigation({
           },
         ]
       : []),
+    ...(teacherOnly ? [{ id: "teacher-session" as const, label: locale === "ar" ? "مركز قيادة الحصة" : "Session command center", path: "/attendance/session", group: "learning" as const, icon: ClipboardList }] : []),
     ...(canUseLearning
       ? [
           {
@@ -292,6 +294,7 @@ export function getBottomNavigation(
 ): AppNavigationItem[] {
   const priority = [
     "dashboard",
+    "teacher-session",
     "attendance",
     "students",
     "memorization",

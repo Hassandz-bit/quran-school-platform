@@ -1,3 +1,4 @@
+import { useNavigationTab } from "@/hooks/useNavigationHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {useAuth} from "@/contexts/AuthContext";
 import {staffNotificationContext} from "@/lib/notification-sound-policy";
@@ -50,7 +51,7 @@ export default function Notifications() {
   const [location, setLocation] = useLocation();
   const parentMode = location.startsWith("/parent/");
   const teacherMode = location.startsWith("/teacher/");
-  const [box, setBox] = useState<NotificationBox>("inbox");
+  const [box, setBox] = useNavigationTab<NotificationBox>(["inbox","sent"],"inbox");
   const [category, setCategory] = useState<NotificationCategory | "all">("all");
   const [rows, setRows] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);

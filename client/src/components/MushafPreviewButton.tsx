@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { useOverlayHistory } from "@/hooks/useNavigationHistory";
 import { BookOpen, ChevronLeft, ChevronRight, Highlighter, Loader2, Minus, Pencil, RotateCcw, X } from "lucide-react";
 import { getMemorizationRatingColor, getMemorizationRatingLabel } from "@/lib/memorization";
 import warshPages from "@/data/warsh-mushaf-pages.json";
@@ -45,6 +46,7 @@ export default function MushafPreviewButton({
   compact = false, studentName, annotationScope, notes, onNotesChange,
 }: Props) {
   const [open, setOpen] = useState(false);
+  useOverlayHistory(open,()=>setOpen(false));
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   const [loading, setLoading] = useState(false);

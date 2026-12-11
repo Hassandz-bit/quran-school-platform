@@ -1,3 +1,4 @@
+import { useOverlayHistory } from "@/hooks/useNavigationHistory";
 import { cn } from "@/lib/utils";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
@@ -20,8 +21,12 @@ export const useDialogComposition = () =>
   React.useContext(DialogCompositionContext);
 
 function Dialog({
-  ...props
+  open:controlledOpen,defaultOpen,onOpenChange,...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  const [internalOpen,setInternalOpen]=React.useState(defaultOpen??false);
+  const open=controlledOpen??internalOpen;
+  const changeOpen=(next:boolean)=>{if(controlledOpen===undefined)setInternalOpen(next);onOpenChange?.(next);};
+  useOverlayHistory(open,()=>changeOpen(false));
   const composingRef = React.useRef(false);
   const justEndedRef = React.useRef(false);
   const endTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,7 +53,7 @@ function Dialog({
 
   return (
     <DialogCompositionContext.Provider value={contextValue}>
-      <DialogPrimitive.Root data-slot="dialog" {...props} />
+      <DialogPrimitive.Root data-slot="dialog" {...props} open={open} onOpenChange={changeOpen} />
     </DialogCompositionContext.Provider>
   );
 }

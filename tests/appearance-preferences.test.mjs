@@ -8,7 +8,7 @@ test("invalid or old preferences fall back to safe defaults",()=>{
  assert.deepEqual(readAppearance({getItem:()=>{throw Error("blocked")}}),defaultAppearance);
 });
 test("appearance preferences roundtrip and scale is bounded",()=>{
- const p={mode:"system",palette:"royal",font:"plex",scale:115,buttons:"pill",icons:"bold",motion:false};
+ const p={mode:"system",palette:"royal",customColor:"#17663B",font:"plex",scale:115,buttons:"pill",icons:"bold",motion:false};
  assert.deepEqual(readAppearance({getItem:()=>JSON.stringify(p)}),p);
  assert.equal(normalizeAppearance({scale:1000}).scale,120);
  assert.equal(normalizeAppearance({scale:0}).scale,90);
@@ -30,4 +30,12 @@ test("all six palettes keep readable foreground on primary and sidebar",()=>{
   assert.ok(contrast(p.sidebar,"#ffffff")>=4.5,p.id+" sidebar");
   assert.ok(contrast(p.ink,p.background)>=4.5,p.id+" body");
  }
+});
+
+test("custom color persists without breaking old preferences",()=>{
+ assert.equal(normalizeAppearance({palette:"custom",customColor:"#abc123"}).customColor,"#ABC123");
+ assert.equal(normalizeAppearance({palette:"custom",customColor:"url(evil)"}).customColor,defaultAppearance.customColor);
+ assert.equal(normalizeAppearance({palette:"royal"}).palette,"royal");
+ assert.equal(normalizeAppearance({palette:"royal"}).customColor,defaultAppearance.customColor);
+ assert.deepEqual(readAppearance({getItem:()=>JSON.stringify({palette:"custom",customColor:"#FF0099"})}),{...defaultAppearance,palette:"custom",customColor:"#FF0099"});
 });

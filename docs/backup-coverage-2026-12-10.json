@@ -1,0 +1,38 @@
+{
+  "verifiedOn": "2026-12-10",
+  "scope": "Production public relations having a school_id column; metadata only, not all schemas or storage.",
+  "version": 1,
+  "schoolScopedRelations": 71,
+  "included": 46,
+  "candidatesForV2": [
+    "class_categories",
+    "duwams",
+    "employee_work_schedules",
+    "learning_follow_up_targets",
+    "school_term_averages",
+    "school_track_result_history",
+    "school_track_results",
+    "staff_attendance_history",
+    "staff_attendance_records",
+    "staff_closure_days",
+    "staff_leave_periods"
+  ],
+  "separateReview": [
+    "attendance_sync_operations",
+    "guardian_import_batches",
+    "guardian_notification_events",
+    "student_import_batches"
+  ],
+  "excludedAdministrativeOrSensitive": [
+    "demo_seed_batches",
+    "demo_seed_records",
+    "guardian_invitations",
+    "school_backup_events",
+    "school_backup_snapshots",
+    "school_subscription_reminders",
+    "school_subscription_renewal_requests",
+    "school_subscriptions",
+    "subscription_payments",
+    "teacher_invitations"
+  ]
+}

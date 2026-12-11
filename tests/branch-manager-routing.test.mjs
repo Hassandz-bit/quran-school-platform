@@ -35,7 +35,7 @@ test("branch manager sees scoped modules and exact-access CRM without admin-only
     "members",
   ]);
 
-  for (const adminOnly of ["dashboard", "students", "teachers", "classes", "guardians"]) {
+  for (const adminOnly of ["dashboard", "students", "teachers", "classes", "guardians", "teacher-session"]) {
     assert.equal(ids.includes(adminOnly), false);
   }
 });
@@ -72,6 +72,7 @@ test("navigation labels switch to English without changing authorization", () =>
   assert.deepEqual(
     navigation.map(item => [item.id, item.label]),
     [
+      ["teacher-session", "Session command center"],
       ["attendance", "Attendance"],
       ["memorization", "New memorization"],
       ["teacher-recitation", "New recitation"],

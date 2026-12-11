@@ -1,3 +1,4 @@
+import { mutateDraftForOperation } from "./offline-draft-mutation.ts";
 import type { AttendanceDraftRow, AttendanceRoster, AttendanceScope } from "./attendance.ts";
 
 const DATABASE_NAME = "quranos-attendance-offline";
@@ -216,24 +217,29 @@ export async function getOfflineAttendanceDraft(
 }
 
 export async function deleteOfflineAttendanceDraft(
-  scope: AttendanceDraftScope
-): Promise<void> {
-  await withDraftStore("readwrite", store => store.delete(makeKey(scope)));
+  scope: AttendanceDraftScope,
+  expectedOperationId: string
+): Promise<boolean> {
+  const db = await openDatabase();
+  try {
+    return await mutateDraftForOperation<StoredAttendanceDraft>(db, STORE_NAME, makeKey(scope), expectedOperationId, () => null);
+  } finally { db.close(); }
 }
 
 export async function updateOfflineAttendanceDraftState(
   scope: AttendanceDraftScope,
   syncState: AttendanceSyncState,
-  lastSyncError: string | null = null
-): Promise<void> {
-  const draft = await getOfflineAttendanceDraft(scope);
-  if (!draft) return;
-  await withDraftStore("readwrite", store => store.put({
-    ...draft,
-    syncState,
-    lastSyncError: lastSyncError?.slice(0, 500) ?? null,
-    savedAt: new Date().toISOString(),
-  }));
+  lastSyncError: string | null = null,
+  expectedOperationId?: string | null
+): Promise<boolean> {
+  const db = await openDatabase();
+  try {
+    return await mutateDraftForOperation<StoredAttendanceDraft>(db, STORE_NAME, makeKey(scope), expectedOperationId, draft => ({
+      ...draft, syncState,
+      lastSyncError: lastSyncError?.slice(0, 500) ?? null,
+      savedAt: new Date().toISOString(),
+    }));
+  } finally { db.close(); }
 }
 
 export async function saveOfflineAttendanceScope(
@@ -346,4 +352,10 @@ export async function clearOfflineAttendanceForUser(userId: string): Promise<voi
   } finally {
     database.close();
   }
+}
+
+/** Read all local drafts for this user, including drafts whose roster snapshot is missing. */
+export async function listOfflineAttendanceDrafts(userId: string): Promise<StoredAttendanceDraft[]> {
+  if (!userId) return [];
+  return withDraftStore<StoredAttendanceDraft[]>("readonly", store => store.index("userId").getAll(userId));
 }

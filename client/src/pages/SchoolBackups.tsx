@@ -108,6 +108,15 @@ export default function SchoolBackups() {
           <p className="mt-2 text-sm leading-7 text-[#5B6D64]">
             {t("backup.subtitle")}
           </p>
+          <aside className="mt-4 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+            <ShieldAlert size={20} className="mt-1 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 space-y-2">
+              <h2 className="font-bold">{t("backup.partialTitle")}</h2>
+              <p>{t("backup.partialScope")}</p>
+              <p>{t("backup.sensitiveFile")}</p>
+              <p className="font-semibold">{t("backup.checkNotRestore")}</p>
+            </div>
+          </aside>
           <Button
             className="mt-5 gap-2 bg-[#0B4738] text-white"
             onClick={createBackup}

@@ -45,7 +45,7 @@ test("group memorization drafts remain separate per student and replay independe
   assert.match(teacherStore, /studentId, draftId\]\.join\("::"\)/);
   assert.match(groupEntry, /const batchDraftId = groupDraftId \?\? `group:\$\{crypto\.randomUUID\(\)\}`/);
   assert.match(groupEntry, /saveTeacherMemorizationDraft\(offlineScope, entry\.studentId, draft, undefined, batchDraftId, true\)/);
-  assert.match(memorizationPage, /deleteTeacherMemorizationDraft\(itemScope, stored\.studentId, stored\.draftId\)/);
+  assert.match(memorizationPage, /deleteTeacherMemorizationDraft\(itemScope, stored\.studentId, stored\.draftId, stored\.operationId\)/);
 });
 
 test("offline memorization never silently edits an existing server record", () => {

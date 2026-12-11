@@ -1,3 +1,4 @@
+import { useOverlayHistory } from "@/hooks/useNavigationHistory";
 import { isPaperWebAvailable } from "@/lib/paper-web-only";
 import {
   ChevronLeft,
@@ -180,6 +181,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   } = useAuth();
   const { locale, direction, currency, t } = useLocale();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useOverlayHistory(drawerOpen,()=>setDrawerOpen(false));
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [canViewMembers, setCanViewMembers] = useState(false);
   const [canViewAcademicReports, setCanViewAcademicReports] = useState(false);

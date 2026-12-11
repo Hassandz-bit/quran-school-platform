@@ -1,3 +1,6 @@
+import { isAcademicSyncConflict, isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
+import TeacherSessionReturn from "@/components/TeacherSessionReturn";
+import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
 import WhatsAppSessionReports from "@/components/WhatsAppSessionReports";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -139,7 +142,7 @@ export default function Attendance() {
   const [scopeError, setScopeError] = useState<string | null>(null);
   const [branchId, setBranchId] = useState("");
   const [classId, setClassId] = useState("");
-  const [sessionDate, setSessionDate] = useState(getTodayInputValue);
+  const [sessionDate, setSessionDate] = useState(() => sessionDateFromSearch(window.location.search, getTodayInputValue()));
   const [rows, setRows] = useState<AttendanceDraftRow[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
@@ -168,38 +171,37 @@ export default function Attendance() {
         void saveOfflineAttendanceScope(user.id, school.id, nextScope).catch(() => undefined);
       }
 
-      const params = new URLSearchParams(window.location.search);
-      const requestedClass = nextScope.classes.find(item =>
-        item.id === params.get("classId") && item.branchId === params.get("branchId")
-      );
-      const firstClass = requestedClass ?? nextScope.classes[0];
+      const firstClass = selectSessionClass(nextScope.classes, window.location.search);
+      if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+        setBranchId(""); setClassId("");
+        setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+        return;
+      }
       const firstBranchId =
         firstClass?.branchId ?? nextScope.branches[0]?.id ?? "";
       const firstClassId =
-        nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
+        firstClass?.id ?? nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
         "";
 
       setBranchId(firstBranchId);
       setClassId(firstClassId);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline =
-        (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       const cached = offline && user?.id
         ? await getOfflineAttendanceScope(user.id, school.id).catch(() => null)
         : null;
       if (cached) {
         setScope(cached.scope);
         setOfflineSnapshotAt(cached.savedAt);
-        const params = new URLSearchParams(window.location.search);
-        const requestedClass = cached.scope.classes.find(item =>
-          item.id === params.get("classId") && item.branchId === params.get("branchId")
-        );
-        const firstClass = requestedClass ?? cached.scope.classes[0];
+        const firstClass = selectSessionClass(cached.scope.classes, window.location.search);
+        if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+          setBranchId(""); setClassId("");
+          setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+          return;
+        }
         const firstBranchId = firstClass?.branchId ?? cached.scope.branches[0]?.id ?? "";
         const firstClassId =
-          cached.scope.classes.find(item => item.branchId === firstBranchId)?.id ?? "";
+          firstClass?.id ?? cached.scope.classes.find(item => item.branchId === firstBranchId)?.id ?? "";
         setBranchId(firstBranchId);
         setClassId(firstClassId);
         setScopeError(null);
@@ -283,7 +285,8 @@ export default function Attendance() {
               sessionDate,
               rows: savedDraft.rows,
             }, undefined, savedDraft.operationId);
-            await deleteOfflineAttendanceDraft(draftScope).catch(() => undefined);
+            await deleteOfflineAttendanceDraft(draftScope, savedDraft.operationId).catch(() => undefined);
+            if (!active) return;
             setSessionId(replayResult.sessionId);
             setRows(roster.rows);
             setDirty(false);
@@ -294,20 +297,14 @@ export default function Attendance() {
             toast.success(replayMessage);
             return;
           } catch (syncError) {
-            const syncErrorText = syncError instanceof Error
-              ? syncError.message.toLowerCase()
-              : String(syncError).toLowerCase();
-            const networkFailure =
-              (typeof navigator !== "undefined" && !navigator.onLine) ||
-              /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(syncErrorText);
+            const networkFailure = isAcademicSyncNetworkFailure(syncError, typeof navigator === "undefined" || navigator.onLine);
             if (!networkFailure) {
-              const conflict =
-                /attendance_record_conflict|attendance_roster_changed|attendance_permission_required|attendance_operation_id_reused|42501|row-level security/.test(syncErrorText);
+              const conflict = isAcademicSyncConflict(syncError);
               const message = getAttendanceErrorMessage(syncError);
               await updateOfflineAttendanceDraftState(
                 draftScope,
                 conflict ? "conflict" : "failed",
-                message
+                message, savedDraft.operationId
               ).catch(() => undefined);
               setRows(roster.rows);
               setDirty(false);
@@ -315,7 +312,7 @@ export default function Attendance() {
               setRosterError(message);
               return;
             }
-            await updateOfflineAttendanceDraftState(draftScope, "pending", null).catch(() => undefined);
+            await updateOfflineAttendanceDraftState(draftScope, "pending", null, savedDraft.operationId).catch(() => undefined);
           }
         }
 
@@ -332,7 +329,7 @@ export default function Attendance() {
           const savedSyncState = savedDraft.syncState ?? "pending";
           const canRetrySavedDraft = savedSyncState === "pending" || savedSyncState === "syncing";
           if (canRetrySavedDraft) {
-            await updateOfflineAttendanceDraftState(draftScope, "pending", null).catch(() => undefined);
+            await updateOfflineAttendanceDraftState(draftScope, "pending", null, savedDraft.operationId).catch(() => undefined);
           }
           const savedById = new Map(savedDraft.rows.map(row => [row.id, row]));
           setRows(roster.rows.map(row => {
@@ -357,10 +354,7 @@ export default function Attendance() {
       })
       .catch(async error => {
         if (!active) return;
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const offline =
-          (typeof navigator !== "undefined" && !navigator.onLine) ||
-          /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(errorText);
+        const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         const cached = offline && draftScope
           ? await getOfflineAttendanceRoster(draftScope).catch(() => null)
           : null;
@@ -398,7 +392,7 @@ export default function Attendance() {
             const canRetrySavedDraft = savedSyncState === "pending" || savedSyncState === "syncing";
             setNeedsOfflineSync(canRetrySavedDraft);
             if (canRetrySavedDraft) {
-              await updateOfflineAttendanceDraftState(draftScope!, "pending", null).catch(() => undefined);
+              await updateOfflineAttendanceDraftState(draftScope!, "pending", null, savedDraft.operationId).catch(() => undefined);
             }
           }
         }
@@ -484,6 +478,7 @@ export default function Attendance() {
     setSaveSuccess(null);
     setRosterError(null);
 
+    let operationId: string | undefined;
     try {
       const offlineScope: AttendanceDraftScope = {
         userId: user?.id ?? "",
@@ -492,13 +487,12 @@ export default function Attendance() {
         classId,
         sessionDate,
       };
-      let operationId: string | undefined;
       if (offlineScope.userId) {
         operationId = (await saveOfflineAttendanceDraft(offlineScope, sessionId, rows, true)) ?? undefined;
         if (!operationId) {
           throw new Error("attendance_operation_id_unavailable");
         }
-        await updateOfflineAttendanceDraftState(offlineScope, "syncing", null).catch(() => undefined);
+        await updateOfflineAttendanceDraftState(offlineScope, "syncing", null, operationId).catch(() => undefined);
       }
 
       const result = await saveAttendance({
@@ -509,14 +503,14 @@ export default function Attendance() {
         rows,
       }, undefined, operationId);
       setSessionId(result.sessionId);
-      if (user?.id) {
+      if (user?.id && operationId) {
         await deleteOfflineAttendanceDraft({
           userId: user.id,
           schoolId: school.id,
           branchId,
           classId,
           sessionDate,
-        }).catch(() => {
+        }, operationId).catch(() => {
           setRosterError("تم إرسال الحضور، لكن تعذر حذف النسخة المحلية القديمة. ستُراجع عند تحميل القائمة لاحقًا.");
         });
       }
@@ -530,10 +524,7 @@ export default function Attendance() {
       toast.success(message);
 
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline =
-        (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       if (offline && user?.id) {
         try {
           const offlineScope: AttendanceDraftScope = {
@@ -543,8 +534,11 @@ export default function Attendance() {
             classId,
             sessionDate,
           };
-          await saveOfflineAttendanceDraft(offlineScope, sessionId, rows);
-          await updateOfflineAttendanceDraftState(offlineScope, "pending", null).catch(() => undefined);
+          if (operationId) {
+            await updateOfflineAttendanceDraftState(offlineScope, "pending", null, operationId);
+          } else {
+            await saveOfflineAttendanceDraft(offlineScope, sessionId, rows, true);
+          }
           const message = "انقطع الاتصال. حُفظت التعديلات محليًا على هذا الجهاز، ولم تُرسل إلى الخادم بعد. أعد المحاولة بعد عودة الإنترنت.";
           setRosterError(message);
           setNeedsOfflineSync(true);
@@ -558,16 +552,15 @@ export default function Attendance() {
       } else {
         setNeedsOfflineSync(false);
         const message = getAttendanceErrorMessage(error);
-        const conflict =
-          /attendance_record_conflict|attendance_roster_changed|attendance_permission_required|42501|row-level security/.test(errorText);
-        if (user?.id) {
+        const conflict = isAcademicSyncConflict(error);
+        if (user?.id && operationId) {
           await updateOfflineAttendanceDraftState({
             userId: user.id,
             schoolId: school.id,
             branchId,
             classId,
             sessionDate,
-          }, conflict ? "conflict" : "failed", message).catch(() => undefined);
+          }, conflict ? "conflict" : "failed", message, operationId).catch(() => undefined);
         }
         setRosterError(message);
         toast.error(message);
@@ -724,6 +717,7 @@ export default function Attendance() {
 
       <div className="mx-auto max-w-5xl space-y-4 px-4 py-5 md:px-6">
         <Card className="border border-gray-100 p-4 shadow-sm">
+          <TeacherSessionReturn branchId={branchId} classId={classId} date={sessionDate} disabled={dirty || saving}/>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="space-y-2">
               <span className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">

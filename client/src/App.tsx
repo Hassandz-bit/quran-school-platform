@@ -68,6 +68,7 @@ const FinancialPeriodClose = lazy(() => import("./pages/FinancialPeriodClose"));
 const FinancialStatements = lazy(() => import("./pages/FinancialStatements"));
 const Receipts = lazy(() => import("./pages/Receipts"));
 const Attendance = lazy(() => import("./pages/Attendance"));
+const TeacherSession = lazy(() => import("./pages/TeacherSession"));
 const Memorization = lazy(() => import("./pages/Memorization"));
 const Members = lazy(() => import("./pages/Members"));
 const Guardians = lazy(() => import("./pages/Guardians"));
@@ -450,6 +451,9 @@ function Router() {
         </Route>
         <Route path="/excellence">
           {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.includes("teacher")) ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><ExcellenceRaces key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
+        </Route>
+        <Route path="/attendance/session">
+          <AttendanceRoute><Shell><TeacherSession /></Shell></AttendanceRoute>
         </Route>
         <Route path="/attendance">
           <AttendanceRoute>

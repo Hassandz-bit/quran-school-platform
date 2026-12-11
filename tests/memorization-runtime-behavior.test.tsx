@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   updateCalls: 0,
   insertCalls: 0,
   recordCount: 1,
+  activeRoleCodes: ["school_admin"] as string[],
 }));
 
 const existingRecord = {
@@ -30,7 +31,7 @@ const existingRecord = {
   updatedAt: "2026-07-28T09:00:00.000Z",
 };
 
-vi.mock("wouter", () => ({ useLocation: () => ["/memorization", mocks.location] }));
+vi.mock("wouter", () => ({ useLocation: () => ["/memorization", mocks.location], Link: ({href,children}: {href:string;children:React.ReactNode}) => <a href={href}>{children}</a> }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
@@ -39,6 +40,9 @@ vi.mock("@/contexts/AuthContext", () => ({
     membership: { id: "membership-1" },
     roles: [{ id: "role-admin", code: "school_admin" }],
     isSchoolAdmin: true,
+    activeRoleCodes: mocks.activeRoleCodes,
+    authorizationLoading: false,
+    authorizationError: null,
     signOut: vi.fn().mockResolvedValue({ error: null }),
   }),
 }));
@@ -185,5 +189,23 @@ describe("dedicated teacher sections", () => {
     rerender(<HierarchyClassPicker classes={classes} value="b" onChange={onChange}/>);
     await user.selectOptions(screen.getByRole("combobox",{name:"الفئة"}),"adult");
     expect(onChange).toHaveBeenLastCalledWith("c");
+  });
+});
+
+import TeacherSessionReturn from "@/components/TeacherSessionReturn";
+describe("teacher session return authorization", () => {
+  test("does not show an administrator a teacher-only link", () => {
+    mocks.activeRoleCodes = ["school_admin"];
+    render(<TeacherSessionReturn branchId="branch-1" classId="class-1" date="2026-07-28" disabled={false}/>);
+    expect(screen.queryByRole("link",{name:"العودة إلى مركز الحصة"})).not.toBeInTheDocument();
+  });
+  test("preserves scoped destination and hides link while changes are unsaved", () => {
+    mocks.activeRoleCodes = ["teacher"];
+    try {
+      const {rerender}=render(<TeacherSessionReturn branchId="branch-1" classId="class-1" date="2026-07-28" disabled={false}/>);
+      expect(screen.getByRole("link",{name:"العودة إلى مركز الحصة"})).toHaveAttribute("href","/attendance/session?session=1&branchId=branch-1&classId=class-1&date=2026-07-28");
+      rerender(<TeacherSessionReturn branchId="branch-1" classId="class-1" date="2026-07-28" disabled={true}/>);
+      expect(screen.queryByRole("link",{name:"العودة إلى مركز الحصة"})).not.toBeInTheDocument();
+    } finally { mocks.activeRoleCodes = ["school_admin"]; }
   });
 });

@@ -1,3 +1,4 @@
+import { normalizeHex } from "./appearance-color.ts";
 export const APPEARANCE_KEY="quranos.appearance.v1";
 export const palettes=[
  {id:"emerald",ar:"الزمرد",en:"Emerald",primary:"#17663B",darkPrimary:"#80D8A2",sidebar:"#123B2C",background:"#F7F8F3",ink:"#173B2D",soft:"#EAF3EC"},
@@ -16,20 +17,22 @@ export const fonts=[
 ] as const;
 export type Appearance={
  mode:"light"|"dark"|"system";
- palette:typeof palettes[number]["id"];
+ palette:typeof palettes[number]["id"]|"custom";
+ customColor:string;
  font:typeof fonts[number]["id"];
  scale:number;
  buttons:"rounded"|"pill"|"square";
  icons:"outline"|"bold"|"soft";
  motion:boolean;
 };
-export const defaultAppearance:Appearance={mode:"light",palette:"emerald",font:"cairo",scale:100,buttons:"rounded",icons:"outline",motion:true};
+export const defaultAppearance:Appearance={mode:"light",palette:"emerald",customColor:"#17663B",font:"cairo",scale:100,buttons:"rounded",icons:"outline",motion:true};
 export function normalizeAppearance(value:unknown):Appearance {
  const x=typeof value==="object"&&value!==null?value as Record<string,unknown>:{};
  const choice=<T extends string>(v:unknown,allowed:readonly T[],fallback:T):T=>allowed.includes(v as T)?v as T:fallback;
  return {
  mode:choice(x.mode,["light","dark","system"],defaultAppearance.mode),
- palette:choice(x.palette,palettes.map(p=>p.id),defaultAppearance.palette),
+ palette:choice(x.palette,[...palettes.map(p=>p.id),"custom"],defaultAppearance.palette),
+ customColor:normalizeHex(x.customColor)??defaultAppearance.customColor,
  font:choice(x.font,fonts.map(f=>f.id),defaultAppearance.font),
  scale:typeof x.scale==="number"&&Number.isFinite(x.scale)?Math.min(120,Math.max(90,Math.round(x.scale/5)*5)):100,
  buttons:choice(x.buttons,["rounded","pill","square"],defaultAppearance.buttons),
