@@ -115,6 +115,7 @@ function validateScopedProfiles(
     return;
   }
 
+  const seen = new Set<string>();
   for (const profileValue of pkg.profiles) {
     if (!isObject(profileValue) || typeof profileValue.id !== "string") {
       errors.push("invalid_profile");
@@ -123,7 +124,10 @@ function validateScopedProfiles(
     if (!allowedIds.has(profileValue.id)) {
       errors.push("unscoped_profile");
     }
+    if (seen.has(profileValue.id)) errors.push("duplicate_profile");
+    seen.add(profileValue.id);
   }
+  if ([...allowedIds].some(id => !seen.has(id))) errors.push("missing_profile");
 }
 
 function validatePermissionCatalog(
@@ -143,6 +147,7 @@ function validatePermissionCatalog(
     return;
   }
 
+  const seen = new Set<string>();
   for (const permissionValue of pkg.permissionCatalog) {
     if (!isObject(permissionValue) || typeof permissionValue.id !== "string") {
       errors.push("invalid_permission");
@@ -151,7 +156,10 @@ function validatePermissionCatalog(
     if (!allowedIds.has(permissionValue.id)) {
       errors.push("unscoped_permission");
     }
+    if (seen.has(permissionValue.id)) errors.push("duplicate_permission");
+    seen.add(permissionValue.id);
   }
+  if ([...allowedIds].some(id => !seen.has(id))) errors.push("missing_permission");
 }
 
 export function validateSchoolBackupPackage(
@@ -204,6 +212,7 @@ export function validateSchoolBackupPackage(
       }
       tables[tableName] = rowsValue;
       tableCounts[tableName] = rowsValue.length;
+      const seen = new Set<string>();
       for (const rowValue of rowsValue) {
         if (!isObject(rowValue)) {
           errors.push(`invalid_row:${tableName}`);
@@ -211,6 +220,12 @@ export function validateSchoolBackupPackage(
         }
         if (rowValue.school_id !== expectedSchoolId) {
           errors.push(`tenant_mismatch:${tableName}`);
+        }
+        const id = rowValue[tableName === "official_receipt_counters" ? "school_id" : "id"];
+        if (typeof id !== "string" || !id.trim()) errors.push(`invalid_primary_key:${tableName}`);
+        else {
+          if (seen.has(id)) errors.push(`duplicate_primary_key:${tableName}`);
+          seen.add(id);
         }
       }
     }
@@ -231,6 +246,11 @@ export function validateSchoolBackupPackage(
     const documentPaths = pkg.storage.documentObjectPaths;
     if (!Array.isArray(documentPaths) || documentPaths.some(path => typeof path !== "string")) {
       errors.push("invalid_document_paths");
+    }
+    if (Array.isArray(documentPaths) && documentPaths.every(path => typeof path === "string")) {
+      const expected = new Set((tables.document_records ?? []).flatMap(row => isObject(row) && typeof row.object_path === "string" && row.object_path.length > 0 ? [row.object_path] : []));
+      const actual = new Set(documentPaths);
+      if (actual.size !== expected.size || [...expected].some(path => !actual.has(path))) errors.push("document_manifest_mismatch");
     }
     if (pkg.storage.documentsIncluded !== false) {
       errors.push("unsupported_document_embedding");

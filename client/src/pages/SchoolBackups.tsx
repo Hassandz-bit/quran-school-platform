@@ -259,6 +259,11 @@ function SchoolBackupsContent() {
                       <span dir="ltr">{dryRun.errors.length}</span>
                     </p>
                   </div>
+                  {(dryRun.errors.length > 0 || dryRun.warnings.length > 0) && (
+                    <ul className="mt-3 max-h-48 overflow-auto break-all rounded-lg border p-3 text-xs space-y-1" dir="ltr">
+                      {[...dryRun.errors, ...dryRun.warnings].map(code => <li key={code}>{code}</li>)}
+                    </ul>
+                  )}
                   {dryRun.checksumSha256 && (
                     <div className="mt-3">
                       <p className="text-xs font-semibold text-[#5B6D64]">
