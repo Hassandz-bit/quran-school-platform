@@ -14,3 +14,6 @@ V1 exports selected rows and document paths, not the binary objects. It is an un
 5. Set proposed RPO <= 24 hours, RTO <= 4 hours and measure recovery time before claiming either objective is met. Add periodic restore drills and documented rollback.
 
 No production database mutation, backup download, real record inspection, storage change, automatic schedule, or restore occurred during this assessment. The v2 exporter and actual disaster recovery remain pending.
+
+## V1 completeness guard (2026-12-11)
+The manual exporter now requests exact counts and rejects any truncated or uncounted table response before marking the snapshot ready. Referenced profiles and permissions are read in bounded batches (100 IDs), with exact membership checks. The exporter rejects files beyond the existing 50 MiB import limit. This is fail-closed protection, not large-table pagination or an atomic cross-table snapshot. Large schools above the configured API limit may now receive a generation failure rather than an incomplete download. Full consistent V2 export, storage binaries, encryption, and recovery rehearsal are still required. No live backup or restore was performed.

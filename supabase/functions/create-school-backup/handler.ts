@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.110.7";
+import { requireCompleteRows, readReferencedRows, requirePortableByteSize } from "./completeness.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -137,12 +138,11 @@ async function readSchoolRows(
   table: string,
   schoolId: string
 ) {
-  const { data, error } = await adminClient
+  const response = await adminClient
     .from(table)
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("school_id", schoolId);
-  if (error) throw new Error(`backup_table_failed:${table}`);
-  return data ?? [];
+  return requireCompleteRows(response, table);
 }
 
 async function sha256Hex(text: string) {
@@ -159,13 +159,10 @@ async function safeProfiles(
   adminClient: SupabaseClient,
   profileIds: string[]
 ) {
-  if (profileIds.length === 0) return [];
-  const { data, error } = await adminClient
+  return readReferencedRows(profileIds, "profiles", ids => adminClient
     .from("profiles")
-    .select("id,full_name,avatar_url,phone,locale,status,created_at,updated_at")
-    .in("id", profileIds);
-  if (error) throw new Error("backup_profiles_failed");
-  return data ?? [];
+    .select("id,full_name,avatar_url,phone,locale,status,created_at,updated_at", { count: "exact" })
+    .in("id", ids));
 }
 
 export async function handleCreateSchoolBackup(
@@ -257,15 +254,10 @@ export async function handleCreateSchoolBackup(
             .filter((value): value is string => typeof value === "string")
         ),
       ];
-      let permissionCatalog: unknown[] = [];
-      if (permissionIds.length > 0) {
-        const { data, error } = await adminClient
-          .from("permissions")
-          .select("id,code,module,name_ar,description")
-          .in("id", permissionIds);
-        if (error) throw new Error("backup_permissions_failed");
-        permissionCatalog = data ?? [];
-      }
+      const permissionCatalog = await readReferencedRows(permissionIds, "permissions", ids => adminClient
+        .from("permissions")
+        .select("id,code,module,name_ar,description", { count: "exact" })
+        .in("id", ids));
       counts.permissions = permissionCatalog.length;
 
       const documentObjectPaths = (tables.document_records ?? [])
@@ -301,8 +293,8 @@ export async function handleCreateSchoolBackup(
       };
 
       const serialized = JSON.stringify(packageData);
+      const byteSize = requirePortableByteSize(serialized);
       const checksum = await sha256Hex(serialized);
-      const byteSize = new TextEncoder().encode(serialized).byteLength;
       const fileName = `quranos-${school.slug}-backup-${createdAt.slice(
         0,
         10
