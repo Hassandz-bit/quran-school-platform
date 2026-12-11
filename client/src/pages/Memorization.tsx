@@ -612,6 +612,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
     setSaveSuccess(null);
     setWorkspaceError(null);
 
+    let submittedOperationId: string | undefined;
     try {
       await assertCurrentAppVersion();
       const offlineScope: TeacherOfflineScope | null = user?.id
@@ -620,6 +621,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       const storedDraft = offlineScope && !draft.recordId
         ? await saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft, undefined, currentDraftId, true)
         : null;
+      submittedOperationId = storedDraft?.operationId;
       const result = await saveMemorizationRecord({
         schoolId: school.id,
         branchId,
@@ -628,8 +630,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
         draft,
         operationId: storedDraft?.operationId,
       });
-      if (offlineScope) {
-        await deleteTeacherMemorizationDraft(offlineScope, selectedStudentId, currentDraftId).catch(() => undefined);
+      if (offlineScope && storedDraft) {
+        await deleteTeacherMemorizationDraft(offlineScope, selectedStudentId, currentDraftId, storedDraft.operationId).catch(() => undefined);
       }
       setNeedsOfflineSync(false);
       const message =
@@ -653,7 +655,11 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       if (offline && user?.id && !draft.recordId) {
         try {
           const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school!.id, branchId, classId, recordDate };
-          await saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft, undefined, currentDraftId, true);
+          if (submittedOperationId) {
+            await updateTeacherMemorizationDraftState(offlineScope, selectedStudentId, "pending", null, currentDraftId, submittedOperationId);
+          } else {
+            await saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft, undefined, currentDraftId, true);
+          }
           setDirty(false);
           setNeedsOfflineSync(true);
           setHasUnresolvedOfflineDrafts(true);
@@ -669,14 +675,15 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       const message = isStaleAppVersionError(error)
         ? "توجد نسخة أحدث من المنصة. أعد تحميل الصفحة قبل الحفظ لتجنب إنشاء سجل غير مقصود."
         : getMemorizationErrorMessage(error);
-      if (user?.id && !draft.recordId) {
+      if (user?.id && !draft.recordId && submittedOperationId) {
         const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school!.id, branchId, classId, recordDate };
         await updateTeacherMemorizationDraftState(
           offlineScope,
           selectedStudentId,
           "conflict",
           message,
-          currentDraftId
+          currentDraftId,
+          submittedOperationId
         ).catch(() => undefined);
         setNeedsOfflineSync(false);
         setHasUnresolvedOfflineDrafts(true);
@@ -790,7 +797,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
             classId: stored.classId,
             recordDate: stored.recordDate,
           };
-          await updateTeacherMemorizationDraftState(itemScope, stored.studentId, "syncing", null, stored.draftId).catch(() => undefined);
+          const stillCurrent = await updateTeacherMemorizationDraftState(itemScope, stored.studentId, "syncing", null, stored.draftId, stored.operationId);
+          if (!stillCurrent || !active) continue;
           try {
             const result = await saveMemorizationRecord({
               schoolId: stored.schoolId,
@@ -800,9 +808,9 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               draft: stored.draft,
               operationId: stored.operationId,
             });
-            await deleteTeacherMemorizationDraft(itemScope, stored.studentId, stored.draftId);
+            const removed = await deleteTeacherMemorizationDraft(itemScope, stored.studentId, stored.draftId, stored.operationId);
             savedCount += 1;
-            if (stored.studentId === selectedStudentId && accepts(stored.draft.sessionType) && !stored.draftId.startsWith("group:") && individualSection) {
+            if (removed && active && stored.studentId === selectedStudentId && accepts(stored.draft.sessionType) && !stored.draftId.startsWith("group:") && individualSection) {
               setDraft({ ...stored.draft, recordId: result.recordId });
               setDirty(false);
             }
@@ -817,7 +825,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               stored.studentId,
               transient ? "pending" : "conflict",
               message,
-              stored.draftId
+              stored.draftId,
+              stored.operationId
             ).catch(() => undefined);
             if (transient) {
               transientFailure = true;

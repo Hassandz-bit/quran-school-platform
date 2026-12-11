@@ -283,7 +283,8 @@ export default function Attendance() {
               sessionDate,
               rows: savedDraft.rows,
             }, undefined, savedDraft.operationId);
-            await deleteOfflineAttendanceDraft(draftScope).catch(() => undefined);
+            await deleteOfflineAttendanceDraft(draftScope, savedDraft.operationId).catch(() => undefined);
+            if (!active) return;
             setSessionId(replayResult.sessionId);
             setRows(roster.rows);
             setDirty(false);
@@ -307,7 +308,7 @@ export default function Attendance() {
               await updateOfflineAttendanceDraftState(
                 draftScope,
                 conflict ? "conflict" : "failed",
-                message
+                message, savedDraft.operationId
               ).catch(() => undefined);
               setRows(roster.rows);
               setDirty(false);
@@ -315,7 +316,7 @@ export default function Attendance() {
               setRosterError(message);
               return;
             }
-            await updateOfflineAttendanceDraftState(draftScope, "pending", null).catch(() => undefined);
+            await updateOfflineAttendanceDraftState(draftScope, "pending", null, savedDraft.operationId).catch(() => undefined);
           }
         }
 
@@ -332,7 +333,7 @@ export default function Attendance() {
           const savedSyncState = savedDraft.syncState ?? "pending";
           const canRetrySavedDraft = savedSyncState === "pending" || savedSyncState === "syncing";
           if (canRetrySavedDraft) {
-            await updateOfflineAttendanceDraftState(draftScope, "pending", null).catch(() => undefined);
+            await updateOfflineAttendanceDraftState(draftScope, "pending", null, savedDraft.operationId).catch(() => undefined);
           }
           const savedById = new Map(savedDraft.rows.map(row => [row.id, row]));
           setRows(roster.rows.map(row => {
@@ -398,7 +399,7 @@ export default function Attendance() {
             const canRetrySavedDraft = savedSyncState === "pending" || savedSyncState === "syncing";
             setNeedsOfflineSync(canRetrySavedDraft);
             if (canRetrySavedDraft) {
-              await updateOfflineAttendanceDraftState(draftScope!, "pending", null).catch(() => undefined);
+              await updateOfflineAttendanceDraftState(draftScope!, "pending", null, savedDraft.operationId).catch(() => undefined);
             }
           }
         }
@@ -484,6 +485,7 @@ export default function Attendance() {
     setSaveSuccess(null);
     setRosterError(null);
 
+    let operationId: string | undefined;
     try {
       const offlineScope: AttendanceDraftScope = {
         userId: user?.id ?? "",
@@ -492,13 +494,12 @@ export default function Attendance() {
         classId,
         sessionDate,
       };
-      let operationId: string | undefined;
       if (offlineScope.userId) {
         operationId = (await saveOfflineAttendanceDraft(offlineScope, sessionId, rows, true)) ?? undefined;
         if (!operationId) {
           throw new Error("attendance_operation_id_unavailable");
         }
-        await updateOfflineAttendanceDraftState(offlineScope, "syncing", null).catch(() => undefined);
+        await updateOfflineAttendanceDraftState(offlineScope, "syncing", null, operationId).catch(() => undefined);
       }
 
       const result = await saveAttendance({
@@ -509,14 +510,14 @@ export default function Attendance() {
         rows,
       }, undefined, operationId);
       setSessionId(result.sessionId);
-      if (user?.id) {
+      if (user?.id && operationId) {
         await deleteOfflineAttendanceDraft({
           userId: user.id,
           schoolId: school.id,
           branchId,
           classId,
           sessionDate,
-        }).catch(() => {
+        }, operationId).catch(() => {
           setRosterError("تم إرسال الحضور، لكن تعذر حذف النسخة المحلية القديمة. ستُراجع عند تحميل القائمة لاحقًا.");
         });
       }
@@ -543,8 +544,11 @@ export default function Attendance() {
             classId,
             sessionDate,
           };
-          await saveOfflineAttendanceDraft(offlineScope, sessionId, rows);
-          await updateOfflineAttendanceDraftState(offlineScope, "pending", null).catch(() => undefined);
+          if (operationId) {
+            await updateOfflineAttendanceDraftState(offlineScope, "pending", null, operationId);
+          } else {
+            await saveOfflineAttendanceDraft(offlineScope, sessionId, rows, true);
+          }
           const message = "انقطع الاتصال. حُفظت التعديلات محليًا على هذا الجهاز، ولم تُرسل إلى الخادم بعد. أعد المحاولة بعد عودة الإنترنت.";
           setRosterError(message);
           setNeedsOfflineSync(true);
@@ -560,14 +564,14 @@ export default function Attendance() {
         const message = getAttendanceErrorMessage(error);
         const conflict =
           /attendance_record_conflict|attendance_roster_changed|attendance_permission_required|42501|row-level security/.test(errorText);
-        if (user?.id) {
+        if (user?.id && operationId) {
           await updateOfflineAttendanceDraftState({
             userId: user.id,
             schoolId: school.id,
             branchId,
             classId,
             sessionDate,
-          }, conflict ? "conflict" : "failed", message).catch(() => undefined);
+          }, conflict ? "conflict" : "failed", message, operationId).catch(() => undefined);
         }
         setRosterError(message);
         toast.error(message);

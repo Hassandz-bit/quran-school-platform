@@ -1,3 +1,4 @@
+import { mutateDraftForOperation } from "./offline-draft-mutation.ts";
 import type {
   MemorizationDraft,
   MemorizationRecord,
@@ -184,16 +185,22 @@ export async function updateTeacherMemorizationDraftState(
   studentId: string,
   state: StoredMemorizationDraft["state"],
   error: string | null = null,
-  draftId = "individual"
-): Promise<void> {
-  const key = draftKey(scope, studentId, draftId);
-  const draft = await readWrite<StoredMemorizationDraft | undefined>(DRAFTS, "readonly", store => store.get(key));
-  if (!draft) return;
-  await readWrite(DRAFTS, "readwrite", store => store.put({ ...draft, state, error, savedAt: new Date().toISOString() }));
+  draftId = "individual",
+  expectedOperationId?: string
+): Promise<boolean> {
+  const db = await openDatabase();
+  try {
+    return await mutateDraftForOperation<StoredMemorizationDraft>(db, DRAFTS, draftKey(scope, studentId, draftId), expectedOperationId, draft => ({
+      ...draft, state, error, savedAt: new Date().toISOString(),
+    }));
+  } finally { db.close(); }
 }
 
-export async function deleteTeacherMemorizationDraft(scope: TeacherOfflineScope, studentId: string, draftId = "individual"): Promise<void> {
-  await readWrite(DRAFTS, "readwrite", store => store.delete(draftKey(scope, studentId, draftId)));
+export async function deleteTeacherMemorizationDraft(scope: TeacherOfflineScope, studentId: string, draftId: string, expectedOperationId: string): Promise<boolean> {
+  const db = await openDatabase();
+  try {
+    return await mutateDraftForOperation<StoredMemorizationDraft>(db, DRAFTS, draftKey(scope, studentId, draftId), expectedOperationId, () => null);
+  } finally { db.close(); }
 }
 
 export async function listTeacherMemorizationDrafts(userId: string): Promise<StoredMemorizationDraft[]> {
