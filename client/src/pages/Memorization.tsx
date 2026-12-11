@@ -1,6 +1,7 @@
 import { isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
 import TeacherSessionReturn from "@/components/TeacherSessionReturn";
 import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
+import {useRegularAcademicWriteAccess} from "@/hooks/useRegularAcademicWriteAccess";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
@@ -204,6 +205,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
     membership,
     roles,
     isSchoolAdmin,
+    activeRoleCodes,
   } = useAuth();
   const [scope, setScope] = useState<MemorizationScope | null>(null);
   const [scopeLoading, setScopeLoading] = useState(true);
@@ -365,15 +367,13 @@ export default function Memorization({ section }: { section?: TeacherSection } =
     () => getSurahByNumber(draft.surahNumber),
     [draft.surahNumber]
   );
-  const canManageSelectedClass = selectedClass?.canManage === true;
+  const teacherOfflineEligible=!isSchoolAdmin&&activeRoleCodes?.includes("teacher")&&activeRoleCodes.every(r=>r==="teacher"||r==="guardian");
+  const regularWriteAccess=useRegularAcademicWriteAccess({userId:user?.id??session?.user.id,schoolId:school?.id,branchId,classId,date:recordDate,action:"memorization",classCanManage:selectedClass?.canManage===true,teacherOfflineEligible:Boolean(teacherOfflineEligible)});
+  const canManageSelectedClass = regularWriteAccess && currentTeacherId !== null;
   const showGroupEntry =
     canManageSelectedClass && Boolean(workspace && workspace.teachers.length > 0) && entryMode === "group";
-  const canChooseAssignedTeacher =
-    isSchoolAdmin ||
-    managerScope.schoolWide ||
-    managerScope.branchIds.includes(branchId);
   const teacherRestrictedToOwnRecords =
-    currentTeacherId !== null && !canChooseAssignedTeacher;
+    currentTeacherId !== null;
   const teacherSelectionDisabled =
     teacherRestrictedToOwnRecords || Boolean(draft.recordId);
 
