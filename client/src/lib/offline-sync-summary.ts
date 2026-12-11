@@ -23,3 +23,25 @@ export function summarizeLocalSync(
   }
   return counts;
 }
+
+type DraftLocation = ScopedDraft & { classId: string; branchId: string };
+type ReviewRow = { module: "attendance" | "memorization"; branchId: string; classId: string; date: string; state: "failed" | "conflict"; count: number };
+
+export function groupLocalSyncReview(
+  userId: string, schoolId: string,
+  attendance: readonly (AttendanceEntry & DraftLocation & { sessionDate: string })[],
+  memorization: readonly (MemorizationEntry & DraftLocation & { recordDate: string })[]
+): ReviewRow[] {
+  if (!userId || !schoolId) return [];
+  const groups = new Map<string, ReviewRow>();
+  function add(row: DraftLocation, module: ReviewRow["module"], date: string, state: string) {
+    if (row.userId !== userId || row.schoolId !== schoolId || (state !== "failed" && state !== "conflict")) return;
+    const key = JSON.stringify([module, row.branchId, row.classId, date, state]);
+    const current = groups.get(key);
+    if (current) current.count++;
+    else groups.set(key, { module, branchId: row.branchId, classId: row.classId, date, state, count: 1 });
+  }
+  for (const row of attendance) add(row, "attendance", row.sessionDate, row.syncState);
+  for (const row of memorization) add(row, "memorization", row.recordDate, row.state);
+  return [...groups.values()].sort((a,b) => b.date.localeCompare(a.date) || a.module.localeCompare(b.module));
+}

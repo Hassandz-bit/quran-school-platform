@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summarizeLocalSync } from "../client/src/lib/offline-sync-summary.ts";
+import { groupLocalSyncReview, summarizeLocalSync } from "../client/src/lib/offline-sync-summary.ts";
 
 const a = (syncState, operationId = "op", userId = "u", schoolId = "s") => ({ syncState, operationId, userId, schoolId });
 const m = (state, userId = "u", schoolId = "s") => ({ state, userId, schoolId });
@@ -18,4 +18,17 @@ test("excludes other accounts and schools and requires both scopes", () => {
     { attendance: 1, memorization: 1, local: 1, queued: 1, review: 0 });
   assert.deepEqual(summarizeLocalSync("u", "", attendance, memorization),
     { attendance: 0, memorization: 0, local: 0, queued: 0, review: 0 });
+});
+
+test("review groups are read-only and isolated by user, school, class and date", () => {
+  const location = { branchId: "b", classId: "c", recordDate: "2026-12-10" };
+  const records = [{ ...m("conflict"), ...location }, { ...m("conflict"), ...location },
+    { ...m("failed"), ...location, classId: "d" }, { ...m("pending"), ...location },
+    { ...m("conflict", "other"), ...location }, { ...m("failed", "u", "other"), ...location }];
+  const result = groupLocalSyncReview("u", "s", [{ ...a("failed"), branchId: "b", classId: "c", sessionDate: "2026-12-11" }], records);
+  assert.equal(result.length, 3);
+  assert.equal(result[0].date, "2026-12-11");
+  assert.equal(result.find(row => row.state === "conflict").count, 2);
+  assert.equal(result.reduce((sum,row) => sum + row.count, 0), 4);
+  assert.deepEqual(groupLocalSyncReview("","s",[],records),[]);
 });

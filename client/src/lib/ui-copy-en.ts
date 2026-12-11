@@ -2900,4 +2900,5 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "مسودات الحضور": "Attendance drafts",
   "مسودات الحفظ والمراجعة": "Memorization and revision drafts",
   "مسودات غير مرسلة": "Unsubmitted drafts",
+  "تفاصيل المسودات المتعثرة": "Drafts requiring review",
 };
