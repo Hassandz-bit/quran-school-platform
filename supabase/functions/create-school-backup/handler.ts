@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.110.7";
-import { requireCompleteRows, readReferencedRows, requirePortableByteSize } from "./completeness.ts";
+import { readSchoolPages, readReferencedRows, requirePortableByteSize } from "./completeness.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -138,11 +138,13 @@ async function readSchoolRows(
   table: string,
   schoolId: string
 ) {
-  const response = await adminClient
-    .from(table)
-    .select("*", { count: "exact" })
-    .eq("school_id", schoolId);
-  return requireCompleteRows(response, table);
+  const key = table === "official_receipt_counters" ? "school_id" : "id";
+  return readSchoolPages(table, schoolId, key, (after, limit) => {
+    let query = adminClient.from(table).select("*", { count: "exact" })
+      .eq("school_id", schoolId).order(key, { ascending: true }).limit(limit);
+    if (after !== null) query = query.gt(key, after);
+    return query;
+  });
 }
 
 async function sha256Hex(text: string) {
