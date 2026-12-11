@@ -1,3 +1,6 @@
+import { isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
+import TeacherSessionReturn from "@/components/TeacherSessionReturn";
+import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
@@ -214,7 +217,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       ? "group"
       : "individual"
   );
-  const [recordDate, setRecordDate] = useState(getTodayInputValue);
+  const [recordDate, setRecordDate] = useState(() => sessionDateFromSearch(window.location.search, getTodayInputValue()));
   const [workspace, setWorkspace] = useState<MemorizationWorkspace | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
@@ -274,11 +277,12 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       if (user?.id) {
         void saveTeacherMemorizationScope(user.id, school.id, nextScope).catch(() => undefined);
       }
-      const params = new URLSearchParams(window.location.search);
-      const requestedClass = nextScope.classes.find(item =>
-        item.id === params.get("classId") && item.branchId === params.get("branchId")
-      );
-      const firstClass = requestedClass ?? nextScope.classes[0];
+      const firstClass = selectSessionClass(nextScope.classes, window.location.search);
+      if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+        setBranchId(""); setClassId("");
+        setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+        return;
+      }
       const firstBranchId =
         firstClass?.branchId ?? nextScope.branches[0]?.id ?? "";
       const firstClassId =
@@ -287,20 +291,19 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       setBranchId(firstBranchId);
       setClassId(firstClassId);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504|timeout|connection reset|502|503|504/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       const cached = offline && user?.id
         ? await getTeacherMemorizationScope(user.id, school.id).catch(() => null)
         : null;
       if (cached) {
         setScope(cached.payload);
         setManagerScope(emptyManagerScope);
-        const params = new URLSearchParams(window.location.search);
-        const requestedClass = cached.payload.classes.find(item =>
-          item.id === params.get("classId") && item.branchId === params.get("branchId")
-        );
-        const firstClass = requestedClass ?? cached.payload.classes[0];
+        const firstClass = selectSessionClass(cached.payload.classes, window.location.search);
+        if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+          setBranchId(""); setClassId("");
+          setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+          return;
+        }
         const firstBranchId = firstClass?.branchId ?? cached.payload.branches[0]?.id ?? "";
         setBranchId(firstBranchId);
         setClassId(firstClass?.id ?? cached.payload.classes.find(item => item.branchId === firstBranchId)?.id ?? "");
@@ -413,9 +416,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       })
       .catch(async error => {
         if (!active) return;
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-          /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+        const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         const offlineScope: TeacherOfflineScope | null = user?.id && school?.id
           ? { userId: user.id, schoolId: school.id, branchId, classId, recordDate }
           : null;
@@ -485,9 +486,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       })
       .catch(async error => {
         if (!active) return;
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-          /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+        const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         const offlineScope: TeacherOfflineScope | null = user?.id && school?.id
           ? { userId: user.id, schoolId: school.id, branchId, classId, recordDate }
           : null;
@@ -612,6 +611,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
     setSaveSuccess(null);
     setWorkspaceError(null);
 
+    let submittedOperationId: string | undefined;
     try {
       await assertCurrentAppVersion();
       const offlineScope: TeacherOfflineScope | null = user?.id
@@ -620,6 +620,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       const storedDraft = offlineScope && !draft.recordId
         ? await saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft, undefined, currentDraftId, true)
         : null;
+      submittedOperationId = storedDraft?.operationId;
       const result = await saveMemorizationRecord({
         schoolId: school.id,
         branchId,
@@ -628,8 +629,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
         draft,
         operationId: storedDraft?.operationId,
       });
-      if (offlineScope) {
-        await deleteTeacherMemorizationDraft(offlineScope, selectedStudentId, currentDraftId).catch(() => undefined);
+      if (offlineScope && storedDraft) {
+        await deleteTeacherMemorizationDraft(offlineScope, selectedStudentId, currentDraftId, storedDraft.operationId).catch(() => undefined);
       }
       setNeedsOfflineSync(false);
       const message =
@@ -647,13 +648,15 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       toast.success(message);
       setRecordsReload(current => current + 1);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-      const offline = (typeof navigator !== "undefined" && !navigator.onLine) ||
-        /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+      const offline = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
       if (offline && user?.id && !draft.recordId) {
         try {
           const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school!.id, branchId, classId, recordDate };
-          await saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft, undefined, currentDraftId, true);
+          if (submittedOperationId) {
+            await updateTeacherMemorizationDraftState(offlineScope, selectedStudentId, "pending", null, currentDraftId, submittedOperationId);
+          } else {
+            await saveTeacherMemorizationDraft(offlineScope, selectedStudentId, draft, undefined, currentDraftId, true);
+          }
           setDirty(false);
           setNeedsOfflineSync(true);
           setHasUnresolvedOfflineDrafts(true);
@@ -669,14 +672,15 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       const message = isStaleAppVersionError(error)
         ? "توجد نسخة أحدث من المنصة. أعد تحميل الصفحة قبل الحفظ لتجنب إنشاء سجل غير مقصود."
         : getMemorizationErrorMessage(error);
-      if (user?.id && !draft.recordId) {
+      if (user?.id && !draft.recordId && submittedOperationId) {
         const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school!.id, branchId, classId, recordDate };
         await updateTeacherMemorizationDraftState(
           offlineScope,
           selectedStudentId,
           "conflict",
           message,
-          currentDraftId
+          currentDraftId,
+          submittedOperationId
         ).catch(() => undefined);
         setNeedsOfflineSync(false);
         setHasUnresolvedOfflineDrafts(true);
@@ -790,7 +794,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
             classId: stored.classId,
             recordDate: stored.recordDate,
           };
-          await updateTeacherMemorizationDraftState(itemScope, stored.studentId, "syncing", null, stored.draftId).catch(() => undefined);
+          const stillCurrent = await updateTeacherMemorizationDraftState(itemScope, stored.studentId, "syncing", null, stored.draftId, stored.operationId);
+          if (!stillCurrent || !active) continue;
           try {
             const result = await saveMemorizationRecord({
               schoolId: stored.schoolId,
@@ -800,15 +805,14 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               draft: stored.draft,
               operationId: stored.operationId,
             });
-            await deleteTeacherMemorizationDraft(itemScope, stored.studentId, stored.draftId);
+            const removed = await deleteTeacherMemorizationDraft(itemScope, stored.studentId, stored.draftId, stored.operationId);
             savedCount += 1;
-            if (stored.studentId === selectedStudentId && accepts(stored.draft.sessionType) && !stored.draftId.startsWith("group:") && individualSection) {
+            if (removed && active && stored.studentId === selectedStudentId && accepts(stored.draft.sessionType) && !stored.draftId.startsWith("group:") && individualSection) {
               setDraft({ ...stored.draft, recordId: result.recordId });
               setDirty(false);
             }
           } catch (error) {
-            const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-            const transient = !navigator.onLine || /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+            const transient = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
             const message = isStaleAppVersionError(error)
               ? "توجد نسخة أحدث من المنصة. حدّث الصفحة قبل مزامنة المسودة."
               : getMemorizationErrorMessage(error);
@@ -817,7 +821,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               stored.studentId,
               transient ? "pending" : "conflict",
               message,
-              stored.draftId
+              stored.draftId,
+              stored.operationId
             ).catch(() => undefined);
             if (transient) {
               transientFailure = true;
@@ -847,8 +852,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
           setWorkspaceError(null);
         }
       } catch (error) {
-        const errorText = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-        const transient = !navigator.onLine || /failed to fetch|networkerror|fetch failed|load failed|network request failed|timeout|connection reset|502|503|504/.test(errorText);
+        const transient = isAcademicSyncNetworkFailure(error, typeof navigator === "undefined" || navigator.onLine);
         setNeedsOfflineSync(transient);
         setWorkspaceError(isStaleAppVersionError(error)
           ? "توجد نسخة أحدث من المنصة. حدّث الصفحة قبل مزامنة المسودات."
@@ -973,6 +977,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
             </div>
           </div>
 
+          <TeacherSessionReturn branchId={branchId} classId={classId} date={recordDate} disabled={dirty || saving}/>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="space-y-2">
               <span className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">

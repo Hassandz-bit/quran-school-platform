@@ -1,3 +1,4 @@
+import { useInternalBack } from "@/hooks/useNavigationHistory";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -131,6 +132,7 @@ function statusTone(status: string): string {
 export default function ClassDetails() {
   const [, params] = useRoute("/classes/:classId");
   const [, setLocation] = useLocation();
+  const goBack=useInternalBack();
   const { school } = useAuth();
   const { locale, direction } = useLocale();
   const t = copy[locale];
@@ -158,7 +160,7 @@ export default function ClassDetails() {
   }, [load]);
 
   const backButton = (
-    <Button type="button" variant="outline" onClick={() => setLocation("/classes")}>
+    <Button type="button" variant="outline" onClick={() => goBack("/classes")}>
       {direction === "rtl" ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
       {t.back}
     </Button>

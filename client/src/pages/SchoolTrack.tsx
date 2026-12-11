@@ -1,3 +1,4 @@
+import { useNavigationTab } from "@/hooks/useNavigationHistory";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   BrainCircuit,
@@ -152,7 +153,7 @@ export default function SchoolTrack() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [resultsLoading, setResultsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [tab, setTab] = useState("reports");
+  const [tab, setTab] = useNavigationTab<string>(scope?.canManage?["entry","reports"]:["reports"],scope?.canManage?"entry":"reports");
   const [draftFilters, setDraftFilters] = useState<SchoolTrackFilters>(initialFilters);
   const [filters, setFilters] = useState<SchoolTrackFilters>(initialFilters);
   const [form, setForm] = useState<FormState>(() => newForm());
@@ -191,7 +192,6 @@ export default function SchoolTrack() {
           canManageSchoolTrackStudent(nextScope, student)
         );
         setForm(current => newForm(manageable?.id ?? current.studentId));
-        setTab(nextScope.canManage ? "entry" : "reports");
         setLoadState("ready");
       } catch {
         if (!cancelled) {

@@ -28,7 +28,7 @@ test("offline hub requires the locally restored user and only presents cached re
   assert.match(page, /تحتاج إلى مراجعة/);
   assert.match(page, /بانتظار المزامنة/);
   assert.match(page, /window\.addEventListener\("online", resumeSyncWhenOnline\)/);
-  assert.match(page, /window\.location\.assign\("\/attendance"\)/);
+  assert.match(page, /window\.location\.assign\(sessionHref\(next\.path, next\.branchId, next\.classId, next\.date\)\)/);
   assert.doesNotMatch(page, /saveAttendance\(|\.insert\(|\.update\(|\.delete\(/);
 });
 

@@ -1,3 +1,4 @@
+import { useInternalBack } from "@/hooks/useNavigationHistory";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useLocation, useRoute } from "wouter";
 import { ArrowLeft, ArrowRight, Check, ImagePlus, RefreshCw, Undo2, X } from "lucide-react";
@@ -132,6 +133,7 @@ function fromRecord(record: StudentEditRecord): StudentFormValues {
 export default function EditStudentForm() {
   const [, params] = useRoute("/students/:studentId/edit");
   const [, setLocation] = useLocation();
+  const goBack=useInternalBack();
   const { school } = useAuth();
   const { locale, direction } = useLocale();
   const t = copy[locale];
@@ -255,7 +257,7 @@ export default function EditStudentForm() {
   };
 
   const backButton = (
-    <Button type="button" variant="outline" onClick={() => setLocation(`/students/${studentId}`)}>
+    <Button type="button" variant="outline" onClick={() => goBack(`/students/${studentId}`)}>
       {direction === "rtl" ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}{t.back}
     </Button>
   );

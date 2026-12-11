@@ -55,3 +55,9 @@ html[data-qos-appearance="on"].dark [data-slot="dialog-content"] :is(.border-gra
 html[data-qos-appearance="on"].dark [data-slot="dialog-content"] :is(select.bg-white,input.bg-white){background-color:var(--card);color:var(--foreground)}
 html[data-qos-appearance="on"].dark [data-slot="dialog-content"] .text-gray-600{color:var(--muted-foreground)}
 @media print{html[data-qos-appearance="on"]{font-size:100%;color-scheme:light}}
+
+/* Color-wheel sliders stay keyboard accessible with native range controls. */
+.qos-color-range{appearance:none;height:12px;border:1px solid var(--border);border-radius:999px;cursor:pointer;}
+.qos-color-range::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border:2px solid white;background:var(--primary);border-radius:50%;box-shadow:0 0 0 1px #333;}
+.qos-color-range::-moz-range-thumb{width:16px;height:16px;border:2px solid white;background:var(--primary);border-radius:50%;box-shadow:0 0 0 1px #333;}
+.qos-color-range:focus-visible{outline:2px solid var(--ring);outline-offset:4px;}

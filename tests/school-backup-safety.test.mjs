@@ -78,7 +78,7 @@ test("backup UI uses the school-scoped backup client", () => {
 test("pre-restore file check is exposed but remains read-only", () => {
   assert.match(pageSource, /dryRunSchoolBackupFile/);
   assert.match(pageSource, /type="file"/);
-  assert.match(pageSource, /accept="application\/json,\.json"/);
+  assert.match(pageSource, /accept="application\/json,\.json,\.qosbackup"/);
   assert.match(clientDryRunSource, /\.from\("school_backup_snapshots"\)/);
   assert.match(clientDryRunSource, /\.select\("id,status,checksum_sha256"\)/);
   assert.doesNotMatch(clientDryRunSource, /\.insert\s*\(/);

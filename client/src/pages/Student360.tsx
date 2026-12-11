@@ -1,3 +1,4 @@
+import { useInternalBack } from "@/hooks/useNavigationHistory";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatCurrency } from "@/lib/currency";
 import {
@@ -84,6 +85,7 @@ type Activity = {
 export default function Student360() {
   const [, params] = useRoute("/students/:studentId");
   const [, setLocation] = useLocation();
+  const goBack=useInternalBack();
   const { school } = useAuth();
   const studentId = params?.studentId ?? "";
   const [data, setData] = useState<Student360Data | null>(null);
@@ -184,7 +186,7 @@ export default function Student360() {
         title="تعذر العثور على ملف الطالب"
         description="قد لا يكون الطالب موجودًا ضمن مدرستك أو لا تملك صلاحية عرضه."
         action={
-          <Button variant="outline" onClick={() => setLocation("/students")}>
+          <Button variant="outline" onClick={() => goBack("/students")}>
             العودة إلى الطلاب
           </Button>
         }
@@ -245,7 +247,7 @@ export default function Student360() {
             )}
             <Button
               variant="outline"
-              onClick={() => setLocation("/students")}
+              onClick={() => goBack("/students")}
               className="min-h-11"
             >
               <ArrowRight className="size-4" />

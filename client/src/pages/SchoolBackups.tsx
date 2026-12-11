@@ -1,3 +1,4 @@
+import { decryptBackupBytes, isEncryptedBackup, MAX_ENCRYPTED_BACKUP_BYTES } from "@/lib/backup-encryption";
 import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -32,10 +33,21 @@ function integrityLabel(
 }
 
 export default function SchoolBackups() {
+  const { school, user } = useAuth();
+  return <SchoolBackupsContent key={JSON.stringify([user?.id, school?.id])}/>;
+}
+
+function SchoolBackupsContent() {
   const { school } = useAuth();
   const { direction, t } = useLocale();
   const [items, setItems] = useState<SchoolBackupSnapshot[]>([]);
   const [busy, setBusy] = useState(false);
+  const [encrypt, setEncrypt] = useState(true);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [checkPassword, setCheckPassword] = useState("");
+  const [fileError, setFileError] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkedFileName, setCheckedFileName] = useState("");
   const [dryRun, setDryRun] = useState<BackupDryRunResult | null>(null);
@@ -43,10 +55,12 @@ export default function SchoolBackups() {
 
   const refresh = async () => {
     if (!school?.id) return;
+    setHistoryError(false);
     try {
       setItems(await listSchoolBackups(school.id));
     } catch {
       setItems([]);
+      setHistoryError(true);
     }
   };
 
@@ -55,12 +69,13 @@ export default function SchoolBackups() {
   }, [school?.id]);
 
   const createBackup = async () => {
-    if (!school?.id || busy) return;
+    if (!school?.id || busy || (encrypt && (password.length < 12 || password !== confirmPassword))) return;
     setBusy(true);
     try {
       await createAndDownloadSchoolBackup({
         schoolId: school.id,
         schoolSlug: school.slug ?? "school",
+        password: encrypt ? password : undefined,
       });
       toast.success(t("backup.success"));
       await refresh();
@@ -68,6 +83,7 @@ export default function SchoolBackups() {
       toast.error(t("backup.error"));
     } finally {
       setBusy(false);
+      setPassword(""); setConfirmPassword("");
     }
   };
 
@@ -76,10 +92,16 @@ export default function SchoolBackups() {
     setChecking(true);
     setCheckedFileName(file.name);
     setDryRun(null);
+    setFileError(false);
     try {
-      const result = await dryRunSchoolBackupFile(file, school.id);
+      if (file.size > MAX_ENCRYPTED_BACKUP_BYTES) throw new Error("backup_size_limit");
+      const prefix = new Uint8Array(await file.slice(0,8).arrayBuffer());
+      const encryptedFile = isEncryptedBackup(prefix);
+      const plain = encryptedFile ? new File([await decryptBackupBytes(new Uint8Array(await file.arrayBuffer()), checkPassword)], file.name, {type:"application/json"}) : file;
+      const result = await dryRunSchoolBackupFile(plain, school.id);
       setDryRun(result);
     } catch {
+      setFileError(true);
       setDryRun({
         valid: false,
         errors: ["dry_run_failed"],
@@ -92,6 +114,7 @@ export default function SchoolBackups() {
       });
     } finally {
       setChecking(false);
+      setCheckPassword("");
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
@@ -108,10 +131,27 @@ export default function SchoolBackups() {
           <p className="mt-2 text-sm leading-7 text-[#5B6D64]">
             {t("backup.subtitle")}
           </p>
+          <aside className="mt-4 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+            <ShieldAlert size={20} className="mt-1 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 space-y-2">
+              <h2 className="font-bold">{t("backup.partialTitle")}</h2>
+              <p>{t("backup.partialScope")}</p>
+              <p>{t("backup.sensitiveFile")}</p>
+              <p className="font-semibold">{t("backup.checkNotRestore")}</p>
+            </div>
+          </aside>
+          <div className="mt-4 space-y-3 rounded-xl border p-4">
+            <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={encrypt} disabled={busy} onChange={e=>{setEncrypt(e.target.checked);setPassword("");setConfirmPassword("");}}/>تشفير النسخة قبل تنزيلها</label>
+            {encrypt ? <>
+              <p className="text-xs leading-6 text-gray-600">كلمة المرور لا تُرسل إلى الخادم. احتفظ بها في مكان آمن؛ لا يمكن استرجاع النسخة المشفرة دونها.</p>
+              <label className="block text-sm"><span>كلمة مرور النسخة (12 حرفًا على الأقل)</span><input type="password" autoComplete="new-password" maxLength={1024} disabled={busy} value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 h-11 w-full rounded-lg border px-3"/></label>
+              <label className="block text-sm"><span>تأكيد كلمة مرور النسخة</span><input type="password" autoComplete="new-password" maxLength={1024} disabled={busy} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="mt-1 h-11 w-full rounded-lg border px-3"/></label>
+            </> : <p role="status" className="text-sm text-amber-800">سيُنزّل الملف دون تشفير. لا تشاركه مع غير المخولين.</p>}
+          </div>
           <Button
             className="mt-5 gap-2 bg-[#0B4738] text-white"
             onClick={createBackup}
-            disabled={busy}
+            disabled={busy || (encrypt && (password.length < 12 || password !== confirmPassword))}
           >
             {busy ? (
               <RefreshCw size={18} className="animate-spin" />
@@ -140,10 +180,12 @@ export default function SchoolBackups() {
             </div>
           </div>
 
+          <label className="mt-4 block text-sm"><span>كلمة مرور الملف المشفر (إن وجدت)</span><input type="password" autoComplete="off" maxLength={1024} disabled={checking} value={checkPassword} onChange={e=>setCheckPassword(e.target.value)} className="mt-1 h-11 w-full rounded-lg border px-3"/></label>
+          {fileError && <p role="alert" className="mt-2 text-sm text-red-700">تعذر فتح الملف أو فك تشفيره. تحقق من كلمة المرور وسلامة الملف.</p>}
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,.qosbackup"
             className="sr-only"
             onChange={event => void checkBackupFile(event.target.files?.[0] ?? null)}
           />
@@ -217,6 +259,11 @@ export default function SchoolBackups() {
                       <span dir="ltr">{dryRun.errors.length}</span>
                     </p>
                   </div>
+                  {(dryRun.errors.length > 0 || dryRun.warnings.length > 0) && (
+                    <ul className="mt-3 max-h-48 overflow-auto break-all rounded-lg border p-3 text-xs space-y-1" dir="ltr">
+                      {[...dryRun.errors, ...dryRun.warnings].map(code => <li key={code}>{code}</li>)}
+                    </ul>
+                  )}
                   {dryRun.checksumSha256 && (
                     <div className="mt-3">
                       <p className="text-xs font-semibold text-[#5B6D64]">
@@ -238,7 +285,7 @@ export default function SchoolBackups() {
 
         <section className="rounded-3xl border bg-white p-6 shadow-sm">
           <h2 className="font-bold text-[#173B2D]">{t("backup.history")}</h2>
-          {items.length === 0 ? (
+          {historyError ? <p role="alert" className="mt-4 text-sm text-red-700">تعذر تحميل سجل النسخ الاحتياطية.</p> : items.length === 0 ? (
             <p className="mt-4 text-sm text-[#697971]">{t("backup.empty")}</p>
           ) : (
             <div className="mt-4 space-y-2">

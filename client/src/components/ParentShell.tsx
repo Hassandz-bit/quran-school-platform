@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Award, Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import { isPaperWebAvailable } from "@/lib/paper-web-only";
-import { useLocation } from "wouter";
+import { useLocation,useSearch } from "wouter";
+import { useOverlayHistory } from "@/hooks/useNavigationHistory";
+import { readNavigationTab,navigationTabPath } from "@/lib/navigation-history";
 import PreferencesDialog from "@/components/PreferencesDialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
@@ -14,7 +16,6 @@ import PortalHeading from "./PortalHeading";
 import {getParentWindowLabel,parentSectionLabels} from "@/lib/portal-heading";
 import { ParentNavigationContext, type ParentSection } from "./ParentNavigationContext";
 
-const SECTION_KEY = "quranos:parent-section";
 const STUDENT_KEY = "quranos:parent-student";
 const SIDEBAR_KEY = "quranos:parent-sidebar-expanded";
 const sections = [
@@ -46,13 +47,12 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
   const { signOut, profile, user, school } = useAuth();
   const { direction, currency, locale, t } = useLocale();
-  const [section, setSectionState] = useState<ParentSection>(() => {
-    const stored = readStorage(sessionStorage, SECTION_KEY, "today");
-    return sections.find(item => item.id === stored)?.id ?? "today";
-  });
+  const search=useSearch();
+  const section=readNavigationTab<ParentSection>(search,sections.map(item=>item.id),"today");
   const [lastStudentId, setLastStudentId] = useState(() => readStorage(sessionStorage, STUDENT_KEY, ""));
   const [expanded, setExpanded] = useState(() => readStorage(localStorage, SIDEBAR_KEY, "true") !== "false");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useOverlayHistory(drawerOpen,()=>setDrawerOpen(false));
   const [isSigningOut, setIsSigningOut] = useState(false);
   const alerts=usePortalNotifications(user?.id,undefined,"guardian",location);
   const unreadCount=alerts.unreadCount;
@@ -105,8 +105,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   }, [drawerOpen]);
 
   const setSection = (next: ParentSection) => {
-    setSectionState(next);
-    writeStorage(sessionStorage, SECTION_KEY, next);
+    if(currentStudentId&&section!==next)setLocation(navigationTabPath(location,window.location.search,next,window.location.hash));
   };
   const toggleExpanded = () => {
     setExpanded(value => {
@@ -119,12 +118,11 @@ export default function ParentShell({ children }: { children: ReactNode }) {
     setLocation(path);
   };
   const openSection = (next: ParentSection) => {
-    setSection(next);
     setDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: "auto" });
     if (selectedStudentId && currentStudentId !== selectedStudentId) {
-      setLocation(`/parent/students/${encodeURIComponent(selectedStudentId)}`);
-    }
+      setLocation(navigationTabPath(`/parent/students/${encodeURIComponent(selectedStudentId)}`,"",next));
+    } else setSection(next);
   };
   const handleSignOut = async () => {
     setIsSigningOut(true);
