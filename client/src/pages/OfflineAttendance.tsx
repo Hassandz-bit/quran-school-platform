@@ -12,6 +12,7 @@ import {
 } from "@/lib/attendance-offline";
 import type { AttendanceDraftRow, AttendanceScope } from "@/lib/attendance";
 import { listTeacherMemorizationDrafts } from "@/lib/teacher-offline";
+import OfflineSyncSummary from "@/components/OfflineSyncSummary";
 
 const statusLabels: Record<string, string> = {
   present: "حاضر",
@@ -46,6 +47,12 @@ function sameRoster(
 }
 
 export default function OfflineAttendance() {
+  const { user, school, activeRoleCodes, authorizationLoading } = useAuth();
+  const schoolId = !authorizationLoading && activeRoleCodes.includes("teacher") ? school?.id ?? "" : "";
+  return <OfflineAttendanceContent key={JSON.stringify([user?.id, schoolId])} schoolId={schoolId} />;
+}
+
+function OfflineAttendanceContent({ schoolId }: { schoolId: string }) {
   const { user, loading } = useAuth();
   const { locale } = useLocale();
   const dateLocale = locale === "ar" ? "ar-DZ-u-nu-latn" : "en-GB";
@@ -57,7 +64,7 @@ export default function OfflineAttendance() {
   useEffect(() => {
     let active = true;
     if (loading) return;
-    if (!user?.id) {
+    if (!user?.id || !schoolId) {
       setItems([]);
       setBusy(false);
       return;
@@ -67,7 +74,7 @@ export default function OfflineAttendance() {
     setError(null);
     void (async () => {
       try {
-        const snapshots = await listOfflineAttendanceRosters(user.id);
+        const snapshots = (await listOfflineAttendanceRosters(user.id)).filter(item => item.schoolId === schoolId);
         const nextItems = await Promise.all(snapshots.map(async snapshot => {
           const scopeSnapshot = await getOfflineAttendanceScope(user.id, snapshot.schoolId).catch(() => null);
           const schoolScope = scopeSnapshot?.scope as AttendanceScope | undefined;
@@ -105,28 +112,28 @@ export default function OfflineAttendance() {
     return () => {
       active = false;
     };
-  }, [loading, user?.id]);
+  }, [loading, user?.id, schoolId]);
 
   useEffect(() => {
-    if (loading || !user?.id) {
+    if (loading || !user?.id || !schoolId) {
       setMemorizationDraftCount(0);
       return;
     }
     let active = true;
     void listTeacherMemorizationDrafts(user.id)
-      .then(drafts => { if (active) setMemorizationDraftCount(drafts.length); })
+      .then(drafts => { if (active) setMemorizationDraftCount(drafts.filter(draft => draft.schoolId === schoolId).length); })
       .catch(() => { if (active) setMemorizationDraftCount(0); });
     return () => { active = false; };
-  }, [loading, user?.id]);
+  }, [loading, user?.id, schoolId]);
 
   useEffect(() => {
-    if (busy || !user?.id || items.some(item => item.hasPendingDraft)) return;
+    if (busy || !user?.id || !schoolId || items.some(item => item.hasPendingDraft)) return;
     let active = true;
     const resumeMemorizationSync = async () => {
       if (!navigator.onLine) return;
       const drafts = await listTeacherMemorizationDrafts(user.id).catch(() => []);
       const hasQueuedMemorization = drafts.some(draft =>
-        draft.state === "pending" || draft.state === "syncing"
+        draft.schoolId === schoolId && (draft.state === "pending" || draft.state === "syncing")
       );
       if (active && hasQueuedMemorization) {
         window.location.assign("/memorization");
@@ -138,10 +145,10 @@ export default function OfflineAttendance() {
       active = false;
       window.removeEventListener("online", resumeMemorizationSync);
     };
-  }, [busy, user?.id, items]);
+  }, [busy, user?.id, schoolId, items]);
 
   useEffect(() => {
-    if (!items.some(item => item.hasPendingDraft)) return;
+    if (!schoolId || !items.some(item => item.hasPendingDraft && !item.draftNeedsReview && (item.draftSyncState === "pending" || item.draftSyncState === "syncing"))) return;
     const resumeSyncWhenOnline = () => {
       window.location.assign("/attendance");
     };
@@ -151,7 +158,7 @@ export default function OfflineAttendance() {
     }
     window.addEventListener("online", resumeSyncWhenOnline);
     return () => window.removeEventListener("online", resumeSyncWhenOnline);
-  }, [items]);
+  }, [items, schoolId]);
 
   return (
     <main dir="rtl" className="min-h-screen bg-[#F7F8F3] px-4 py-6 text-[#173B2D] md:px-8">
@@ -171,11 +178,13 @@ export default function OfflineAttendance() {
           <p>هذه البيانات مخزنة على الجهاز ولا يشفّرها هذا الوضع؛ استخدم جهازًا موثوقًا.</p>
         </section>
 
+        {user?.id && schoolId && <OfflineSyncSummary userId={user.id} schoolId={schoolId} />}
+
         {busy ? (
           <div className="rounded-xl bg-white p-8 text-center text-sm text-gray-600">جارٍ استرجاع البيانات المحلية...</div>
         ) : error ? (
           <div role="alert" className="rounded-xl border border-red-200 bg-white p-6 text-red-700">{error}</div>
-        ) : !user?.id ? (
+        ) : !user?.id || !schoolId ? (
           <div className="rounded-xl border bg-white p-6 text-center">
             <h2 className="font-bold">يلزم وجود جلسة محفوظة</h2>
             <p className="mt-2 text-sm leading-7 text-gray-600">لا توجد جلسة مستخدم محلية يمكن ربط البيانات المحفوظة بها. اتصل بالإنترنت وسجّل الدخول مجددًا.</p>

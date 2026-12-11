@@ -347,3 +347,9 @@ export async function clearOfflineAttendanceForUser(userId: string): Promise<voi
     database.close();
   }
 }
+
+/** Read all local drafts for this user, including drafts whose roster snapshot is missing. */
+export async function listOfflineAttendanceDrafts(userId: string): Promise<StoredAttendanceDraft[]> {
+  if (!userId) return [];
+  return withDraftStore<StoredAttendanceDraft[]>("readonly", store => store.index("userId").getAll(userId));
+}

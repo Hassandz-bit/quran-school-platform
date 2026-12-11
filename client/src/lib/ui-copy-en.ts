@@ -2894,4 +2894,10 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "تفعيل إشعارات الجهاز": "Enable device notifications",
   "اختبار صوت الجهاز": "Test device sound",
   "صوت إشعارات الجهاز": "Device notification sound",
+  "مركز المزامنة المحلية": "Local sync center",
+  "العدادات تخص حسابك ومدرستك على هذا الجهاز فقط، ولا تؤكد وصول البيانات إلى الخادم.": "These counts only cover your account and school on this device; they do not confirm server receipt.",
+  "تعذر قراءة حالة المزامنة؛ لا يمكن تأكيد عدد المسودات.": "Sync status could not be read; draft counts cannot be confirmed.",
+  "مسودات الحضور": "Attendance drafts",
+  "مسودات الحفظ والمراجعة": "Memorization and revision drafts",
+  "مسودات غير مرسلة": "Unsubmitted drafts",
 };
