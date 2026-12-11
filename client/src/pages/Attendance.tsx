@@ -2,6 +2,7 @@ import { isAcademicSyncConflict, isAcademicSyncNetworkFailure } from "@/lib/acad
 import TeacherSessionReturn from "@/components/TeacherSessionReturn";
 import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
 import {useRegularAcademicWriteAccess} from "@/hooks/useRegularAcademicWriteAccess";
+import {isRegularTeacherOfflineEligible} from "@/lib/regular-academic-access";
 import WhatsAppSessionReports from "@/components/WhatsAppSessionReports";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -437,7 +438,7 @@ export default function Attendance() {
   const summary = useMemo(() => summarizeAttendance(rows), [rows]);
   const allStudentsHaveStatus =
     rows.length > 0 && rows.every(row => row.status !== null);
-  const teacherOfflineEligible=!isSchoolAdmin&&activeRoleCodes?.includes("teacher")&&activeRoleCodes.every(r=>r==="teacher"||r==="guardian");
+  const teacherOfflineEligible=isRegularTeacherOfflineEligible(isSchoolAdmin,activeRoleCodes);
   const canManageSelectedClass = useRegularAcademicWriteAccess({userId:user?.id,schoolId:school?.id,branchId,classId,date:sessionDate,action:"attendance",classCanManage:selectedClass?.canManage===true,teacherOfflineEligible:Boolean(teacherOfflineEligible)});
 
   const handleBranchChange = (nextBranchId: string) => {

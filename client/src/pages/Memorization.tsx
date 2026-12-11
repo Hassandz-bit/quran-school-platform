@@ -2,6 +2,7 @@ import { isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
 import TeacherSessionReturn from "@/components/TeacherSessionReturn";
 import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
 import {useRegularAcademicWriteAccess} from "@/hooks/useRegularAcademicWriteAccess";
+import {isRegularTeacherOfflineEligible} from "@/lib/regular-academic-access";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
@@ -367,7 +368,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
     () => getSurahByNumber(draft.surahNumber),
     [draft.surahNumber]
   );
-  const teacherOfflineEligible=!isSchoolAdmin&&activeRoleCodes?.includes("teacher")&&activeRoleCodes.every(r=>r==="teacher"||r==="guardian");
+  const teacherOfflineEligible=isRegularTeacherOfflineEligible(isSchoolAdmin,activeRoleCodes);
   const regularWriteAccess=useRegularAcademicWriteAccess({userId:user?.id??session?.user.id,schoolId:school?.id,branchId,classId,date:recordDate,action:"memorization",classCanManage:selectedClass?.canManage===true,teacherOfflineEligible:Boolean(teacherOfflineEligible)});
   const canManageSelectedClass = regularWriteAccess && currentTeacherId !== null;
   const showGroupEntry =

@@ -23,8 +23,9 @@ test("substitute UI uses scoped server APIs and is online only",()=>{
 test("ordinary entry checks date-specific own-teacher rights; offline never grants an administrator access",()=>{
  assert.match(hook,/get_my_regular_academic_write_access/);
  assert.match(hook,/target_session_date:date/);
- assert.match(hook,/!navigator\.onLine&&teacherOfflineEligible/);
+ assert.match(hook,/!navigator\.onLine&&transient&&offlineAllowed\(\)/);
+ assert.match(hook,/decisions\.current\.set\(decisionKey,false\)/);
  for(const path of ["client/src/pages/Attendance.tsx","client/src/pages/Memorization.tsx"]){
- const src=read(path);assert.match(src,/useRegularAcademicWriteAccess/);assert.match(src,/!isSchoolAdmin&&activeRoleCodes\.includes\("teacher"\)/);
+ const src=read(path);assert.match(src,/useRegularAcademicWriteAccess/);assert.match(src,/isRegularTeacherOfflineEligible\(isSchoolAdmin,activeRoleCodes\)/);
  }
 });

@@ -22,5 +22,6 @@ test("UI requires dependency check, reason and exact successful result",()=>{
  assert.match(ui,/preview.blockers.length!==0/);
  assert.match(ui,/!reason.trim\(\)/);
  assert.match(ui,/data!==true/);
+ assert.match(ui,/!navigator\.onLine\|\|saving\.current\|\|busy/);
  assert.match(ui,/Capacitor.isNativePlatform\(\)/);
 });

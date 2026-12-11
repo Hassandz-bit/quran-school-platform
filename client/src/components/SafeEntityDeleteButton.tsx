@@ -34,7 +34,7 @@ export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDe
  useEffect(()=>{generation.current++;setOpen(false);setPreview(null);setReason("");setBusy(false);setError("");saving.current=false;return()=>{generation.current++;};},[scopeKey]);
  const args={target_school_id:schoolId,target_kind:kind,target_id:entityId};
  const check=async()=>{
-  if(saving.current)return;
+  if(saving.current||!navigator.onLine)return;
   const token=++generation.current;
   setOpen(true);setPreview(null);setReason("");setError("");setBusy(true);
   try{
@@ -47,7 +47,7 @@ export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDe
   }finally{if(token===generation.current)setBusy(false);}
  };
  const confirm=async()=>{
-  if(saving.current||busy||!preview?.canDelete||preview.blockers.length!==0||!reason.trim()||reason.trim().length>500)return;
+  if(!navigator.onLine||saving.current||busy||!preview?.canDelete||preview.blockers.length!==0||!reason.trim()||reason.trim().length>500)return;
   saving.current=true;setBusy(true);setError("");
   const token=generation.current;
   try{
@@ -63,7 +63,7 @@ export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDe
  if(Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="web")return null;
  return <>
   <Button type="button" variant="outline" size="sm" className="text-red-700 border-red-200" aria-label={(ar?"حذف ":"Delete ")+name}
-   onClick={e=>{e.stopPropagation();void check();}} onKeyDown={e=>e.stopPropagation()}>
+   disabled={!navigator.onLine} onClick={e=>{e.stopPropagation();void check();}} onKeyDown={e=>e.stopPropagation()}>
    <Trash2 size={14}/>{ar?"حذف":"Delete"}
   </Button>
   <Dialog open={open} onOpenChange={next=>{if(saving.current)return;if(!next){generation.current++;setBusy(false);}setOpen(next);}}>
@@ -79,7 +79,7 @@ export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDe
     </label>}
     <div className="flex flex-wrap justify-end gap-2">
      <Button type="button" variant="outline" disabled={saving.current} onClick={()=>{generation.current++;setOpen(false);setBusy(false);}}>{ar?"إلغاء":"Cancel"}</Button>
-     {preview?.canDelete&&<Button type="button" variant="destructive" disabled={busy||!reason.trim()} onClick={()=>void confirm()}>{ar?"تأكيد الحذف النهائي":"Confirm permanent deletion"}</Button>}
+     {preview?.canDelete&&<Button type="button" variant="destructive" disabled={busy||!navigator.onLine||!reason.trim()} onClick={()=>void confirm()}>{ar?"تأكيد الحذف النهائي":"Confirm permanent deletion"}</Button>}
     </div>
    </DialogContent>
   </Dialog>
