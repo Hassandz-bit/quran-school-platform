@@ -1,3 +1,5 @@
+import TeacherSessionReturn from "@/components/TeacherSessionReturn";
+import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
 import WhatsAppSessionReports from "@/components/WhatsAppSessionReports";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -139,7 +141,7 @@ export default function Attendance() {
   const [scopeError, setScopeError] = useState<string | null>(null);
   const [branchId, setBranchId] = useState("");
   const [classId, setClassId] = useState("");
-  const [sessionDate, setSessionDate] = useState(getTodayInputValue);
+  const [sessionDate, setSessionDate] = useState(() => sessionDateFromSearch(window.location.search, getTodayInputValue()));
   const [rows, setRows] = useState<AttendanceDraftRow[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
@@ -168,15 +170,16 @@ export default function Attendance() {
         void saveOfflineAttendanceScope(user.id, school.id, nextScope).catch(() => undefined);
       }
 
-      const params = new URLSearchParams(window.location.search);
-      const requestedClass = nextScope.classes.find(item =>
-        item.id === params.get("classId") && item.branchId === params.get("branchId")
-      );
-      const firstClass = requestedClass ?? nextScope.classes[0];
+      const firstClass = selectSessionClass(nextScope.classes, window.location.search);
+      if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+        setBranchId(""); setClassId("");
+        setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+        return;
+      }
       const firstBranchId =
         firstClass?.branchId ?? nextScope.branches[0]?.id ?? "";
       const firstClassId =
-        nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
+        firstClass?.id ?? nextScope.classes.find(item => item.branchId === firstBranchId)?.id ??
         "";
 
       setBranchId(firstBranchId);
@@ -192,14 +195,15 @@ export default function Attendance() {
       if (cached) {
         setScope(cached.scope);
         setOfflineSnapshotAt(cached.savedAt);
-        const params = new URLSearchParams(window.location.search);
-        const requestedClass = cached.scope.classes.find(item =>
-          item.id === params.get("classId") && item.branchId === params.get("branchId")
-        );
-        const firstClass = requestedClass ?? cached.scope.classes[0];
+        const firstClass = selectSessionClass(cached.scope.classes, window.location.search);
+        if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+          setBranchId(""); setClassId("");
+          setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+          return;
+        }
         const firstBranchId = firstClass?.branchId ?? cached.scope.branches[0]?.id ?? "";
         const firstClassId =
-          cached.scope.classes.find(item => item.branchId === firstBranchId)?.id ?? "";
+          firstClass?.id ?? cached.scope.classes.find(item => item.branchId === firstBranchId)?.id ?? "";
         setBranchId(firstBranchId);
         setClassId(firstClassId);
         setScopeError(null);
@@ -724,6 +728,7 @@ export default function Attendance() {
 
       <div className="mx-auto max-w-5xl space-y-4 px-4 py-5 md:px-6">
         <Card className="border border-gray-100 p-4 shadow-sm">
+          <TeacherSessionReturn branchId={branchId} classId={classId} date={sessionDate} disabled={dirty || saving}/>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="space-y-2">
               <span className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">

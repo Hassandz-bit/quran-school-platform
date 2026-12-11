@@ -1,3 +1,5 @@
+import TeacherSessionReturn from "@/components/TeacherSessionReturn";
+import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
@@ -214,7 +216,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       ? "group"
       : "individual"
   );
-  const [recordDate, setRecordDate] = useState(getTodayInputValue);
+  const [recordDate, setRecordDate] = useState(() => sessionDateFromSearch(window.location.search, getTodayInputValue()));
   const [workspace, setWorkspace] = useState<MemorizationWorkspace | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
@@ -274,11 +276,12 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       if (user?.id) {
         void saveTeacherMemorizationScope(user.id, school.id, nextScope).catch(() => undefined);
       }
-      const params = new URLSearchParams(window.location.search);
-      const requestedClass = nextScope.classes.find(item =>
-        item.id === params.get("classId") && item.branchId === params.get("branchId")
-      );
-      const firstClass = requestedClass ?? nextScope.classes[0];
+      const firstClass = selectSessionClass(nextScope.classes, window.location.search);
+      if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+        setBranchId(""); setClassId("");
+        setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+        return;
+      }
       const firstBranchId =
         firstClass?.branchId ?? nextScope.branches[0]?.id ?? "";
       const firstClassId =
@@ -296,11 +299,12 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       if (cached) {
         setScope(cached.payload);
         setManagerScope(emptyManagerScope);
-        const params = new URLSearchParams(window.location.search);
-        const requestedClass = cached.payload.classes.find(item =>
-          item.id === params.get("classId") && item.branchId === params.get("branchId")
-        );
-        const firstClass = requestedClass ?? cached.payload.classes[0];
+        const firstClass = selectSessionClass(cached.payload.classes, window.location.search);
+        if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
+          setBranchId(""); setClassId("");
+          setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
+          return;
+        }
         const firstBranchId = firstClass?.branchId ?? cached.payload.branches[0]?.id ?? "";
         setBranchId(firstBranchId);
         setClassId(firstClass?.id ?? cached.payload.classes.find(item => item.branchId === firstBranchId)?.id ?? "");
@@ -973,6 +977,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
             </div>
           </div>
 
+          <TeacherSessionReturn branchId={branchId} classId={classId} date={recordDate} disabled={dirty || saving}/>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="space-y-2">
               <span className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">
