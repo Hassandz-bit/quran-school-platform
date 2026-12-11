@@ -2894,4 +2894,12 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "تفعيل إشعارات الجهاز": "Enable device notifications",
   "اختبار صوت الجهاز": "Test device sound",
   "صوت إشعارات الجهاز": "Device notification sound",
+  "إدارة الأولياء": "Manage guardians",
+  "ربط الأولياء بملفات الطلاب": "Link guardians to student records",
+  "النسخ الاحتياطي": "Backups",
+  "تصدير البيانات والتحقق من النسخ": "Export data and verify backups",
+  "التسجيل والأولياء": "Enrollment and guardians",
+  "تنظيم المدرسة": "School organization",
+  "المتابعة التعليمية": "Learning follow-up",
+  "المالية وحماية البيانات": "Finance and data protection",
 };

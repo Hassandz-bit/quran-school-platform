@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Archive,
   BookOpen,
   BookOpenCheck,
   CalendarDays,
@@ -45,6 +46,11 @@ const DASHBOARD_DATE_FORMATTER = new Intl.DateTimeFormat(
 );
 
 export default function Dashboard() {
+  const {school, user} = useAuth();
+  return <DashboardContent key={JSON.stringify([user?.id,school?.id])}/>;
+}
+
+function DashboardContent() {
   const [, setLocation] = useLocation();
   const { school, profile, activeRoleCodes, isSchoolAdmin } = useAuth();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
@@ -90,6 +96,7 @@ export default function Dashboard() {
     ...(canUseLearning
       ? [
           {
+            group: "learning",
             label: "تسجيل الحضور",
             description: "إدارة حضور طلاب الحلقة اليوم",
             icon: CalendarDays,
@@ -97,6 +104,7 @@ export default function Dashboard() {
             tone: "green" as const,
           },
           {
+            group: "learning",
             label: "متابعة الحفظ",
             description: "تسجيل إنجاز الطالب ومراجعته",
             icon: BookOpenCheck,
@@ -108,6 +116,7 @@ export default function Dashboard() {
     ...(canRegisterStudents
       ? [
           {
+            group: "registration",
             label: "إضافة طالب",
             description: "تسجيل طالب جديد في المدرسة",
             icon: Plus,
@@ -119,6 +128,7 @@ export default function Dashboard() {
     ...(canManageSchool
       ? [
           {
+            group: "organization",
             label: "إنشاء حلقة",
             description: "إضافة حلقة أو مجموعة تعليمية",
             icon: BookOpen,
@@ -126,6 +136,7 @@ export default function Dashboard() {
             tone: "amber" as const,
           },
           {
+            group: "organization",
             label: "إضافة معلم",
             description: "إدراج معلم في دليل المدرسة",
             icon: GraduationCap,
@@ -137,6 +148,7 @@ export default function Dashboard() {
     ...(canUseFinance
       ? [
           {
+            group: "management",
             label: "إجراء مالي",
             description: "تسجيل دفعة أو مراجعة الحسابات",
             icon: Landmark,
@@ -145,7 +157,17 @@ export default function Dashboard() {
           },
         ]
       : []),
-  ].slice(0, 4);
+    ...(canManageSchool ? [
+      {group:"registration",label:"إدارة الأولياء",description:"ربط الأولياء بملفات الطلاب",icon:Users,path:"/guardians",tone:"blue" as const},
+      {group:"management",label:"النسخ الاحتياطي",description:"تصدير البيانات والتحقق من النسخ",icon:Archive,path:"/backups",tone:"amber" as const},
+    ] : []),
+  ];
+  const actionGroups = [
+    {id:"registration",label:"التسجيل والأولياء"},
+    {id:"organization",label:"تنظيم المدرسة"},
+    {id:"learning",label:"المتابعة التعليمية"},
+    {id:"management",label:"المالية وحماية البيانات"},
+  ];
 
   const branchNames = useMemo(
     () => new Map(dashboardData?.branches.map(branch => [branch.id, branch.name])),
@@ -187,6 +209,24 @@ export default function Dashboard() {
         </div>
       </section>
 
+
+      {quickActions.length > 0 && (
+        <section className="space-y-4">
+          <SectionHeader title="إجراءات سريعة" description="اختصارات تناسب صلاحياتك." />
+          {actionGroups.map(group => {
+            const actions = quickActions.filter(action => action.group === group.id);
+            if (!actions.length) return null;
+            return <div key={group.id} className="space-y-2">
+              <h3 className="text-sm font-extrabold text-[#173B2D]">{group.label}</h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {actions.map(({group: _group, ...action}) => (
+                  <QuickActionCard key={action.path} {...action} onClick={() => setLocation(action.path)} />
+                ))}
+              </div>
+            </div>;
+          })}
+        </section>
+      )}
 
       {isLoading ? (
         <section
@@ -236,22 +276,7 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {quickActions.length > 0 && (
-            <section>
-              <SectionHeader title="إجراءات سريعة" description="اختصارات تناسب صلاحياتك." />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {quickActions.map(action => (
-                  <QuickActionCard
-                    key={action.path}
-                    {...action}
-                    onClick={() => setLocation(action.path)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(19rem,0.75fr)]">
+          <section>
             <div className="rounded-3xl border border-[#E5EDE7] bg-white p-4 shadow-[0_1px_2px_rgba(23,59,45,0.04)] sm:p-5">
               <SectionHeader
                 title="الحلقات النشطة"
@@ -289,52 +314,19 @@ export default function Dashboard() {
                           {branchNames.get(classItem.branch_id) ?? "فرع غير محدد"}
                         </p>
                       </div>
-                      <span className="w-fit shrink-0 rounded-full bg-[#EEF6F0] px-3 py-1 text-xs font-bold text-[#2F6E46]">
-                        {getDashboardScheduleLabel(classItem.schedule_label)}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="w-fit shrink-0 rounded-full bg-[#EEF6F0] px-3 py-1 text-xs font-bold text-[#2F6E46]">
+                          {getDashboardScheduleLabel(classItem.schedule_label)}
+                        </span>
+                        {canManageSchool && <Button type="button" variant="outline" size="sm" onClick={() => setLocation("/classes/" + encodeURIComponent(classItem.id))}>تفاصيل الحلقة</Button>}
+                      </div>
                     </article>
                   ))}
                 </div>
               )}
             </div>
 
-            <aside className="rounded-3xl border border-[#E5EDE7] bg-white p-4 shadow-[0_1px_2px_rgba(23,59,45,0.04)] sm:p-5">
-              <SectionHeader title="البدء السريع" description="انتقل مباشرة إلى وحدة عملك." />
-              <div className="space-y-2">
-                {[
-                  ...(canUseLearning
-                    ? [
-                        { label: "الحضور والغياب", path: "/attendance", icon: CalendarDays },
-                        { label: "الحفظ والمراجعة", path: "/memorization", icon: BookOpenCheck },
-                      ]
-                    : []),
-                  ...(canUseFinance
-                    ? [{ label: "المالية", path: "/finance", icon: Landmark }]
-                    : []),
-                ].map(item => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.path}
-                      type="button"
-                      onClick={() => setLocation(item.path)}
-                      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-right text-sm font-bold text-[#244E3B] transition hover:bg-[#F0F6F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F855A]"
-                    >
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#EEF6F0] text-[#17663B]">
-                        <Icon size={18} aria-hidden="true" />
-                      </span>
-                      {item.label}
-                    </button>
-                  );
-                })}
-                {!canUseLearning && !canUseFinance && (
-                  <EmptyState
-                    title="لا توجد اختصارات إضافية"
-                    description="استخدم قائمة المزيد للوصول إلى الوحدات المتاحة لك."
-                  />
-                )}
-              </div>
-            </aside>
+
           </section>
         </>
       )}
