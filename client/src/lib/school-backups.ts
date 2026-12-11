@@ -1,3 +1,4 @@
+import { encryptBackupText, serializeBackupResponse } from "@/lib/backup-encryption";
 import { getSupabaseClient } from "@/lib/supabase";
 
 export const SCHOOL_BACKUP_FORMAT_VERSION = 1;
@@ -40,6 +41,7 @@ function makeBackupFileName(schoolSlug: string) {
 export async function createAndDownloadSchoolBackup(input: {
   schoolId: string;
   schoolSlug: string;
+  password?: string;
 }): Promise<void> {
   const { data, error } = await getSupabaseClient().functions.invoke(
     "create-school-backup",
@@ -48,12 +50,13 @@ export async function createAndDownloadSchoolBackup(input: {
 
   if (error || !data) throw error ?? new Error("backup_empty_response");
 
-  const text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
-  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+  const text = serializeBackupResponse(data);
+  const encrypted = input.password ? await encryptBackupText(text, input.password) : null;
+  const blob = encrypted ? new Blob([encrypted], {type:"application/octet-stream"}) : new Blob([text], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = makeBackupFileName(input.schoolSlug);
+  anchor.download = makeBackupFileName(input.schoolSlug).replace(/\.json$/, encrypted ? ".qosbackup" : ".json");
   anchor.rel = "noopener";
   document.body.appendChild(anchor);
   anchor.click();

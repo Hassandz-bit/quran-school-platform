@@ -2935,4 +2935,12 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "استئناف المزامنة عند الاتصال": "Resume synchronization when online",
   "لا توجد عملية جاهزة للإرسال أو تعذر قراءة المسودات. راجع مركز المزامنة.": "No operation is ready or drafts could not be read. Review the synchronization center.",
   "تعذر تأكيد عدد مسودات متابعة الحفظ.": "Unable to confirm the number of learning drafts.",
+  "تشفير النسخة قبل تنزيلها": "Encrypt the backup before downloading",
+  "كلمة المرور لا تُرسل إلى الخادم. احتفظ بها في مكان آمن؛ لا يمكن استرجاع النسخة المشفرة دونها.": "The password is not sent to the server. Keep it safe; the encrypted backup cannot be recovered without it.",
+  "كلمة مرور النسخة (12 حرفًا على الأقل)": "Backup password (at least 12 characters)",
+  "تأكيد كلمة مرور النسخة": "Confirm backup password",
+  "سيُنزّل الملف دون تشفير. لا تشاركه مع غير المخولين.": "The file will be downloaded unencrypted. Do not share it with unauthorized people.",
+  "كلمة مرور الملف المشفر (إن وجدت)": "Encrypted file password (if applicable)",
+  "تعذر فتح الملف أو فك تشفيره. تحقق من كلمة المرور وسلامة الملف.": "Cannot open or decrypt the file. Check the password and file integrity.",
+  "تعذر تحميل سجل النسخ الاحتياطية.": "Unable to load backup history.",
 };
