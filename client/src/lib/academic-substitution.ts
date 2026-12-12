@@ -25,8 +25,7 @@ function scopeArgs(scope: SubstitutionScope) {
   };
 }
 
-// This module remains unused by production pages until the server migration
-// and mutation guards have passed integration tests. UI probes are not authorization.
+// Server mutation guards authorize every call; UI probes are not authorization.
 export async function issueAcademicSubstitution(
   input: IssueSubstitutionInput,
   client: SupabaseClient = getSupabaseClient()
@@ -76,6 +75,10 @@ export async function hasActiveAcademicSubstitution(
 }
 
 const messages: Record<string, readonly [string, string]> = {
+  SUBSTITUTION_REQUIRED: ["انتهت صلاحية الاستخلاف أو تغيرت. احتفظ بالمدخلات للمراجعة.", "Substitution access ended or changed. Keep your entries for review."],
+  ACADEMIC_SUBSTITUTION_REQUIRED: ["لا تسمح الصلاحيات الحالية بحفظ هذه الحصة. احتفظ بالمدخلات للمراجعة.", "Current permissions do not allow saving this session. Keep your entries for review."],
+  ATTENDANCE_PERMISSION_REQUIRED: ["تغيرت صلاحية الحضور لهذه الحصة. احتفظ بالمدخلات للمراجعة.", "Attendance permission for this session changed. Keep your entries for review."],
+  SUBSTITUTION_EXISTING_RECORD: ["يوجد سجل لهذا المقطع؛ راجعه قبل إعادة الإرسال.", "A record already exists for this passage. Review it before retrying."],
   SUBSTITUTION_MANAGER_REQUIRED: ["لا تملك صلاحية اعتماد هذا التكليف أو إلغائه.", "You are not authorized to issue or revoke this assignment."],
   SUBSTITUTION_INVALID_INPUT: ["أكمل البيانات وحدد صلاحية واحدة على الأقل وسبب التكليف.", "Complete the details and select at least one permission and a reason."],
   SUBSTITUTION_CONFIRMED_ABSENCE_REQUIRED: ["يلزم إثبات غياب المعلم في التاريخ المحدد.", "A confirmed teacher absence is required for this date."],
@@ -96,7 +99,7 @@ export function getSubstitutionErrorMessage(error: unknown, locale: "ar" | "en" 
     (locale === "ar" ? "تعذر تنفيذ عملية الاستخلاف. تحقق من الصلاحيات والاتصال." : "The substitution operation could not be completed. Check permissions and connectivity.");
 }
 
-export type SubstitutionAbsence={id:string;teacherId:string;teacherName:string;classId:string;className:string;absenceKind:"day"|"session"};
+export type SubstitutionAbsence={id:string;teacherId:string;teacherName:string;classId:string;className:string;absenceKind:"day"|"session";startsAt:string|null;endsAt:string|null};
 export type SubstitutionCandidate={profileId:string;name:string;role:string};
 export type SubstitutionAssignment={id:string;className:string;teacherName:string;substituteName:string;startsAt:string;endsAt:string;allowAttendance:boolean;allowMemorization:boolean;status:string;reason:string};
 export type SubstitutionWorkspace={absences:SubstitutionAbsence[];candidates:SubstitutionCandidate[];assignments:SubstitutionAssignment[]};

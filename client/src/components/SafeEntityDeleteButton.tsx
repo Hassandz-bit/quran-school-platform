@@ -7,6 +7,7 @@ import { useLocale } from "@/contexts/LocaleContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { getSupabaseClient } from "@/lib/supabase";
 import { toast } from "sonner";
+import { useAcademicLifecycleAvailability } from "@/hooks/useAcademicLifecycleAvailability";
 
 type EntityKind = "student" | "teacher" | "class" | "branch";
 type Preview = { canDelete: boolean; blockers: string[]; name: string };
@@ -24,6 +25,8 @@ const blockers: Record<string,[string,string]> = {
 };
 export default function SafeEntityDeleteButton(props:Props) {
  const {user,school,isSchoolAdmin,activeRoleCodes,authorizationLoading,authorizationError}=useAuth();
+ const available=useAcademicLifecycleAvailability();
+ if(!available)return null;
  if(Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="web")return null;
  if(authorizationLoading||authorizationError||!user?.id||school?.id!==props.schoolId||(!isSchoolAdmin&&!activeRoleCodes?.includes("branch_manager")))return null;
  // A new actor/school/entity must always start with a new preview and confirmation.

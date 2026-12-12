@@ -1,6 +1,6 @@
 # Academic permissions and teacher substitution (QuranOS)
 
-Status: implemented review draft on current main; no production migration. Web workspace, ordinary academic capability checks, scoped substitute attendance/Quran APIs and isolated SQL tests are implemented. Do not release Android in this change.
+Status: versioned release candidate for issue #210. The current release gates, migration order, validation and operational rollback are in [ISSUE_210_RELEASE.md](ISSUE_210_RELEASE.md); that procedure supersedes the historical draft-only status below. Do not release Android in this change.
 
 ## Confirmed problem
 The original definition of public.can_access_attendance_class in supabase/013_attendance_module.sql grants non-teacher roles matching attendance permissions at their school or branch boundary without requiring teacher absence. Teacher access is additionally scoped to active class_teachers assignments. Audit current effective definitions and grants, including later migrations; memorization uses public.can_access_memorization_class from 014. 084 save_attendance_batch calls the attendance access helper. 094 staff attendance records teacher attendance by date/session; reuse compatible evidence, do not conflate student absence with teacher absence or payroll units.
@@ -34,6 +34,6 @@ Administration: Academic supervision read-only; dedicated Teacher absence and su
 
 - Isolated SQL suites pass (rolled back): issuance and revocation; paper imports; actual substitute writes; session-only absence, conflicting timetable, changed absence evidence and notifications; public RPC calls executed under the authenticated database role.
 - Session absence currently resolves an existing staff-attendance session label only if it uniquely matches an active teacher/class assignment; the grant stores the class UUID. Ambiguous labels are refused. This is not a general structured attendance schema migration.
-- Class/date transaction lock serializes issuance, revocation, attendance and Quran writes. Real simultaneous independent connection testing has not been performed. Schedule mutations outside these paths and native client compatibility require review.
+- Class/date transaction locks and row locks serialize issuance, revocation, attendance and Quran writes with authority/absence/schedule changes. The isolated lifecycle harness exercises simultaneous independent connections, authenticated browser workflows and the legacy RPC contract; see the release procedure for the exact gates.
 - Notices use separate assignment and revocation source keys and only authorized staff/teacher contexts, never guardian/student details. Real-device delivery is not tested.
-- Release blockers: concurrent two-connection tests; real browser/REST smoke test; offline conflict acceptance; native-client compatibility; review of legacy system/cleanup paths and historical corrections; final build and authorized production migration. Remain draft until these are closed.
+- Production activation and merge require the final build and isolated acceptance results for the final PR head, authorized migrations and metadata verification described in ISSUE_210_RELEASE.md. No real student/teacher deletion is an acceptance test.

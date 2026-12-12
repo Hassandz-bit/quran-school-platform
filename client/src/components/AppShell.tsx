@@ -1,5 +1,6 @@
 import { useOverlayHistory } from "@/hooks/useNavigationHistory";
 import { isPaperWebAvailable } from "@/lib/paper-web-only";
+import { useAcademicLifecycleAvailability } from "@/hooks/useAcademicLifecycleAvailability";
 import {
   ChevronLeft,
   ChevronRight,
@@ -170,6 +171,7 @@ function NavigationList({
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
+  const academicLifecycleAvailable = useAcademicLifecycleAvailability();
   const [location, setLocation] = useLocation();
   const {
     school,
@@ -325,7 +327,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         canViewRegistrations,
         canViewDocuments,
         enableExcellence: isPaperWebAvailable(),
-        enableSubstitutions: isPaperWebAvailable(),
+        enableSubstitutions: academicLifecycleAvailable,
         locale,
       }),
     [
@@ -335,6 +337,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       canViewDocuments,
       canViewMembers,
       canViewRegistrations,
+      academicLifecycleAvailable,
       isSchoolAdmin,
       locale,
     ]

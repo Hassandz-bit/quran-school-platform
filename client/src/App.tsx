@@ -183,7 +183,7 @@ function Router() {
     !navigator.onLine &&
     Boolean(user?.id) &&
     !loading;
-  const offlineAllowedPaths = ["/offline", "/attendance", "/memorization", "/login"];
+  const offlineAllowedPaths = ["/offline", "/attendance", "/memorization", "/academic-substitutions", "/login"];
   if (
     offlineSession &&
     typeof window !== "undefined" &&
@@ -448,7 +448,7 @@ function Router() {
           <FinanceRoute><Shell><FinancialReports /></Shell></FinanceRoute>
         </Route>
         <Route path="/academic-substitutions">
-          {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.some(r=>["teacher","branch_manager","academic_supervisor"].includes(r))) ? <AttendanceRoute><Shell><Suspense fallback={<AttendancePageFallback />}><AcademicSubstitutions key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></AttendanceRoute> : <Redirect to="/dashboard" />}
+          <AttendanceRoute>{isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.some(r=>["teacher","branch_manager","academic_supervisor"].includes(r))) ? <Shell><Suspense fallback={<AttendancePageFallback />}><AcademicSubstitutions key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell> : <Redirect to="/dashboard" />}</AttendanceRoute>
         </Route>
         <Route path="/paper-followup">
           {isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
