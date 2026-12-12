@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLocale } from "@/contexts/LocaleContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { getSupabaseClient } from "@/lib/supabase";
 import { toast } from "sonner";
 
@@ -21,7 +22,14 @@ const blockers: Record<string,[string,string]> = {
  STUDENT_PHOTO:["توجد صورة للتلميذ. أزل الصورة من ملفه أولًا.","Remove the student photo from their record first."],
  LINKED_RECORDS:["توجد سجلات أو عناصر مرتبطة. انقلها أو أرشف العنصر بدل فقدان السجلات.","Related records exist. Reassign them or archive the entity instead of losing history."],
 };
-export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDeleted}:Props) {
+export default function SafeEntityDeleteButton(props:Props) {
+ const {user,school,isSchoolAdmin,activeRoleCodes,authorizationLoading,authorizationError}=useAuth();
+ if(Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="web")return null;
+ if(authorizationLoading||authorizationError||!user?.id||school?.id!==props.schoolId||(!isSchoolAdmin&&!activeRoleCodes?.includes("branch_manager")))return null;
+ // A new actor/school/entity must always start with a new preview and confirmation.
+ return <ScopedDeleteButton key={JSON.stringify([user.id,props.schoolId,props.kind,props.entityId])} {...props}/>;
+}
+function ScopedDeleteButton({schoolId,kind,entityId,name,onDeleted}:Props) {
  const {locale}=useLocale(); const ar=locale==="ar";
  const [open,setOpen]=useState(false);
  const [preview,setPreview]=useState<Preview|null>(null);
@@ -30,8 +38,7 @@ export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDe
  const [error,setError]=useState("");
  const generation=useRef(0);
  const saving=useRef(false);
- const scopeKey=schoolId+":"+kind+":"+entityId;
- useEffect(()=>{generation.current++;setOpen(false);setPreview(null);setReason("");setBusy(false);setError("");saving.current=false;return()=>{generation.current++;};},[scopeKey]);
+ useEffect(()=>()=>{generation.current++;},[]);
  const args={target_school_id:schoolId,target_kind:kind,target_id:entityId};
  const check=async()=>{
   if(saving.current||!navigator.onLine)return;
@@ -59,8 +66,6 @@ export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDe
    if(token===generation.current){setPreview(null);setError(ar?"تعذر الحذف. قد تكون هناك سجلات مرتبطة حديثًا أو تغيرت الصلاحيات. حدّث القائمة وحاول مجددًا.":"Deletion was not confirmed. Related records or permissions may have changed. Refresh and try again.");}
   }finally{if(token===generation.current){saving.current=false;setBusy(false);}}
  };
- // No installed native Android/iOS controls.
- if(Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="web")return null;
  return <>
   <Button type="button" variant="outline" size="sm" className="text-red-700 border-red-200" aria-label={(ar?"حذف ":"Delete ")+name}
    disabled={!navigator.onLine} onClick={e=>{e.stopPropagation();void check();}} onKeyDown={e=>e.stopPropagation()}>
@@ -69,7 +74,7 @@ export default function SafeEntityDeleteButton({schoolId,kind,entityId,name,onDe
   <Dialog open={open} onOpenChange={next=>{if(saving.current)return;if(!next){generation.current++;setBusy(false);}setOpen(next);}}>
    <DialogContent onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
     <DialogHeader><DialogTitle>{ar?"حذف "+labels[kind][0]:"Delete "+labels[kind][1]}</DialogTitle>
-     <DialogDescription>{name} — {ar?"لا يمكن التراجع عن الحذف النهائي.":"Permanent deletion cannot be undone."}</DialogDescription>
+     <DialogDescription>{preview?.name||name} — {ar?"لا يمكن التراجع عن الحذف النهائي.":"Permanent deletion cannot be undone."}</DialogDescription>
     </DialogHeader>
     {busy&&<p role="status" className="text-sm">{ar?"جارٍ التحقق أو التنفيذ...":"Checking or processing..."}</p>}
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}

@@ -25,3 +25,10 @@ test("UI requires dependency check, reason and exact successful result",()=>{
  assert.match(ui,/!navigator\.onLine\|\|saving\.current\|\|busy/);
  assert.match(ui,/Capacitor.isNativePlatform\(\)/);
 });
+
+test("confirmation is isolated by authenticated actor, school and entity",()=>{
+ assert.match(ui,/school\?\.id!==props\.schoolId/);
+ assert.match(ui,/authorizationLoading\|\|authorizationError\|\|!user\?\.id/);
+ assert.match(ui,/key=\{JSON\.stringify\(\[user\.id,props\.schoolId,props\.kind,props\.entityId\]\)\}/);
+ assert.match(ui,/useEffect\(\(\)=>\(\)=>\{generation\.current\+\+;\},\[\]\)/);
+});

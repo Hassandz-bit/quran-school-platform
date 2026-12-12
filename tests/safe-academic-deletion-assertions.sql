@@ -45,11 +45,20 @@ begin
  if not denied then raise exception 'QA teacher delete';end if;
  perform set_config('request.jwt.claim.sub',adm::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',adm,'role','authenticated')::text,true);
+ -- Check an unused student first; a later historical reference must invalidate that successful preview.
+ v:=public.preview_academic_entity_deletion(sc,'student',empty_student);
+ if not (v->>'canDelete')::boolean then raise exception 'QA initial preview unexpectedly blocked';end if;
  -- A JSON roster reference is not a student FK; it must still block deletion.
  insert into excellence_private.paper_followup_sheets(school_id,branch_id,class_id,teacher_id,session_date,class_name,teacher_name,roster,page_number,page_total,issued_by)
  values(sc,branch_id,used_class,used_teacher,current_date,'Synthetic class','Synthetic teacher',jsonb_build_array(jsonb_build_object('id',empty_student,'name','Synthetic')),1,1,adm);
  v:=public.preview_academic_entity_deletion(sc,'student',empty_student);
  if (v->>'canDelete')::boolean or not (v->'blockers' @> '["HISTORICAL_REFERENCES"]'::jsonb) then raise exception 'QA historical roster protection';end if;
+ rejected:=false;
+ begin perform public.delete_unused_academic_entity(sc,'student',empty_student,'Synthetic stale preview'); exception when foreign_key_violation then rejected:=true;end;
+ if not rejected or not exists(select 1 from public.students where id=empty_student) or exists(select 1 from academic_lifecycle_private.deletion_audit where entity_id=empty_student) then raise exception 'QA stale preview was not safely rejected';end if;
+ rejected:=false;
+ begin perform public.delete_unused_academic_entity(sc,'class',empty_class,'   '); exception when invalid_parameter_value then rejected:=true;end;
+ if not rejected or not exists(select 1 from public.classes where id=empty_class) then raise exception 'QA empty reason not blocked';end if;
  -- Delete only the synthetic unused class and teacher, after successful preview.
  v:=public.preview_academic_entity_deletion(sc,'class',empty_class);
  if not (v->>'canDelete')::boolean then raise exception 'QA empty class blocked: %',v->'blockers';end if;
@@ -74,4 +83,4 @@ begin
  if audit_count<>4 then raise exception 'QA deletion audit';end if;
  if has_table_privilege('authenticated','public.branches','DELETE') or has_table_privilege('authenticated','public.branches','TRUNCATE') or has_function_privilege('anon','public.delete_unused_academic_entity(uuid,text,uuid,text)','EXECUTE') then raise exception 'QA browser bypass';end if;
 end $qa$;
-select 'Synthetic main branch, cross-tenant, teacher denial, FK protection, JSON roster protection, all four unused entity deletions and audit passed' as qa;
+select 'Synthetic main branch, cross-tenant, teacher denial, FK protection, JSON roster protection, stale-preview recheck, mandatory reason, all four unused entity deletions and audit passed' as qa;
