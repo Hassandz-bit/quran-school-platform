@@ -14,8 +14,8 @@ test("offline attendance route is reachable without the online authorization rou
   assert.doesNotMatch(app.slice(app.indexOf('<Route path="/offline">'), app.indexOf("</Route>", app.indexOf('<Route path="/offline">'))), /ProtectedRoute/);
 });
 
-test("offline navigation is restricted to the teacher's cached work modules", () => {
-  assert.match(app, /offlineAllowedPaths = \["\/offline", "\/attendance", "\/memorization", "\/login"\]/);
+test("offline navigation preserves cached work and an open substitution draft", () => {
+  assert.match(app, /offlineAllowedPaths = \["\/offline", "\/attendance", "\/memorization", "\/academic-substitutions", "\/login"\]/);
   assert.match(app, /offlineSession[\s\S]*?return <Redirect to="\/offline" \/>/);
 });
 

@@ -1,0 +1,13 @@
+import pg from 'pg';
+import {randomUUID} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
+const db=new pg.Client({host:'127.0.0.1',port:55432,user:'postgres',password:'local-synthetic-only',database:'quran_release'});await db.connect();
+const sc='10000000-0000-4000-8000-000000000001',br='20000000-0000-4000-8000-000000000001',adm='60000000-0000-4000-8000-000000000001',tch='60000000-0000-4000-8000-000000000003';
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[adm]);
+const cl=randomUUID(),t=randomUUID(),a=randomUUID(),st=randomUUID(),empty=randomUUID();
+await db.query("insert into classes(id,school_id,branch_id,name,code,status,study_days,start_time,end_time,created_by) values($1,$2,$3,'QA Browser Session',$4,'active',array['sunday','monday','tuesday','wednesday','thursday','friday','saturday'],'00:00','23:59',$5)",[cl,sc,br,'QB_'+cl.slice(0,8).toUpperCase(),adm]);
+await db.query("insert into teachers(id,school_id,branch_id,profile_id,first_name,last_name,gender,status,created_by) values($1,$2,$3,$4,'QA','Original Teacher','male','active',$5)",[t,sc,br,tch,adm]);
+await db.query("insert into class_teachers(school_id,branch_id,class_id,teacher_id,status) values($1,$2,$3,$4,'active')",[sc,br,cl,t]);
+for(const [id,c,last] of [[st,cl,'Browser Student'],[empty,null,'Unused Student']])await db.query("insert into students(id,school_id,branch_id,class_id,first_name,last_name,birth_date,gender,guardian_name,guardian_relation,guardian_phone,status,created_by,start_date) values($1,$2,$3,$4,'QA',$5,'2016-01-01','male','Synthetic','father','0550000000','active',$6,current_date)",[id,sc,br,c,last,adm]);
+await db.query("insert into staff_attendance_records(id,school_id,branch_id,payee_kind,teacher_id,attendance_date,unit_kind,units,status,recorded_by) values($1,$2,$3,'teacher',$4,(clock_timestamp() at time zone 'Africa/Algiers')::date,'day',0,'absent',$5)",[a,sc,br,t,adm]);
+writeFileSync(process.env.QOS_QA_FIXTURE??'work/academic-lifecycle/browser-fixture.json',JSON.stringify({sc,br,adm,tch,cl,t,a,st,empty}));await db.end();console.log('Synthetic browser fixture ready');
