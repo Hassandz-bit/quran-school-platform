@@ -1,3 +1,6 @@
+import { RecoveryPanel } from "@/components/RecoveryPanel";
+import { isV2 } from "@/lib/recovery-archive";
+import { verifyArchive } from "@/lib/recovery-cloud";
 import { decryptBackupBytes, isEncryptedBackup, MAX_ENCRYPTED_BACKUP_BYTES } from "@/lib/backup-encryption";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -94,8 +97,12 @@ function SchoolBackupsContent() {
     setDryRun(null);
     setFileError(false);
     try {
-      if (file.size > MAX_ENCRYPTED_BACKUP_BYTES) throw new Error("backup_size_limit");
       const prefix = new Uint8Array(await file.slice(0,8).arrayBuffer());
+      if (isV2(prefix)) {
+        setDryRun(await verifyArchive(file, school.id, checkPassword));
+        return;
+      }
+      if (file.size > MAX_ENCRYPTED_BACKUP_BYTES) throw new Error("backup_size_limit");
       const encryptedFile = isEncryptedBackup(prefix);
       const plain = encryptedFile ? new File([await decryptBackupBytes(new Uint8Array(await file.arrayBuffer()), checkPassword)], file.name, {type:"application/json"}) : file;
       const result = await dryRunSchoolBackupFile(plain, school.id);
@@ -131,6 +138,10 @@ function SchoolBackupsContent() {
           <p className="mt-2 text-sm leading-7 text-[#5B6D64]">
             {t("backup.subtitle")}
           </p>
+        </section>
+        {school?.id && <RecoveryPanel school={school.id} items={items} refresh={refresh} historyError={historyError}/>}
+        <details className="rounded-3xl border bg-white p-5">
+          <summary className="cursor-pointer font-semibold">{t("recovery.legacy")}</summary>
           <aside className="mt-4 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
             <ShieldAlert size={20} className="mt-1 shrink-0" aria-hidden="true" />
             <div className="min-w-0 space-y-2">
@@ -163,7 +174,7 @@ function SchoolBackupsContent() {
           <p className="mt-3 text-xs text-[#697971]">
             {t("backup.manualHelp")}
           </p>
-        </section>
+        </details>
 
         <section className="rounded-3xl border bg-white p-6 shadow-sm">
           <div className="flex items-start gap-3">
@@ -264,6 +275,7 @@ function SchoolBackupsContent() {
                       {[...dryRun.errors, ...dryRun.warnings].map(code => <li key={code}>{code}</li>)}
                     </ul>
                   )}
+                  {typeof dryRun.tableCounts.files === "number" && <p>{t("recovery.files")} {dryRun.tableCounts.files}</p>}
                   {dryRun.checksumSha256 && (
                     <div className="mt-3">
                       <p className="text-xs font-semibold text-[#5B6D64]">
@@ -284,12 +296,12 @@ function SchoolBackupsContent() {
         </section>
 
         <section className="rounded-3xl border bg-white p-6 shadow-sm">
-          <h2 className="font-bold text-[#173B2D]">{t("backup.history")}</h2>
-          {historyError ? <p role="alert" className="mt-4 text-sm text-red-700">تعذر تحميل سجل النسخ الاحتياطية.</p> : items.length === 0 ? (
+          <h2 className="font-bold text-[#173B2D]">{t("backup.history")} · V1</h2>
+          {historyError ? <p role="alert" className="mt-4 text-sm text-red-700">تعذر تحميل سجل النسخ الاحتياطية.</p> : !items.some(item=>item.format_version===1) ? (
             <p className="mt-4 text-sm text-[#697971]">{t("backup.empty")}</p>
           ) : (
             <div className="mt-4 space-y-2">
-              {items.map(item => (
+              {items.filter(item=>item.format_version===1).map(item => (
                 <div key={item.id} className="rounded-xl border p-3 text-sm">
                   <strong>
                     {item.status === "ready"
@@ -309,8 +321,7 @@ function SchoolBackupsContent() {
           )}
         </section>
 
-        <p className="text-sm text-[#697971]">{t("backup.cloudPending")}</p>
-        <p className="text-sm text-[#697971]">{t("backup.restoreLocked")}</p>
+        <p className="text-sm text-[#697971]">{t("recovery.review")}</p>
       </div>
     </main>
   );

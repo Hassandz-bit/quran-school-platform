@@ -1,3 +1,4 @@
+import { RecoveryRequests } from "@/components/RecoveryRequests";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { RefreshCw, Plus, CheckCircle2, XCircle, CreditCard, Settings2, ScrollText } from "lucide-react";
 import { toast } from "sonner";
@@ -440,6 +441,7 @@ export default function PlatformOwnerDashboard() {
         )}
       </section>
 
+      <RecoveryRequests key={user?.id}/>
       <section className={cardClass}>
         <div className="mb-4 flex items-center gap-2"><Plus className="text-[#17663B]" size={19}/><h2 className="font-extrabold text-[#173B2D]">إنشاء باقة سنوية</h2></div>
         <form onSubmit={createPlan} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">

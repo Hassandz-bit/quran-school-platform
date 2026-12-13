@@ -12,6 +12,8 @@ export type SchoolBackupSnapshot = {
   byte_size: number | null;
   record_counts: Record<string, number> | null;
   includes_documents: boolean;
+  format_version: number;
+  expires_at: string | null;
   failure_code: string | null;
   created_at: string;
   completed_at: string | null;
@@ -23,7 +25,7 @@ export async function listSchoolBackups(
   const { data, error } = await getSupabaseClient()
     .from("school_backup_snapshots")
     .select(
-      "id,school_id,backup_kind,status,checksum_sha256,byte_size,record_counts,includes_documents,failure_code,created_at,completed_at"
+      "id,school_id,backup_kind,status,format_version,expires_at,checksum_sha256,byte_size,record_counts,includes_documents,failure_code,created_at,completed_at"
     )
     .eq("school_id", schoolId)
     .order("created_at", { ascending: false })
