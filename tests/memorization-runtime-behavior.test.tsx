@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   updateCalls: 0,
   insertCalls: 0,
   recordCount: 1,
-  activeRoleCodes: ["school_admin"] as string[],
+  activeRoleCodes: ["teacher"] as string[],
+  regularWrite: true,
 }));
 
 const existingRecord = {
@@ -36,16 +37,18 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
     school: { id: "school-1", name: "مدرسة الاختبار" },
-    session: { user: { id: "profile-admin" } },
+    user: {id:"profile-teacher"},
+    session: { user: { id: "profile-teacher" } },
     membership: { id: "membership-1" },
-    roles: [{ id: "role-admin", code: "school_admin" }],
-    isSchoolAdmin: true,
+    roles: [{ id: "role-1", code: mocks.activeRoleCodes[0] }],
+    isSchoolAdmin: mocks.activeRoleCodes.includes("school_admin"),
     activeRoleCodes: mocks.activeRoleCodes,
     authorizationLoading: false,
     authorizationError: null,
     signOut: vi.fn().mockResolvedValue({ error: null }),
   }),
 }));
+vi.mock("@/hooks/useRegularAcademicWriteAccess",()=>({useRegularAcademicWriteAccess:()=>mocks.regularWrite}));
 vi.mock("@/lib/memorization-manager-scope", () => ({
   fetchMemorizationManagerScope: vi.fn().mockResolvedValue({ schoolWide: true, branchIds: [] }),
 }));
@@ -61,7 +64,7 @@ vi.mock("@/lib/memorization", async importOriginal => {
     }),
     fetchMemorizationWorkspace: vi.fn().mockResolvedValue({
       students: [{ id: "student-1", fullName: "طالب الاختبار" }],
-      teachers: [{ id: "teacher-1", profileId: null, fullName: "معلم الاختبار" }],
+      teachers: [{ id: "teacher-1", profileId: "profile-teacher", fullName: "معلم الاختبار" }],
     }),
     fetchStudentMemorizationRecords: (...args: unknown[]) => mocks.records(...args),
     fetchMemorizationAudit: vi.fn().mockResolvedValue([]),
@@ -80,6 +83,7 @@ describe("memorization edit runtime", () => {
     mocks.updateCalls = 0;
     mocks.insertCalls = 0;
     mocks.recordCount = 1;
+    mocks.activeRoleCodes=["teacher"];mocks.regularWrite=true;
     mocks.records.mockResolvedValue([existingRecord]);
     mocks.save.mockImplementation(async input => {
       const typed = input as { draft: { recordId: string | null; ayahEnd: number } };
@@ -94,6 +98,15 @@ describe("memorization edit runtime", () => {
     });
   });
 
+  test("administration without assigned teaching access sees records but cannot edit",async()=>{
+    mocks.activeRoleCodes=["school_admin"];mocks.regularWrite=false;
+    try {
+      render(<Memorization/>);
+      expect(await screen.findByText(/ملاحظة قائمة/)).toBeInTheDocument();
+      expect(screen.queryByRole("button",{name:"تعديل"})).not.toBeInTheDocument();
+      expect(screen.queryByRole("button",{name:"حفظ المتابعة"})).not.toBeInTheDocument();
+    } finally {mocks.activeRoleCodes=["teacher"];mocks.regularWrite=true;}
+  });
   test("clicking Edit then Save performs one update, no insert, and keeps edit mode", async () => {
     const user = userEvent.setup();
     render(<Memorization />);

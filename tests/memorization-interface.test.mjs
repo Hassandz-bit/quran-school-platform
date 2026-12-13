@@ -121,7 +121,7 @@ test("loads only active teachers assigned to the class through a scoped RPC", ()
   assert.match(page, /تم ربط السجل بحساب المعلم الحالي تلقائيًا/);
 });
 
-test("keeps teacher-only accounts scoped while managers use their exact branch assignment", () => {
+test("regular writing is date-scoped and managers retain read-only access unless they are assigned teachers", () => {
   assert.match(
     managerScope,
     /\.from\("membership_roles"\)[\s\S]*?\.select\("role_id, branch_id"\)[\s\S]*?\.eq\("school_id", schoolId\)[\s\S]*?\.eq\("membership_id", membershipId\)[\s\S]*?\.in\("role_id", branchManagerRoleIds\)/
@@ -129,11 +129,11 @@ test("keeps teacher-only accounts scoped while managers use their exact branch a
   assert.match(page, /role\.code === "branch_manager"/);
   assert.match(
     page,
-    /isSchoolAdmin \|\|\s+managerScope\.schoolWide \|\|\s+managerScope\.branchIds\.includes\(branchId\)/
+    /useRegularAcademicWriteAccess\(\{[^}]*action:"memorization"/
   );
   assert.match(
     page,
-    /const teacherRestrictedToOwnRecords =\s+currentTeacherId !== null && !canChooseAssignedTeacher/
+    /const teacherRestrictedToOwnRecords =\s+currentTeacherId !== null/
   );
   assert.match(
     page,

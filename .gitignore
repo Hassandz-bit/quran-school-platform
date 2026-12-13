@@ -8,6 +8,7 @@ node_modules/
 # Build and test outputs
 dist/
 coverage/
+work/
 
 # Environment files — keep only the empty template
 .env

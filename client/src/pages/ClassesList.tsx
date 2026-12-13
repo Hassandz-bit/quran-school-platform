@@ -1,3 +1,4 @@
+import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -46,7 +47,7 @@ const ClassesList: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
   const [, setLocation] = useLocation();
-  const { school, signOut } = useAuth();
+  const { school, signOut, isSchoolAdmin } = useAuth();
 
   const content = {
     ar: {
@@ -375,6 +376,7 @@ const ClassesList: React.FC = () => {
                         >
                           {translateClassStatus(classItem.status, language)}
                         </span>
+                        {school?.id && isSchoolAdmin && <div className="mt-2"><SafeEntityDeleteButton schoolId={school.id} kind="class" entityId={classItem.id} name={classItem.name} onDeleted={()=>void loadClasses()} /></div>}
                       </td>
                     </tr>
                   ))
@@ -424,6 +426,7 @@ const ClassesList: React.FC = () => {
                   <div><dt className="inline text-gray-400">{t.branch}: </dt><dd className="inline">{branchNames.get(classItem.branch_id) ?? t.unavailable}</dd></div>
                   <div><dt className="inline text-gray-400">{t.schedule}: </dt><dd className="inline">{classItem.schedule_label ?? t.noSchedule}</dd></div>
                 </dl>
+                {school?.id && isSchoolAdmin && <div className="mt-3"><SafeEntityDeleteButton schoolId={school.id} kind="class" entityId={classItem.id} name={classItem.name} onDeleted={()=>void loadClasses()} /></div>}
               </Card>
             ))
           ) : (

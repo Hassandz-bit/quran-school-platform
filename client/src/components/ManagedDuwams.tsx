@@ -1,3 +1,4 @@
+import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -158,6 +159,7 @@ export default function ManagedDuwams({ schoolId, branches, classes, onBranchesC
         </select>
       </label>
       {branchId && !canManage && <p className="text-sm text-amber-700">{ar ? "العرض أو الإدارة غير متاحين دون صلاحية classes.manage." : "Management requires classes.manage permission."}</p>}
+      {canManageBranches && branchId && branches.some(b=>b.id===branchId&&!b.is_main) && <div className="flex justify-end"><SafeEntityDeleteButton schoolId={schoolId} kind="branch" entityId={branchId} name={branches.find(b=>b.id===branchId)?.name??branchId} onDeleted={()=>{setBranchId("");onBranchesChanged?.();}} /></div>}
       {branchId && canManage && <>
         {categoryUnavailable ? <p role="status" className="text-sm text-amber-700">{ar ? "إدارة الفئات غير متاحة حاليًا. يمكنك متابعة إدارة الدوامات الحالية." : "Categories are currently unavailable. Existing schedules can still be managed."}</p> : <>
         <div className="rounded-xl border bg-[#F7FAF7] p-3 space-y-3"><h3 className="font-bold">{ar ? "إدارة الفئات" : "Manage categories"}</h3><div className="flex flex-wrap items-end gap-2"><label className="flex-1 min-w-[12rem] text-sm">{ar ? "اسم الفئة" : "Category name"}<Input value={categoryName} onChange={e=>setCategoryName(e.target.value)} maxLength={120}/></label><Button disabled={categoryBusy || categoryName.trim().length < 2} onClick={()=>void handleCategorySave()}>{categoryEditing ? (ar ? "حفظ التعديل" : "Save changes") : (ar ? "إضافة فئة" : "Add category")}</Button>{categoryEditing && <Button variant="outline" onClick={()=>{setCategoryEditing(undefined);setCategoryName("");}}>{ar?"إلغاء":"Cancel"}</Button>}</div><div className="flex flex-wrap gap-2">{categories.map(category=><Button key={category.id} size="sm" variant="outline" onClick={()=>{setCategoryEditing(category.id);setCategoryName(category.name);}}>{category.name} · {ar?"تعديل":"Edit"}</Button>)}</div></div>
