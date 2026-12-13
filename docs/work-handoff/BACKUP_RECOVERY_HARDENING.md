@@ -1,4 +1,6 @@
-# Recovery hardening — current coverage and release gates
+# Recovery hardening — historical v1 coverage and release gates
+
+For v2 scope, evidence and operating instructions, see the [current recovery runbook](../school-backup-recovery-runbook.md).
 
 Read-only production metadata comparison on 2026-12-10 against main 478b059caa20774f1b80f3d4e59f8c6ed8d81ff0: 71 public relations have a school_id column; the v1 export explicitly includes 46 of them; 25 are not in that allowlist. The attached manifest is a dated schema snapshot, not a live inventory. It does not enumerate non-school_id relations, private schemas, storage objects, or auth identities.
 
