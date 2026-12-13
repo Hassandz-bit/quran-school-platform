@@ -26,12 +26,14 @@ The original unmodified draft pair was rehearsed first. Independent connections 
 
 Recorded local acceptance on 2026-12-12: **675 Node tests, 108 runtime tests, TypeScript, OCR smoke and Vite production build passed** (the build also reruns its 29 memorization-interface and 16 database tests). The clean PostgreSQL 17 harness passed **11 SQL suites, 16 independent-transaction scenarios and 8 browser workflow groups**. Original draft rehearsal was 10/10 suites before the release-specific assertions were added. The only build warning was the existing large-chunk warning. GitHub Actions were not rerun.
 
-Tested SQL SHA-256 digests (independent of the migration filename assigned at activation):
+Supabase recorded the two production migrations below. The SHA-256 digests of the stored statements match the SQL tested at `5275722dbbc69d16e28e55ac5f3b7bc33f50abca`. The repository filenames use the recorded versions. Do not reapply them.
 
 | Migration | SHA-256 |
 | --- | --- |
-| `academic_substitution_release` | `da3e4634399035eb9616c9f7fedf6445f84d296c85427ba3d447ef93a4bd33e8` |
-| `safe_academic_deletion_release` | `df44e20819d4aabec165fc0fff8bc267296a8a358626a9b699602c44de08ff5f` |
+| `20261212202824_academic_substitution_release` | `da3e4634399035eb9616c9f7fedf6445f84d296c85427ba3d447ef93a4bd33e8` |
+| `20261212202840_safe_academic_deletion_release` | `df44e20819d4aabec165fc0fff8bc267296a8a358626a9b699602c44de08ff5f` |
+
+Production metadata verification confirmed both capabilities are enabled. All 11 new public RPCs grant execution to authenticated users and deny anonymous execution. No private helper is executable by either client role. All seven private tables have RLS enabled and deny direct client access. The 27 historical relations and storage have active reference guards. No client role has direct DELETE or TRUNCATE on the four parent tables. The security advisor reports no errors. The 11 new warnings identify authenticated SECURITY DEFINER RPCs, and the seven new informational findings identify the deliberately inaccessible private tables.
 
 ## Production activation
 
