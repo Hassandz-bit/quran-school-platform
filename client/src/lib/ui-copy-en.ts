@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "استدراك تكليف مستحق يوم الغياب:": "Catch-up of an assignment due on the absent day:",
   "تكاليف حفظ موثقة مستحقة في أيام الغياب": "Documented memorization targets due on absent days",
   "هذه تكاليف سابقة مثبتة، وليست إثباتا لمقطع الحصة الجماعية. تحقق من المقطع قبل تسجيل الاستدراك.": "These are documented prior assignments, not proof of the class lesson passage. Confirm the passage before recording catch-up.",
   "لا توجد تكاليف غير مكتملة مطابقة لأيام الغياب.": "No incomplete assignments match absent days.",
