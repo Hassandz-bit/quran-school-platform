@@ -1,3 +1,4 @@
+import { useWork, usePageWork } from "@/contexts/WebWork";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Printer, FileText, ScanLine } from "lucide-react";
 import { useLocation } from "wouter";
@@ -21,6 +22,8 @@ function Field({ id, label, wide = false }: { id: string; label: string; wide?: 
 
 export default function SmartPaperRegistration() {
  const { school } = useAuth();
+ const work=useWork(),pageWork=usePageWork();
+ type SavedScan={page:number;turns:number;digest:string;name:string;fields:PaperReviewedFields};
  const { locale, direction } = useLocale();
  const copy = smartPaperCopy[locale];
  const [, setLocation] = useLocation();
@@ -94,12 +97,14 @@ export default function SmartPaperRegistration() {
    if(batchRef.current===batch){setExistingPages(old=>({...existing,...old}));setFinishedPages(old=>({...archived,...old}));}
   }catch{/* Recovery is advisory; the transactional RPC still prevents duplicate enrollment. */}
  };
- const selectFile = async (next: File | null) => {
+ const selectFile = async (next: File | null,restore?:SavedScan) => {
   if (saving || scanLoading || (!registeredId&&singleStudentConfirmed) || (registeredId&&archiveStatus!=="archived") || inviteStatus==="sending") return;
   const token = ++request.current;
   const old=batchRef.current;batchRef.current=null;void old?.close().catch(()=>undefined);
   clearPageReview();setFile(null);setScanPage(null);setFinishedPages({});setExistingPages({});setTurns(0);setError(false);setSourceName(next?.name??"");
-  if (!next) return;
+  if (!next){
+   pageWork.clear();void work?.file("registration",null).catch(()=>undefined);return;
+  }
   setScanLoading(true);
   let batch:OpenPaperBatch|null=null;
   try{
@@ -111,9 +116,12 @@ export default function SmartPaperRegistration() {
     const {openPaperBatch}=await import("@/lib/paper-local-scan");
     batch=await openPaperBatch(next);
    }
-   const first=await batch.render(1);
+   const first=restore?await batch.render(restore.page,restore.turns):await batch.render(1);
+   if(restore && first.digest!==restore.digest)throw Error("source_changed");
    if(token!==request.current){await batch.close();return;}
    batchRef.current=batch;
+   if(restore){setTurns(restore.turns);setSourceName(restore.name);setReviewedFields(restore.fields);}
+   else void work?.file("registration",next).catch(()=>setIntakeError(locale==="ar"?"تعذّر حفظ الملف على هذا الجهاز.":"Could not save the file on this device."));
    setScanPage(first);setFile(first.pdf);
    void restoreBatchProgress(batch);
   }catch{
@@ -121,6 +129,18 @@ export default function SmartPaperRegistration() {
    if(token===request.current){setError(true);setIntakeError(scanErrorText);if(input.current)input.current.value="";}
   }finally{if(token===request.current)setScanLoading(false);}
  };
+ useEffect(()=>{
+  const saved=pageWork.get<SavedScan>("source");
+  if(!work||!saved)return;
+  let live=true;const initial=request.current;
+  void work.file("registration").then(source=>{
+    if(live&&source&&initial===request.current)void selectFile(source,saved);
+  }).catch(()=>{if(live)setIntakeError(scanErrorText);});
+  return ()=>{live=false;};
+ },[pageWork,work]);
+ useEffect(()=>{
+   if(scanPage&&!scanLoading&&!registeredId)pageWork.put("source",{page:scanPage.page,turns,digest:scanPage.digest,name:sourceName,fields:reviewedFields} satisfies SavedScan);
+ },[scanPage,scanLoading,registeredId,reviewedFields,sourceName,turns,pageWork]);
  const beforeCreate = async (values: StudentFormValues): Promise<boolean> => {
   setIntakeError("");
   if (!singleStudentConfirmed) return false; setPossibleDuplicateId(null);
@@ -174,6 +194,8 @@ export default function SmartPaperRegistration() {
  };
  const handleStudentSaved = (studentId: string, values: StudentFormValues) => {
   // Registration already committed: do not insert another student when an external step fails.
+  pageWork.clear();
+  if(scanPage?.total===1)void work?.file("registration",null).catch(()=>undefined);
   setRegisteredId(studentId);
   if(scanPage)setExistingPages(old=>({...old,[scanPage.page]:studentId}));
   setSubmitted(values);
@@ -290,7 +312,7 @@ export default function SmartPaperRegistration() {
         sandbox="" referrerPolicy="no-referrer" className="h-[360px] w-full sm:h-[520px] lg:h-[680px]"/>}
        <p className="p-2 text-xs text-slate-600">{locale === "ar" ? "إن لم يظهر الملف في المعاينة المضمنة، افتحه من زر المعاينة بالأعلى. لا تُرسل البيانات إلى أي خدمة OCR خارجية." : "If the embedded viewer is unavailable, open the PDF using the button above. No data is sent to external OCR."}</p>
       </div>
-      <div className="min-w-0"><AddStudentForm key={scanPage?.digest} embedded initialPaperValues={reviewedFields} initialPaperPhoto={reviewedPhoto} onSavingChange={setSaving} beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} /></div>
+      <div className="min-w-0"><AddStudentForm key={scanPage?.digest} embedded paperDraftId={scanPage?.digest} initialPaperValues={reviewedFields} initialPaperPhoto={reviewedPhoto} onSavingChange={setSaving} beforeCreate={beforeCreate} createStudent={createPaperStudent} onSaved={handleStudentSaved} /></div>
      </div>}
    </section>}
    {registeredId && <section className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3" aria-label={ui.done}>

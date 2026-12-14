@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -39,9 +40,9 @@ const ClassesList: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const { locale: language, direction } = useLocale();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterBranch, setFilterBranch] = useState("all");
-  const [filterStatus, setFilterStatus] = useState("all");
+  const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
+  const [filterBranch, setFilterBranch] = useWorkState("filterBranch", "all");
+  const [filterStatus, setFilterStatus] = useWorkState("filterStatus", "all");
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [branches, setBranches] = useState<ClassBranch[]>([]);
   const [isLoading, setIsLoading] = useState(true);

@@ -1,3 +1,4 @@
+import { useWorkState, usePageWork } from "@/contexts/WebWork";
 import { fetchBranchDuwams, type Duwam } from "@/lib/duwams";
 import { fetchCategories, type ClassCategory } from "@/lib/class-hierarchy";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,17 +26,18 @@ const statusOptions: ClassStatus[] = ["active", "inactive", "archived"];
 
 const AddClassForm: React.FC = () => {
   const { locale: language, direction } = useLocale();
+  const workPage = usePageWork();
   const [branches, setBranches] = useState<ClassBranch[]>([]);
   const [duwams, setDuwams] = useState<Duwam[]>([]);
   const [categories, setCategories] = useState<ClassCategory[]>([]);
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useWorkState("categoryId", "");
   const [hierarchyLoading, setHierarchyLoading] = useState(false);
   const [hierarchyError, setHierarchyError] = useState(false);
   const [isLoadingBranches, setIsLoadingBranches] = useState(true);
   const [branchLoadError, setBranchLoadError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formData, setFormData] = useState<ClassFormValues>({
+  const [formData, setFormData] = useWorkState<ClassFormValues>("formData", {
     branchId: "",
     duwamId: "",
     name: "",
@@ -150,8 +152,7 @@ const AddClassForm: React.FC = () => {
 
   useEffect(() => {
     let current = true;
-    setDuwams([]); setCategories([]); setCategoryId(""); setHierarchyError(false);
-    setFormData(old => ({...old, duwamId: ""}));
+    setDuwams([]); setCategories([]); setHierarchyError(false);
     if (!school?.id || !formData.branchId) { setHierarchyLoading(false); return; }
     setHierarchyLoading(true);
     void Promise.all([fetchBranchDuwams(school.id, formData.branchId), fetchCategories(school.id, formData.branchId).catch(() => null)])
@@ -165,6 +166,7 @@ const AddClassForm: React.FC = () => {
     field: K,
     value: ClassFormValues[K]
   ) => {
+    if (field === "branchId") setCategoryId("");
     setFormData(current => ({ ...current, [field]: value, ...(field === "branchId" ? { duwamId: "" } : {}) }));
     setErrors(current => ({ ...current, [field]: "" }));
   };
@@ -207,6 +209,7 @@ const AddClassForm: React.FC = () => {
       if (hierarchyLoading) return;
       await addClass(school.id, formData);
       toast.success(t.success);
+      workPage.clear();
       setLocation("/classes");
     } catch (error) {
       toast.error(getClassSaveErrorMessage(error, language));
@@ -225,7 +228,7 @@ const AddClassForm: React.FC = () => {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => setLocation("/classes")}
+              onClick={() => {workPage.clear();setLocation("/classes");}}
               className="p-2 hover:bg-gray-200 rounded-lg transition-colors"
               aria-label={language === "ar" ? "العودة" : "Back"}
             >
@@ -364,7 +367,7 @@ const AddClassForm: React.FC = () => {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setLocation("/classes")}
+                onClick={() => {workPage.clear();setLocation("/classes");}}
                 disabled={isSubmitting}
               >
                 {t.cancel}

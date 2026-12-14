@@ -1,3 +1,4 @@
+import { usePageWork } from "@/contexts/WebWork";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocation, useRoute } from "wouter";
 import { ArrowLeft, ArrowRight, Check, RefreshCw } from "lucide-react";
@@ -82,6 +83,7 @@ export default function EditTeacherForm() {
   const { locale, direction } = useLocale();
   const t = copy[locale];
   const teacherId = params?.teacherId ?? "";
+  const pageWork=usePageWork();
   const [record, setRecord] = useState<TeacherEditRecord | null>(null);
   const [form, setForm] = useState<TeacherFormValues>(blankTeacher);
   const [branches, setBranches] = useState<TeacherBranch[]>([]);
@@ -89,6 +91,12 @@ export default function EditTeacherForm() {
   const [state, setState] = useState<State>("loading");
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(()=>{
+    if(!record || state!=="ready")return;
+    const base=JSON.stringify(formFromRecord(record));
+    pageWork.put("edit",base===JSON.stringify(form)?undefined:{base,form});
+  },[record,state,pageWork,form]);
 
   const load = useCallback(async () => {
     if (!school?.id || !teacherId) { setState("missing"); return; }
@@ -103,7 +111,9 @@ export default function EditTeacherForm() {
       const branchRows = await fetchTeacherBranches(school.id, { activeOnly: false });
       const manageable = await fetchTeacherManageableBranchIds(school.id, branchRows.map(branch => branch.id));
       setRecord(nextRecord);
-      setForm(formFromRecord(nextRecord));
+      const fresh=formFromRecord(nextRecord);
+      const saved=pageWork.get<{base:string;form:TeacherFormValues}>("edit");
+      setForm(saved?.base===JSON.stringify(fresh)?saved.form:fresh);
       setBranches(branchRows);
       setManageableBranches(manageable);
       setState("ready");
@@ -147,7 +157,7 @@ export default function EditTeacherForm() {
     try {
       await updateTeacher(school.id, teacherId, form);
       toast.success(t.saved);
-      setLocation(`/teachers/${teacherId}`);
+      pageWork.clear();setLocation(`/teachers/${teacherId}`);
     } catch {
       toast.error(t.permissionError);
     } finally {
@@ -156,7 +166,7 @@ export default function EditTeacherForm() {
   };
 
   const back = (
-    <Button type="button" variant="outline" onClick={() => setLocation(`/teachers/${teacherId}`)}>
+    <Button type="button" variant="outline" onClick={() => {pageWork.clear();setLocation(`/teachers/${teacherId}`);}}>
       {direction === "rtl" ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}{t.back}
     </Button>
   );
@@ -196,7 +206,7 @@ export default function EditTeacherForm() {
         <div><label className={labelClass} htmlFor="teacher-edit-notes">{t.notes}</label><textarea id="teacher-edit-notes" rows={4} maxLength={4000} className="w-full resize-y rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#0B4738] focus:ring-2 focus:ring-[#0B4738]/10" value={form.notes} onChange={e => updateField("notes", e.target.value)} /></div>
         {form.status !== "active" && record.assignmentCount > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{t.assignmentWarning}</p>}
       </Card>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" disabled={submitting} onClick={() => setLocation(`/teachers/${teacherId}`)}>{t.cancel}</Button><Button type="submit" disabled={submitting} className="gap-2 bg-[#0B4738] text-white hover:bg-[#08382d]">{submitting ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{submitting ? t.saving : t.save}</Button></div>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" disabled={submitting} onClick={() => {pageWork.clear();setLocation(`/teachers/${teacherId}`);}}>{t.cancel}</Button><Button type="submit" disabled={submitting} className="gap-2 bg-[#0B4738] text-white hover:bg-[#08382d]">{submitting ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}{submitting ? t.saving : t.save}</Button></div>
     </form>
   </main>;
 }

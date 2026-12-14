@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch, Redirect } from "wouter";
+import { WebWorkProvider, useRememberPage } from "./contexts/WebWork";
 import { isPaperWebAvailable } from "./lib/paper-web-only";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -168,6 +169,11 @@ function NotificationsPageFallback() {
   return <ModuleFallback labelKey="fallback.notifications" />;
 }
 
+function RememberPage(){
+  useRememberPage();
+  return null;
+}
+
 function Shell({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>;
 }
@@ -177,7 +183,7 @@ captureGuardianInviteSession();
 
 function Router() {
   const { locale } = useLocale();
-  const { user, school, loading, isSchoolAdmin, activeRoleCodes } = useAuth();
+  const { user, school, loading, authorizationLoading, isSchoolAdmin, activeRoleCodes } = useAuth();
   const offlineSession =
     typeof navigator !== "undefined" &&
     !navigator.onLine &&
@@ -284,12 +290,12 @@ function Router() {
           </StudentsRoute>
         </Route>
         <Route path="/students/smart-registration">
-          {isPaperWebAvailable() ? <StudentsRoute requireManage><SmartPaperRegistration key={(user?.id??"anonymous")+":"+(school?.id??"no-school")} /></StudentsRoute> : <Redirect to="/students" />}
+          {isPaperWebAvailable() ? <StudentsRoute requireManage><RememberPage /><SmartPaperRegistration key={(user?.id??"anonymous")+":"+(school?.id??"no-school")} /></StudentsRoute> : <Redirect to="/students" />}
         </Route>
         <Route path="/students/registration-form">
           <StudentsRoute requireManage>
             <Suspense fallback={<Student360PageFallback />}>
-              <PrintableStudentRegistrationForm />
+              <RememberPage /><PrintableStudentRegistrationForm />
             </Suspense>
           </StudentsRoute>
         </Route>
@@ -451,7 +457,7 @@ function Router() {
           <AttendanceRoute>{isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.some(r=>["teacher","branch_manager","academic_supervisor"].includes(r))) ? <Shell><Suspense fallback={<AttendancePageFallback />}><AcademicSubstitutions key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell> : <Redirect to="/dashboard" />}</AttendanceRoute>
         </Route>
         <Route path="/paper-followup">
-          {isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
+          {loading || authorizationLoading ? <AttendancePageFallback /> : isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
         </Route>
         <Route path="/excellence">
           {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.includes("teacher")) ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><ExcellenceRaces key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
@@ -542,7 +548,7 @@ export default function App() {
           <ThemeProvider defaultTheme="light" switchable={isPaperWebAvailable()}>
             <TooltipProvider>
               <Toaster />
-              <Router />
+              <WebWorkProvider><Router /></WebWorkProvider>
             </TooltipProvider>
           </ThemeProvider>
         </LocaleProvider>

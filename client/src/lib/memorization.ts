@@ -49,6 +49,7 @@ export function getMemorizationRatingColor(rating: number): string {
 }
 
 export function getMemorizationRatingLabel(rating: number): string {
+  if (rating === 3) return "3 · حسن";
   return MEMORIZATION_RATING_OPTIONS.find(option => option.value === normalizeMemorizationRating(rating))?.label ?? "غير محدد";
 }
 

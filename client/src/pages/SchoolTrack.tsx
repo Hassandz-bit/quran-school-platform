@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useNavigationTab } from "@/hooks/useNavigationHistory";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
@@ -147,6 +148,7 @@ export default function SchoolTrack() {
   const { school } = useAuth();
   const { locale } = useLocale();
   const [, setLocation] = useLocation();
+  const pageWork=usePageWork();
   const [scope, setScope] = useState<SchoolTrackScope | null>(null);
   const [students, setStudents] = useState<SchoolTrackStudent[]>([]);
   const [results, setResults] = useState<SchoolTrackResult[]>([]);
@@ -154,8 +156,8 @@ export default function SchoolTrack() {
   const [resultsLoading, setResultsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [tab, setTab] = useNavigationTab<string>(scope?.canManage?["entry","reports"]:["reports"],scope?.canManage?"entry":"reports");
-  const [draftFilters, setDraftFilters] = useState<SchoolTrackFilters>(initialFilters);
-  const [filters, setFilters] = useState<SchoolTrackFilters>(initialFilters);
+  const [draftFilters, setDraftFilters] = useWorkState<SchoolTrackFilters>("draftFilters", initialFilters);
+  const [filters, setFilters] = useWorkState<SchoolTrackFilters>("filters", initialFilters);
   const [form, setForm] = useState<FormState>(() => newForm());
   const [formStudentBranch, setFormStudentBranch] = useState("");
   const [editing, setEditing] = useState<SchoolTrackResult | null>(null);
@@ -191,7 +193,9 @@ export default function SchoolTrack() {
         const manageable = visibleStudents.find(student =>
           canManageSchoolTrackStudent(nextScope, student)
         );
-        setForm(current => newForm(manageable?.id ?? current.studentId));
+        const draft=pageWork.get<FormState>("result");
+        if(draft && visibleStudents.some(student=>student.id===draft.studentId && canManageSchoolTrackStudent(nextScope,student)))setForm(draft);
+        else setForm(current => newForm(manageable?.id ?? current.studentId));
         setLoadState("ready");
       } catch {
         if (!cancelled) {
@@ -279,6 +283,9 @@ export default function SchoolTrack() {
     setAnalysisError("");
   };
 
+  useEffect(()=>{
+    if(loadState==="ready"&&!editing)pageWork.put("result",form.score||form.notes?form:undefined);
+  },[loadState,editing,pageWork,form]);
   const resetForm = () => {
     setEditing(null);
     setForm(newForm(manageableStudents[0]?.id ?? ""));

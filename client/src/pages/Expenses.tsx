@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Ban,
@@ -79,17 +80,33 @@ export default function Expenses() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [pageData, setPageData] = useState<ExpensePageData | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [branchFilter, setBranchFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [methodFilter, setMethodFilter] = useState("all");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
+  const [categoryFilter, setCategoryFilter] = useWorkState("categoryFilter", "all");
+  const [branchFilter, setBranchFilter] = useWorkState("branchFilter", "all");
+  const [statusFilter, setStatusFilter] = useWorkState("statusFilter", "all");
+  const [methodFilter, setMethodFilter] = useWorkState("methodFilter", "all");
+  const [dateFrom, setDateFrom] = useWorkState("dateFrom", "");
+  const [dateTo, setDateTo] = useWorkState("dateTo", "");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRow | null>(null);
   const [formValues, setFormValues] =
     useState<ExpenseFormValues>(emptyForm);
+  const pageWork=usePageWork();
+  const [pendingDraft,setPendingDraft]=useState(()=>pageWork.get<{values:typeof formValues;original?:string}>("operation"));
+  useEffect(()=>{
+    if(!pageData || !pendingDraft)return;
+    setPendingDraft(undefined);
+    if(!(pageData.access.canManageSchoolWide || pageData.access.manageableBranchIds.length))return;
+    if(pendingDraft.original){
+      const original=pageData.expenses.find(r=>JSON.stringify(r)===pendingDraft.original);
+      if(!original||!canEditExpense(original,pageData.access))return;
+      setEditingExpense(original);
+    }
+    setFormValues(pendingDraft.values);setDialogOpen(true);
+  },[pendingDraft,pageData]);
+  useEffect(()=>{
+    if(!pendingDraft && pageData)pageWork.put("operation",dialogOpen?{values:formValues,original:editingExpense?JSON.stringify(editingExpense):undefined}:undefined);
+  },[dialogOpen,pendingDraft,pageData,formValues,pageWork,editingExpense]);
   const [formErrors, setFormErrors] = useState<ExpenseFormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);

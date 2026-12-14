@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useState } from "react";
 import { Download, Printer, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -18,7 +19,7 @@ function CategoryTable({ title, rows }: { title: string; rows: StatementBreakdow
 
 export default function FinancialStatements() {
   const { school } = useAuth();
-  const [month, setMonth] = useState(currentMonth());
+  const [month, setMonth] = useWorkState("month", currentMonth());
   const [statement, setStatement] = useState<FinancialStatement | null>(null);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {

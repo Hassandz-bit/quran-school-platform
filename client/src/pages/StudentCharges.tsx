@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Ban,
@@ -80,12 +81,12 @@ export default function StudentCharges() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [pageData, setPageData] = useState<StudentChargePageData | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [branchFilter, setBranchFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [planFilter, setPlanFilter] = useState("all");
-  const [dueFrom, setDueFrom] = useState("");
-  const [dueTo, setDueTo] = useState("");
+  const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
+  const [branchFilter, setBranchFilter] = useWorkState("branchFilter", "all");
+  const [statusFilter, setStatusFilter] = useWorkState("statusFilter", "all");
+  const [planFilter, setPlanFilter] = useWorkState("planFilter", "all");
+  const [dueFrom, setDueFrom] = useWorkState("dueFrom", "");
+  const [dueTo, setDueTo] = useWorkState("dueTo", "");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCharge, setEditingCharge] = useState<StudentChargeRow | null>(
     null
@@ -93,6 +94,22 @@ export default function StudentCharges() {
   const [formValues, setFormValues] = useState<StudentChargeFormValues>(
     emptyForm()
   );
+  const pageWork=usePageWork();
+  const [pendingDraft,setPendingDraft]=useState(()=>pageWork.get<{values:typeof formValues;original?:string}>("operation"));
+  useEffect(()=>{
+    if(!pageData || !pendingDraft)return;
+    setPendingDraft(undefined);
+    if(!pageData.access.canManage)return;
+    if(pendingDraft.original){
+      const original=pageData.charges.find(r=>JSON.stringify(r)===pendingDraft.original);
+      if(!original||!canManageStudentCharge(original,pageData.access))return;
+      setEditingCharge(original);
+    }
+    setFormValues(pendingDraft.values);setDialogOpen(true);
+  },[pendingDraft,pageData]);
+  useEffect(()=>{
+    if(!pendingDraft && pageData)pageWork.put("operation",dialogOpen?{values:formValues,original:editingCharge?JSON.stringify(editingCharge):undefined}:undefined);
+  },[dialogOpen,pendingDraft,pageData,formValues,pageWork,editingCharge]);
   const [formErrors, setFormErrors] = useState<StudentChargeFormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);

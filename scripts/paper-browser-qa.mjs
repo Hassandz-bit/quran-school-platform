@@ -22,6 +22,7 @@ const mockAuth = resolve("client/paper-qa-auth.ts"),
   mockLocale = resolve("client/paper-qa-locale.ts"),
   mockDb = resolve("client/paper-qa-db.ts"),
   out = mkdtempSync(resolve(tmpdir(), "qos-paper-browser-"));
+const followup = process.env.QOS_FOLLOWUP === "1" ? await import("./followup-browser-qa.mjs") : null;
 const fixtureCode =
   'import React from "react";import {createRoot} from "react-dom/client";import SmartPaperRegistration from "./src/pages/SmartPaperRegistration";import "./src/index.css";import {openPaperBatch} from "./src/lib/paper-local-scan";(window as any).__qaScan=openPaperBatch;createRoot(document.getElementById("root")!).render(<SmartPaperRegistration/>);';
 let browser, server;
@@ -33,15 +34,15 @@ try {
     html,
     '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/paper-qa-fixture.tsx"></script></body></html>',
   );
-  writeFileSync(entry, fixtureCode);
+  writeFileSync(entry, followup?.fixture ?? fixtureCode);
   const auth =
     'export const useAuth=()=>({school:{id:"synthetic-school",name:"مدرسة الاختبار",logo_path:null}});';
   const locale = 'export const useLocale=()=>({locale:"ar",direction:"rtl"});';
   const supabase =
     'export function getSupabaseClient(){const chain={select:()=>chain,eq:()=>chain,in:async()=>({data:[],error:null})};return {from:()=>chain,rpc:async()=>{throw Error("QA must never write to a real database");}}}';
-  writeFileSync(mockAuth, auth);
+  writeFileSync(mockAuth, followup?.auth ?? auth);
   writeFileSync(mockLocale, locale);
-  writeFileSync(mockDb, supabase);
+  writeFileSync(mockDb, followup?.db ?? supabase);
   await build({
     resolve: {
       alias: [
@@ -102,6 +103,11 @@ try {
       ? route.continue()
       : route.abort();
   });
+  if (followup) {
+    await page.goto("http://127.0.0.1:4179/paper-qa-fixture.html");
+    await followup.checkFollowup(page);
+    assert.deepEqual(errors,[]);
+  } else {
   const navigation = await page.goto("http://127.0.0.1:4179/paper-qa-fixture.html", {
     waitUntil: "domcontentloaded",
     timeout: 30000,
@@ -323,6 +329,7 @@ try {
   console.log(
     "QOS_BROWSER_OCR: actual local Chromium worker extracted synthetic phone; blank-page skip, region review and no remote data requests passed",
   );
+  }
 } finally {
   await browser?.close().catch(() => undefined);
   if (server) await new Promise((ok) => server.close(ok));

@@ -1,3 +1,4 @@
+import { useWorkState, usePageWork } from "@/contexts/WebWork";
 import React, { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -68,15 +69,19 @@ type AddStudentFormProps = {
   createStudent?: (values: StudentFormValues) => Promise<string>;
   onSaved?: (studentId: string, values: StudentFormValues) => void;
   embedded?: boolean;
+  paperDraftId?:string;
   initialPaperValues?: Partial<Pick<FormData,"firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob">>;
   initialPaperPhoto?: File | null;
   onSavingChange?: (saving:boolean)=>void;
 };
 
-const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved, embedded = false, initialPaperValues, initialPaperPhoto, onSavingChange }) => {
-  const [currentStep, setCurrentStep] = useState(1);
+const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStudent, onSaved, embedded = false, paperDraftId, initialPaperValues, initialPaperPhoto, onSavingChange }) => {
+  const workPage = usePageWork();
+  const prefix=paperDraftId ? "form:"+paperDraftId+":" : "";
+  const keep=!embedded||!!paperDraftId;
+  const [currentStep, setCurrentStep] = useWorkState(prefix+"currentStep", 1, keep);
   const { locale: language, direction } = useLocale();
-  const [isDirty, setIsDirty] = useState(false);
+  const [isDirty, setIsDirty] = useWorkState(prefix+"isDirty", false, keep);
   const [showLeaveWarning, setShowLeaveWarning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -91,7 +96,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
   const [, setLocation] = useLocation();
   const { school } = useAuth();
 
-  const [formData, setFormData] = useState<FormData>({
+  const [formData, setFormData] = useWorkState<FormData>(prefix+"formData", {
     firstName: "",
     lastName: "",
     birthDate: "",
@@ -116,7 +121,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
     medicalReport: false,
     previousCertificate: false,
     ...(initialPaperValues??{}),
-  });
+  }, keep);
 
   const photoPreview = useMemo(
     () => (photoFile ? URL.createObjectURL(photoFile) : null),
@@ -500,6 +505,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
       if (beforeCreate && !(await beforeCreate(paperValues))) return;
       const studentId = createStudent ? await createStudent(paperValues) : await addStudent(school.id, paperValues);
 
+      if (!embedded) workPage.clear();
       if (photoFile) {
         try {
           await uploadStudentPhoto(school.id, studentId, photoFile);
@@ -1021,6 +1027,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
               <Button
                 onClick={() => {
                   setShowLeaveWarning(false);
+                  if (!embedded) workPage.clear();
                   setLocation("/students");
                 }}
                 variant="outline"

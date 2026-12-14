@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarClock, ClipboardList, ListOrdered, Phone, Plus, RefreshCw, Search, UserRoundCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -109,23 +110,23 @@ export default function Registrations() {
   const [leads, setLeads] = useState<RegistrationLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<RegistrationLeadStatus | "all">("all");
-  const [createOpen, setCreateOpen] = useState(false);
+  const [query, setQuery] = useWorkState("query", "");
+  const [statusFilter, setStatusFilter] = useWorkState<RegistrationLeadStatus | "all">("statusFilter", "all");
+  const [createOpen, setCreateOpen] = useWorkState("createOpen", false);
   const [editLead, setEditLead] = useState<RegistrationLead | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const [branchId, setBranchId] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [birthDate, setBirthDate] = useState("");
-  const [educationLevel, setEducationLevel] = useState<RegistrationEducationLevel | "none">("none");
-  const [previousMemorizationOutcome, setPreviousMemorizationOutcome] = useState("");
-  const [guardianName, setGuardianName] = useState("");
-  const [guardianPhone, setGuardianPhone] = useState("");
-  const [source, setSource] = useState<RegistrationLeadSource>("walk_in");
-  const [followUpAt, setFollowUpAt] = useState("");
-  const [notes, setNotes] = useState("");
+  const [branchId, setBranchId] = useWorkState("branchId", "");
+  const [firstName, setFirstName] = useWorkState("firstName", "");
+  const [lastName, setLastName] = useWorkState("lastName", "");
+  const [birthDate, setBirthDate] = useWorkState("birthDate", "");
+  const [educationLevel, setEducationLevel] = useWorkState<RegistrationEducationLevel | "none">("educationLevel", "none");
+  const [previousMemorizationOutcome, setPreviousMemorizationOutcome] = useWorkState("previousMemorizationOutcome", "");
+  const [guardianName, setGuardianName] = useWorkState("guardianName", "");
+  const [guardianPhone, setGuardianPhone] = useWorkState("guardianPhone", "");
+  const [source, setSource] = useWorkState<RegistrationLeadSource>("source", "walk_in");
+  const [followUpAt, setFollowUpAt] = useWorkState("followUpAt", "");
+  const [notes, setNotes] = useWorkState("notes", "");
 
   const [editStatus, setEditStatus] = useState<RegistrationLeadStatus>("new");
   const [editBirthDate, setEditBirthDate] = useState("");

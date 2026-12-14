@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useWorkState } from "@/contexts/WebWork";
+import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarCheck, ClipboardList, RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
 import StaffPayrollNavigation from "@/components/StaffPayrollNavigation";
@@ -45,18 +46,19 @@ export default function StaffAttendance() {
   const { school } = useAuth();
   const { direction } = useLocale();
   const [scopes, setScopes] = useState<PayrollScope[]>([]);
-  const [scopeKey, setScopeKey] = useState("");
+  const [scopeKey, setScopeKey] = useWorkState("scopeKey", "");
   const [candidates, setCandidates] = useState<StaffAttendanceCandidate[]>([]);
   const [records, setRecords] = useState<StaffAttendanceRecord[]>([]);
   const [teacherSchedules, setTeacherSchedules] = useState<TeacherSchedule[]>([]);
-  const [candidateKey, setCandidateKey] = useState("");
-  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
-  const [date, setDate] = useState(today);
-  const [unitKind, setUnitKind] = useState<UnitKind>("day");
-  const [units, setUnits] = useState("1");
-  const [status, setStatus] = useState<AttendanceStatus>("present");
-  const [sessionLabel, setSessionLabel] = useState("");
-  const [note, setNote] = useState("");
+  const [candidateKey, setCandidateKey] = useWorkState("candidateKey", "");
+  const [editingRecordId, setEditingRecordId] = useWorkState<string | null>("editingRecordId", null);
+  const [date, setDate] = useWorkState("date", today);
+  const firstCandidate=useRef(candidateKey);
+  const [unitKind, setUnitKind] = useWorkState<UnitKind>("unitKind", "day");
+  const [units, setUnits] = useWorkState("units", "1");
+  const [status, setStatus] = useWorkState<AttendanceStatus>("status", "present");
+  const [sessionLabel, setSessionLabel] = useWorkState("sessionLabel", "");
+  const [note, setNote] = useWorkState("note", "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -88,6 +90,7 @@ export default function StaffAttendance() {
       if (scheduleResult.error) throw scheduleResult.error;
       setCandidates(nextCandidates);
       setRecords(nextRecords);
+      setEditingRecordId(current=>nextRecords.some(r=>r.id===current)?current:null);
       setTeacherSchedules((scheduleResult.data ?? []) as TeacherSchedule[]);
       setCandidateKey(current => nextCandidates.some(candidate =>
         `${candidate.payeeKind}:${candidate.teacherId ?? candidate.employeeId}` === current
@@ -114,6 +117,12 @@ export default function StaffAttendance() {
 
   useEffect(() => {
     if (!selectedCandidate) return;
+    if(firstCandidate.current){
+      const match=firstCandidate.current===candidateKey;
+      firstCandidate.current="";
+      if(match)return;
+      setNote("");setSessionLabel("");setStatus("present");setEditingRecordId(null);
+    }
     const unit = selectedCandidate.payUnit;
     setUnitKind(unit === "session" || unit === "day" || unit === "hour" || unit === "task"
       ? unit

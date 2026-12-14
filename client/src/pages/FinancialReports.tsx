@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -78,8 +79,8 @@ const selectClass = "h-10 rounded-lg border border-gray-200 bg-white px-3 text-s
 export default function FinancialReports() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [pageData, setPageData] = useState<FinancialReportPageData | null>(null);
-  const [filters, setFilters] = useState<FinancialReportFilters>(emptyFilters);
-  const [activeReport, setActiveReport] = useState<ReportTab>("charges");
+  const [filters, setFilters] = useWorkState<FinancialReportFilters>("filters", emptyFilters);
+  const [activeReport, setActiveReport] = useWorkState<ReportTab>("activeReport", "charges");
   const [, setLocation] = useLocation();
   const { school } = useAuth();
 
