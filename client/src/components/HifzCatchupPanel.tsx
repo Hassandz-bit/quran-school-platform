@@ -1,98 +1,139 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { fetchAllStudentMemorizationRecords, getSurahByNumber, type MemorizationStudent } from "@/lib/memorization";
-import { fetchCatchupAbsences, fetchCatchupTargets, type CatchupAbsence } from "@/lib/hifz-catchup-attendance";
+import { Input } from "@/components/ui/input";
+import { fetchAllStudentMemorizationRecords, getSurahByNumber, getTodayInputValue, QURAN_SURAHS, type MemorizationStudent } from "@/lib/memorization";
+import { confirmCatchupAbsence, fetchCatchupAbsences, fetchCatchupTargets, type CatchupAbsence } from "@/lib/hifz-catchup-attendance";
 import { deriveHifzCatchup, deriveAbsenceTargetCandidates, countCatchupDays, type CatchupItem, type VerseRange, type HifzAssignedTarget, type HifzRecord } from "@/lib/hifz-catchup";
 
 type Props = { schoolId: string; branchId: string; classId: string; date: string;
   students: MemorizationStudent[]; revision: number; disabled: boolean;
   onSelect: (item: CatchupItem, range: VerseRange) => void };
+type LoadStatus="loading"|"ready"|"error";
 export default function HifzCatchupPanel({schoolId,branchId,classId,date,students,revision,disabled,onSelect}: Props) {
-  const [open,setOpen] = useState(false);
-  const [items,setItems] = useState<CatchupItem[]>([]);
-  const [status,setStatus] = useState<"loading"|"ready"|"error">("loading");
-  const [retry,setRetry] = useState(0);
-  const [absenceReview,setAbsenceReview] = useState(false);
-  const [absences,setAbsences] = useState<CatchupAbsence[]>([]);
-  const [targets,setTargets] = useState<HifzAssignedTarget[]>([]);
-  const [records,setRecords] = useState<HifzRecord[]>([]);
-  const [absenceStatus,setAbsenceStatus] = useState<"loading"|"ready"|"unavailable"|"error">("loading");
+  const [open,setOpen]=useState(false);
+  const [status,setStatus]=useState<LoadStatus>("loading");
+  const [targetStatus,setTargetStatus]=useState<LoadStatus>("loading");
+  const [absenceStatus,setAbsenceStatus]=useState<LoadStatus|"unavailable">("loading");
+  const [retry,setRetry]=useState(0);
+  const [absenceReview,setAbsenceReview]=useState(false);
+  const [absences,setAbsences]=useState<CatchupAbsence[]>([]);
+  const [targets,setTargets]=useState<HifzAssignedTarget[]>([]);
+  const [records,setRecords]=useState<HifzRecord[]>([]);
+  const [selected,setSelected]=useState<CatchupAbsence|null>(null);
+  const [surah,setSurah]=useState("1");
+  const [start,setStart]=useState("");
+  const [end,setEnd]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [failure,setFailure]=useState("");
   useEffect(()=>{
-    if(!open || !absenceReview) return;
     let active=true;
-    setAbsences([]);setTargets([]);setAbsenceStatus("loading");
-    void Promise.all([fetchCatchupAbsences(schoolId,branchId,classId,date),fetchCatchupTargets(schoolId,branchId,classId,date)]).then(([rows,assigned])=>{
-      if(!active) return;
+    setAbsences([]);setTargets([]);setRecords([]);
+    setStatus("loading");setTargetStatus("loading");setAbsenceStatus("loading");
+    void fetchCatchupAbsences(schoolId,branchId,classId,date).then(rows=>{
+      if(!active)return;
       if(rows===null){setAbsenceStatus("unavailable");return;}
-      setAbsences(rows);setTargets(assigned);setAbsenceStatus("ready");
+      setAbsences(rows);setAbsenceStatus("ready");
     }).catch(()=>{if(active)setAbsenceStatus("error");});
-    return ()=>{active=false;};
-  },[open,absenceReview,schoolId,branchId,classId,date,retry,revision]);
-  useEffect(() => {
-    let active = true;
-    setItems([]); setRecords([]); setStatus("loading");
-    setTargets([]);
-    const load = async () => {
-      const found: CatchupItem[] = [];
+    void fetchCatchupTargets(schoolId,branchId,classId,date).then(rows=>{
+      if(active){setTargets(rows);setTargetStatus("ready");}
+    }).catch(()=>{if(active)setTargetStatus("error");});
+    const load=async()=>{
       const loaded:HifzRecord[]=[];
-      // Target lookup is optional for regular failed-hifz records. Never suppress a failure if it cannot be verified.
-      const knownTargets=await fetchCatchupTargets(schoolId,branchId,classId,date).catch(()=>[]);
-      for (let offset=0; offset<students.length; offset+=4) {
-        if (!active) return;
-        const batch = await Promise.all(students.slice(offset,offset+4).map(s=>fetchAllStudentMemorizationRecords(schoolId,branchId,classId,s.id)));
-        for (const records of batch) {loaded.push(...records);found.push(...deriveHifzCatchup(records,date,knownTargets));}
+      for(let offset=0;offset<students.length;offset+=4){
+        if(!active)return;
+        const batch=await Promise.all(students.slice(offset,offset+4).map(s=>fetchAllStudentMemorizationRecords(schoolId,branchId,classId,s.id)));
+        for(const rows of batch)loaded.push(...rows);
       }
-      if (active) {setItems(found);setRecords(loaded);setStatus("ready");}
+      if(active){setRecords(loaded);setStatus("ready");}
     };
-    void load().catch(()=>{if(active) setStatus("error");});
-    return ()=>{active=false;};
+    void load().catch(()=>{if(active)setStatus("error");});
+    return()=>{active=false;};
   },[schoolId,branchId,classId,date,students,revision,retry]);
-  const candidates = status==="ready" && absenceStatus==="ready" ? deriveAbsenceTargetCandidates(targets,absences,records,date).filter(t=>students.some(s=>s.id===t.studentId)) : [];
-  const affected = students.filter(s=>items.some(i=>i.studentId===s.id));
+  const candidates=useMemo(()=>status==="ready" && absenceStatus==="ready" && targetStatus==="ready"
+    ? deriveAbsenceTargetCandidates(targets,absences,records,date).filter(t=>students.some(s=>s.id===t.studentId)):[],
+    [status,absenceStatus,targetStatus,targets,absences,records,date,students]);
+  const items=useMemo(()=>{
+    if(status!=="ready" || targetStatus==="loading")return [];
+    const failed=students.flatMap(s=>deriveHifzCatchup(records.filter(r=>r.studentId===s.id),date,targets));
+    return [...failed,...candidates].sort((a,b)=>a.date.localeCompare(b.date));
+  },[status,targetStatus,students,records,date,targets,candidates]);
+  const affected=students.filter(s=>items.some(i=>i.studentId===s.id));
+  const complete=status==="ready" && targetStatus==="ready" && absenceStatus==="ready";
+  const showCount=status==="ready" && targetStatus!=="loading";
+  const today=getTodayInputValue();
+  const max=getSurahByNumber(Number(surah)).ayahCount;
+  const valid=Number.isInteger(Number(start))&&Number.isInteger(Number(end))&&Number(start)>=1&&Number(end)>=Number(start)&&Number(end)<=max;
+  async function confirmPassage(){
+    if(!selected || !valid || disabled || busy || date!==today)return;
+    setBusy(true);setNotice("");setFailure("");
+    try{
+      await confirmCatchupAbsence(schoolId,branchId,classId,selected,Number(surah),Number(start),Number(end));
+      setNotice("تم توثيق المقطع المتبقي وربطه بحصة الغياب.");
+      setSelected(null);setRetry(v=>v+1);
+    }catch(error){
+      const message=String((error as {message?:string})?.message??error);
+      setFailure(message.includes("HIFZ_ABSENCE_TARGET_OVERLAP")||message.includes("HIFZ_ABSENCE_ALREADY_COVERED")
+        ? "المقطع يتداخل مع تكليف سابق أو حفظ منجز. حدد الآيات المتبقية فقط."
+        : "تعذر توثيق المستدرك. تحقق من الاتصال والصلاحيات وحالة الغياب ثم أعد المحاولة.");
+    }finally{setBusy(false);}
+  }
   return <Card className="space-y-3 p-4" dir="rtl">
     <Button type="button" variant="outline" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>
-      المستدرك {status==="ready" ? "("+affected.length+")" : ""}
+      المستدرك {showCount ? "("+affected.length+")":""}
     </Button>
     {open && <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">المقاطع غير المنجزة المسجلة في الحفظ الجديد. الغياب دون مقطع مقرر موثق لا يدخل في هذه القائمة.</p>
-      <Button type="button" variant="outline" aria-expanded={absenceReview} onClick={()=>setAbsenceReview(v=>!v)}>مراجعة الغيابات السابقة</Button>
-      {absenceReview && <div className="space-y-2 rounded-lg border p-3">
-        <p className="text-sm">هذه غيابات مسجلة للمراجعة فقط؛ لا تُحتسب ضمن المستدرك دون تحديد المقطع الأصلي.</p>
-        {absenceStatus==="loading" && <p role="status">جارٍ تحميل الغيابات...</p>}
-        {absenceStatus==="unavailable" && <p>لا تتوفر صلاحية عرض الغيابات.</p>}
-        {absenceStatus==="error" && <p role="alert">تعذر تحميل الغيابات. <Button type="button" variant="outline" onClick={()=>setRetry(v=>v+1)}>إعادة المحاولة</Button></p>}
-        {absenceStatus==="ready" && <>
-          {status==="ready" && <div className="space-y-2 rounded-md border p-2">
-            <h3 className="font-bold">تكاليف حفظ موثقة مستحقة في أيام الغياب</h3>
-            <p className="text-sm">هذه تكاليف سابقة مثبتة، وليست إثباتا لمقطع الحصة الجماعية. تحقق من المقطع قبل تسجيل الاستدراك.</p>
-            {!candidates.length && <p className="text-sm">لا توجد تكاليف غير مكتملة مطابقة لأيام الغياب.</p>}
-            {candidates.map(t=><div key={t.sourceId} className="space-y-1 border-b pb-2">
-              <p className="font-bold">{students.find(s=>s.id===t.studentId)?.fullName}</p>
-              <p className="text-sm">{t.date} · سورة {getSurahByNumber(t.surahNumber).name}</p>
-              {t.remaining.map(r=><Button key={r.start+":"+r.end} type="button" variant="outline" disabled={disabled} onClick={()=>onSelect(t,r)}>استدراك الآيات {r.start}–{r.end}</Button>)}
-            </div>)}
-          </div>}
-          {!students.some(s=>absences.some(a=>a.studentId===s.id)) && <p>لا توجد غيابات مسجلة للتلاميذ الحاليين.</p>}
-          {students.filter(s=>absences.some(a=>a.studentId===s.id)).map(s=><div key={s.id} className="border-b pb-2">
-            <p className="font-bold">{s.fullName}</p>
-            {absences.filter(a=>a.studentId===s.id).map(a=><p key={a.sessionId} className="text-sm">{a.date} · {a.status==="absent"?"غائب":"غياب مبرر"}</p>)}
-          </div>)}
-        </>}
+      <p className="text-sm text-muted-foreground">المقاطع غير المنجزة من الحفظ الجديد والتكاليف الموثقة المرتبطة بالغياب. الغياب دون مقطع موثق لا يحتسب استدراكا.</p>
+      {(status==="loading"||targetStatus==="loading"||absenceStatus==="loading") && <p role="status">جارٍ حساب المستدرك...</p>}
+      {(status==="error"||targetStatus==="error"||absenceStatus==="error") && <div role="alert" className="text-sm">
+        تعذر تحميل بعض بيانات المستدرك. <Button type="button" variant="outline" onClick={()=>setRetry(v=>v+1)}>إعادة المحاولة</Button>
       </div>}
-      {status==="loading" && <p role="status">جارٍ حساب المستدرك...</p>}
-      {status==="error" && <div role="alert">تعذر تحميل المستدرك. لا يمكن تأكيد القائمة دون اتصال. <Button type="button" variant="outline" onClick={()=>setRetry(v=>v+1)}>إعادة المحاولة</Button></div>}
-      {status==="ready" && <>
+      {absenceStatus==="unavailable" && <p className="text-sm">لا تتوفر صلاحية عرض الغيابات.</p>}
+      {showCount && <>
         <p className="font-bold">{affected.length} تلميذ · {affected.reduce((n,s)=>n+countCatchupDays(items.filter(i=>i.studentId===s.id)),0)} يوم حصة متبقٍ للتلاميذ</p>
-        {!affected.length && <p>لا توجد مقاطع غير منجزة موثقة.</p>}
+        {!complete && <p className="text-xs text-amber-700">العدد جزئي إلى أن يكتمل تحميل جميع المصادر.</p>}
+        {!affected.length && complete && <p>لا توجد مقاطع غير منجزة موثقة.</p>}
         {affected.map(s=><div key={s.id} className="space-y-2 rounded-lg border p-3">
           <h3 className="font-bold">{s.fullName} — {countCatchupDays(items.filter(i=>i.studentId===s.id))} يوم حصة</h3>
           {items.filter(i=>i.studentId===s.id).map(i=><div key={i.sourceId} className="space-y-1 text-sm">
             <p>{i.date} · سورة {getSurahByNumber(i.surahNumber).name}</p>
-            {i.remaining.map(r=><Button key={r.start+":"+r.end} type="button" variant="outline" disabled={disabled} onClick={()=>onSelect(i,r)}>استدراك الآيات {r.start}–{r.end}</Button>)}
+            <p className="text-xs text-muted-foreground">{"attendanceSessionId" in i?"تكليف مرتبط بالغياب":"حفظ غير منجز"}</p>
+            {i.remaining.map(r=><Button key={r.start+":"+r.end} type="button" variant="outline"
+              disabled={disabled||busy||absences.some(a=>a.studentId===s.id&&a.date===date)}
+              onClick={()=>onSelect(i,r)}>استدراك الآيات {r.start}–{r.end}</Button>)}
           </div>)}
         </div>)}
       </>}
+      <Button type="button" variant="outline" aria-expanded={absenceReview} onClick={()=>setAbsenceReview(v=>!v)}>مراجعة الغيابات السابقة</Button>
+      {absenceReview && absenceStatus==="ready" && <div className="space-y-3 rounded-lg border p-3">
+        <p className="text-sm">حدد الآيات المتبقية من الحصة الغائبة بعد التحقق من البرنامج الأصلي. لا يغير ذلك سجل الغياب.</p>
+        {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
+        {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
+        {selected && <div className="space-y-2 rounded-md border p-3">
+          <p className="font-bold">{students.find(s=>s.id===selected.studentId)?.fullName} · {selected.date}</p>
+          <label className="block text-sm">السورة
+            <select className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={surah} disabled={busy} onChange={e=>{setSurah(e.target.value);setStart("");setEnd("");}}>
+              {QURAN_SURAHS.map(s=><option key={s.number} value={s.number}>{s.name}</option>)}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-sm">من الآية<Input type="number" min={1} max={max} value={start} disabled={busy} onChange={e=>setStart(e.target.value)}/></label>
+            <label className="text-sm">إلى الآية<Input type="number" min={1} max={max} value={end} disabled={busy} onChange={e=>setEnd(e.target.value)}/></label>
+          </div>
+          <Button type="button" disabled={!valid||disabled||busy||date!==today} onClick={()=>void confirmPassage()}>تأكيد المقطع المتبقي</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={()=>{setSelected(null);setFailure("");}}>إلغاء</Button>
+        </div>}
+        {!students.some(s=>absences.some(a=>a.studentId===s.id)) && <p>لا توجد غيابات مسجلة للتلاميذ الحاليين.</p>}
+        {students.filter(s=>absences.some(a=>a.studentId===s.id)).map(s=><div key={s.id} className="space-y-2 border-b pb-2">
+          <p className="font-bold">{s.fullName}</p>
+          {absences.filter(a=>a.studentId===s.id).map(a=><div key={a.sessionId} className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{a.date} · {a.status==="absent"?"غائب":"غياب مبرر"}</span>
+            <Button type="button" size="sm" variant="outline" disabled={disabled||busy||date!==today||!complete}
+              onClick={()=>{setSelected(a);setSurah("1");setStart("");setEnd("");setNotice("");setFailure("");}}>تحديد المقطع</Button>
+          </div>)}
+        </div>)}
+      </div>}
     </div>}
   </Card>;
 }

@@ -2,6 +2,18 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "المقاطع غير المنجزة من الحفظ الجديد والتكاليف الموثقة المرتبطة بالغياب. الغياب دون مقطع موثق لا يحتسب استدراكا.": "Incomplete new memorization and documented absence-related assignments. Absences without documented passages are not counted.",
+  "تعذر تحميل بعض بيانات المستدرك.": "Some catch-up data could not be loaded.",
+  "العدد جزئي إلى أن يكتمل تحميل جميع المصادر.": "The count is partial until all sources have loaded.",
+  "تكليف مرتبط بالغياب": "Absence-related assignment",
+  "حفظ غير منجز": "Incomplete memorization",
+  "حدد الآيات المتبقية من الحصة الغائبة بعد التحقق من البرنامج الأصلي. لا يغير ذلك سجل الغياب.": "Confirm the outstanding verses after checking the original lesson plan. This does not change attendance.",
+  "تم توثيق المقطع المتبقي وربطه بحصة الغياب.": "Outstanding passage documented and linked to the absent session.",
+  "المقطع يتداخل مع تكليف سابق أو حفظ منجز. حدد الآيات المتبقية فقط.": "This passage overlaps an existing assignment or completed memorization. Choose only outstanding verses.",
+  "تعذر توثيق المستدرك. تحقق من الاتصال والصلاحيات وحالة الغياب ثم أعد المحاولة.": "Could not confirm catch-up. Check connectivity, permissions and attendance, then retry.",
+  "تأكيد المقطع المتبقي": "Confirm outstanding passage",
+  "تحديد المقطع": "Specify passage",
+  "استدراك تكليف مرتبط بيوم الغياب:": "Catch-up of an absence-related assignment:",
   "استدراك تكليف مستحق يوم الغياب:": "Catch-up of an assignment due on the absent day:",
   "تكاليف حفظ موثقة مستحقة في أيام الغياب": "Documented memorization targets due on absent days",
   "هذه تكاليف سابقة مثبتة، وليست إثباتا لمقطع الحصة الجماعية. تحقق من المقطع قبل تسجيل الاستدراك.": "These are documented prior assignments, not proof of the class lesson passage. Confirm the passage before recording catch-up.",

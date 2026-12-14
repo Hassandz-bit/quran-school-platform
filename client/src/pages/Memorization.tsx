@@ -1190,7 +1190,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 setDraft({...newDraft(recordDate, currentTeacherId ?? ""), surahNumber:item.surahNumber,
                   ayahStart:range.start, ayahEnd:range.end, recitationResult:null,
                   catchupSource:{kind:"attendanceSessionId" in item ? "target" : "record",id:item.sourceId,date:item.date,surahNumber:item.surahNumber,start:range.start,end:range.end},
-                  notes:("attendanceSessionId" in item ? "استدراك تكليف مستحق يوم الغياب:" : "استدراك الحفظ — الحصة الأصلية:")+" "+item.date});
+                  notes:("attendanceSessionId" in item ? "استدراك تكليف مرتبط بيوم الغياب:" : "استدراك الحفظ — الحصة الأصلية:")+" "+item.date});
                 setCurrentDraftId(`individual:${crypto.randomUUID()}`);
                 setDirty(true);
                 setSaveSuccess(null);
