@@ -2,6 +2,13 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "مراجعة الغيابات السابقة": "Review past absences",
+  "هذه غيابات مسجلة للمراجعة فقط؛ لا تُحتسب ضمن المستدرك دون تحديد المقطع الأصلي.": "These recorded absences are for review only; they are not counted as catch-up without the original assigned passage.",
+  "جارٍ تحميل الغيابات...": "Loading absences...",
+  "لا تتوفر صلاحية عرض الغيابات.": "Attendance viewing permission is unavailable.",
+  "تعذر تحميل الغيابات.": "Unable to load absences.",
+  "لا توجد غيابات مسجلة للتلاميذ الحاليين.": "No recorded absences for current students.",
+  "إعادة المحاولة": "Retry",
   "استدراك الحفظ — الحصة الأصلية:": "Hifz catch-up — original session:",
   "المستدرك": "Catch-up",
   "المقاطع غير المنجزة المسجلة في الحفظ الجديد. الغياب دون مقطع مقرر موثق لا يدخل في هذه القائمة.": "Recorded incomplete new memorization passages. Absences without a documented assigned passage are not included.",
