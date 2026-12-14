@@ -5,13 +5,37 @@
 export type HifzRecord = {
   id: string; studentId: string; recordDate: string; createdAt: string;
   sessionType: string; surahNumber: number; ayahStart: number; ayahEnd: number;
-  rating: number; recitationResult: string | null;
+  rating: number; recitationResult: string | null; notes?: string;
 };
 export type VerseRange = { start: number; end: number };
 export type CatchupItem = {
   sourceId: string; studentId: string; date: string; surahNumber: number;
   original: VerseRange; remaining: VerseRange[];
 };
+/** Versioned reference kept in the existing audited record notes. It is not
+ * a database foreign key or an authorization mechanism. */
+export type CatchupSourceRef = { kind:"record"|"target"; id:string; date:string; surahNumber:number; start:number; end:number };
+const REF = /\n?\[QOS-CATCHUP:v1:(record|target):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\d{4}-\d{2}-\d{2}):(\d{1,3}):(\d{1,3}):(\d{1,3})\]$/i;
+export function readCatchupReference(notes:string):CatchupSourceRef|undefined {
+  const m=notes.trim().match(REF);
+  if(!m)return undefined;
+  const ref:CatchupSourceRef={kind:m[1].toLowerCase() as CatchupSourceRef["kind"],id:m[2].toLowerCase(),date:m[3],surahNumber:Number(m[4]),start:Number(m[5]),end:Number(m[6])};
+  if(ref.surahNumber<1 || ref.surahNumber>114 || ref.start<1 || ref.end<ref.start || ref.end>300)return undefined;
+  return ref;
+}
+export function stripCatchupReference(notes:string):string {return notes.trim().replace(REF,"").trim();}
+export function writeCatchupReference(notes:string,ref?:CatchupSourceRef):string {
+  if(!ref)return notes.trim();
+  const clean=stripCatchupReference(notes);
+  const tag=`[QOS-CATCHUP:v1:${ref.kind}:${ref.id}:${ref.date}:${ref.surahNumber}:${ref.start}:${ref.end}]`;
+  return clean ? clean+"\n"+tag : tag;
+}
+export function validCatchupAttempt(ref:CatchupSourceRef,record:{recordDate:string;sessionType:string;surahNumber:number;ayahStart:number;ayahEnd:number}):boolean {
+  const encoded=writeCatchupReference("",ref);
+  const decoded=readCatchupReference(encoded);
+  return !!decoded && record.sessionType==="new_hifz" && record.recordDate>=ref.date &&
+    record.surahNumber===ref.surahNumber && record.ayahStart>=ref.start && record.ayahEnd<=ref.end && record.ayahStart<=record.ayahEnd;
+}
 export function subtractVerseRange(ranges: readonly VerseRange[], covered: VerseRange): VerseRange[] {
   if (!Number.isInteger(covered.start) || !Number.isInteger(covered.end) || covered.start < 1 || covered.end < covered.start) return [...ranges];
   return ranges.flatMap(r => {
@@ -31,6 +55,13 @@ export function deriveHifzCatchup(records: readonly HifzRecord[], asOf: string):
   for (const r of ordered) {
     const range = { start: r.ayahStart, end: r.ayahEnd };
     if (r.recitationResult === "not_memorized" || (r.recitationResult === "memorized" && r.rating === 1)) {
+      const ref=readCatchupReference(r.notes??"");
+      if(ref?.kind==="record" && validCatchupAttempt(ref,r) && items.some(i=>i.sourceId.toLowerCase()===ref.id &&
+        i.studentId===r.studentId && i.date===ref.date && i.surahNumber===ref.surahNumber &&
+        i.original.start<=ref.start && i.original.end>=ref.end)) continue;
+      // Target attempts are reviewed separately against their documented assignments.
+      // Never treat a reference to an unknown target as proof of a missed class.
+      if(ref?.kind==="target" && validCatchupAttempt(ref,r)) continue;
       items.push({sourceId:r.id, studentId:r.studentId,date:r.recordDate,surahNumber:r.surahNumber,original:range,remaining:[range]});
     } else if (r.recitationResult === "memorized" && r.rating >= 2 && r.rating <= 5) {
       for (const item of items) {

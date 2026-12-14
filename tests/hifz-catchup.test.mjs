@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveHifzCatchup, deriveAbsenceTargetCandidates, subtractVerseRange, countCatchupDays } from "../client/src/lib/hifz-catchup.ts";
+import { deriveHifzCatchup, deriveAbsenceTargetCandidates, readCatchupReference, writeCatchupReference, validCatchupAttempt, stripCatchupReference, subtractVerseRange, countCatchupDays } from "../client/src/lib/hifz-catchup.ts";
 const row=(id,date,start,end,result="not_memorized",extra={})=>({id,studentId:"s",recordDate:date,createdAt:date+"T10:00:00Z",sessionType:"new_hifz",surahNumber:54,ayahStart:start,ayahEnd:end,rating:4,recitationResult:result,...extra});
 test("partial coverage splits and retains original date",()=>{
  const items=deriveHifzCatchup([row("a","2026-12-01",1,10),row("b","2026-12-02",4,6,"memorized")],"2026-12-02");
@@ -29,4 +29,22 @@ test("documented target retains only uncovered verses and excludes pre-assignmen
  const records=[row("old","2026-11-30",1,10,"memorized"),row("partial","2026-12-02",4,6,"memorized"),row("future","2026-12-07",1,10,"memorized"),row("wrong","2026-12-04",1,10,"memorized",{studentId:"other"})];
  assert.deepEqual(deriveAbsenceTargetCandidates([target()],[absence()],records,"2026-12-05")[0].remaining,[{start:1,end:3},{start:7,end:10}]);
  assert.equal(deriveAbsenceTargetCandidates([target()],[absence()],records,"2026-12-08").length,0);
+});
+
+test("linked failed retry never creates a second missed session",()=>{
+ const id="a1234567-1234-1234-1234-123456789abc";
+ const ref={kind:"record",id,date:"2026-12-01",surahNumber:54,start:1,end:10};
+ const notes=writeCatchupReference("teacher note",ref);
+ assert.deepEqual(readCatchupReference(notes),ref);
+ assert.equal(stripCatchupReference(notes),"teacher note");
+ const items=deriveHifzCatchup([row(id,"2026-12-01",1,10),row("retry","2026-12-02",1,5,"not_memorized",{notes})],"2026-12-02");
+ assert.equal(items.length,1);
+ assert.equal(countCatchupDays(items),1);
+ assert.deepEqual(items[0].remaining,[{start:1,end:10}]);
+ assert.equal(validCatchupAttempt(ref,row("invalid","2026-12-02",1,11)),false);
+});
+test("an unmatched record reference cannot suppress an independently failed attempt",()=>{
+ const ref={kind:"record",id:"a1234567-1234-1234-1234-123456789abc",date:"2026-12-01",surahNumber:54,start:1,end:10};
+ const items=deriveHifzCatchup([row("retry","2026-12-02",1,5,"not_memorized",{notes:writeCatchupReference("",ref)})],"2026-12-02");
+ assert.equal(items.length,1);
 });

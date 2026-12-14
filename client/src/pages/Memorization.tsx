@@ -1188,7 +1188,9 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 skipRestoreRef.current = true;
                 setSelectedStudentId(item.studentId);
                 setDraft({...newDraft(recordDate, currentTeacherId ?? ""), surahNumber:item.surahNumber,
-                  ayahStart:range.start, ayahEnd:range.end, notes:("attendanceSessionId" in item ? "استدراك تكليف مستحق يوم الغياب:" : "استدراك الحفظ — الحصة الأصلية:")+" "+item.date});
+                  ayahStart:range.start, ayahEnd:range.end, recitationResult:null,
+                  catchupSource:{kind:"attendanceSessionId" in item ? "target" : "record",id:item.sourceId,date:item.date,surahNumber:item.surahNumber,start:range.start,end:range.end},
+                  notes:("attendanceSessionId" in item ? "استدراك تكليف مستحق يوم الغياب:" : "استدراك الحفظ — الحصة الأصلية:")+" "+item.date});
                 setCurrentDraftId(`individual:${crypto.randomUUID()}`);
                 setDirty(true);
                 setSaveSuccess(null);
@@ -1429,7 +1431,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                     </span>
                     <Textarea
                       value={draft.notes}
-                      maxLength={1000}
+                      maxLength={draft.catchupSource ? 850 : 1000}
                       rows={3}
                       placeholder={section ? "ملاحظة مختصرة خاصة بهذه الجلسة" : "ملخص عام اختياري — ويمكن إدراج عدة ملاحظات مفصلة في سجل الملاحظات أسفل النموذج"}
                       onChange={event => updateDraft({ notes: event.target.value })}
