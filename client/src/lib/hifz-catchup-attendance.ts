@@ -43,14 +43,26 @@ export async function fetchCatchupTargets(schoolId: string,branchId: string,clas
   const rows:HifzAssignedTarget[]=[];
   for(let offset=0;;offset+=500) {
     const {data,error}=await client.from("learning_follow_up_targets")
-      .select("id,student_id,assigned_on,due_on,status,target_kind,surah_number,ayah_start,ayah_end")
+      .select("id,student_id,assigned_on,due_on,status,target_kind,surah_number,ayah_start,ayah_end,notes")
       .eq("school_id",schoolId).eq("branch_id",branchId).eq("class_id",classId)
-      .eq("status","active").eq("target_kind","new_memorization").lte("due_on",through)
+      .eq("target_kind","new_memorization").lte("due_on",through)
       .order("due_on").order("id").range(offset,offset+499);
     if(error)throw error;
-    const page=(data??[]) as {id:string;student_id:string;assigned_on:string;due_on:string;status:string;target_kind:string;surah_number:number;ayah_start:number;ayah_end:number}[];
-    rows.push(...page.map(t=>({id:t.id,studentId:t.student_id,assignedOn:t.assigned_on,dueOn:t.due_on,status:t.status,kind:t.target_kind,surahNumber:t.surah_number,ayahStart:t.ayah_start,ayahEnd:t.ayah_end})));
+    const page=(data??[]) as {id:string;student_id:string;assigned_on:string;due_on:string;status:string;target_kind:string;surah_number:number;ayah_start:number;ayah_end:number;notes:string|null}[];
+    rows.push(...page.map(t=>({id:t.id,studentId:t.student_id,assignedOn:t.assigned_on,dueOn:t.due_on,status:t.status,kind:t.target_kind,surahNumber:t.surah_number,ayahStart:t.ayah_start,ayahEnd:t.ayah_end,notes:t.notes??""})));
     if(page.length<500)break;
   }
   return rows;
+}
+
+/** Confirm an actual missed passage, using existing target storage and server-side idempotency. */
+export async function confirmCatchupAbsence(schoolId:string,branchId:string,classId:string,absence:CatchupAbsence,surahNumber:number,ayahStart:number,ayahEnd:number):Promise<string> {
+  const {data,error}=await getSupabaseClient().rpc("confirm_hifz_absence_target",{
+    target_school_id:schoolId,target_branch_id:branchId,target_class_id:classId,
+    target_session_id:absence.sessionId,target_student_id:absence.studentId,
+    target_surah_number:surahNumber,target_ayah_start:ayahStart,target_ayah_end:ayahEnd
+  });
+  if(error)throw error;
+  if(typeof data!=="string"||!data)throw new Error("HIFZ_ABSENCE_CONFIRMATION_INVALID");
+  return data;
 }

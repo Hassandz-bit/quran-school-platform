@@ -62,7 +62,7 @@ export function deriveHifzCatchup(records: readonly HifzRecord[], asOf: string, 
       // Target attempts are reviewed separately against their documented assignments.
       // Never treat a reference to an unknown target as proof of a missed class.
       if(ref?.kind==="target" && validCatchupAttempt(ref,r) && verifiedTargets.some(t=>
-        t.id.toLowerCase()===ref.id && t.studentId===r.studentId && t.dueOn===ref.date &&
+        t.id.toLowerCase()===ref.id && t.studentId===r.studentId && getCatchupTargetDate(t)===ref.date &&
         t.kind==="new_memorization" && t.surahNumber===ref.surahNumber &&
         t.ayahStart<=ref.start && t.ayahEnd>=ref.end)) continue;
       items.push({sourceId:r.id, studentId:r.studentId,date:r.recordDate,surahNumber:r.surahNumber,original:range,remaining:[range]});
@@ -85,8 +85,16 @@ export function countCatchupDays(items: readonly CatchupItem[]): number {
  */
 export type HifzAssignedTarget = {
   id: string; studentId: string; assignedOn: string; dueOn: string;
-  status: string; kind: string; surahNumber: number; ayahStart: number; ayahEnd: number;
+  status: string; kind: string; surahNumber: number; ayahStart: number; ayahEnd: number; notes?:string;
 };
+const ABSENCE_REF=/^\[QOS-ABSENCE:v1:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\d{4}-\d{2}-\d{2})\]$/i;
+export function readAbsenceTargetReference(notes:string) {
+  const match=notes.trim().match(ABSENCE_REF);
+  return match ? {sessionId:match[1].toLowerCase(),date:match[2]} : undefined;
+}
+export function getCatchupTargetDate(t:HifzAssignedTarget):string {
+  return readAbsenceTargetReference(t.notes??"")?.date??t.dueOn;
+}
 export type HifzAbsenceDay = { sessionId: string; studentId: string; date: string; status: string };
 export type CatchupTargetCandidate = CatchupItem & { attendanceSessionId: string; assignedOn: string };
 export function deriveAbsenceTargetCandidates(
@@ -101,19 +109,21 @@ export function deriveAbsenceTargetCandidates(
     if(t.status!=="active" || t.kind!=="new_memorization" || t.assignedOn>t.dueOn || t.dueOn>asOf ||
       !Number.isInteger(t.surahNumber) || t.surahNumber<1 || t.surahNumber>114 ||
       !Number.isInteger(t.ayahStart) || !Number.isInteger(t.ayahEnd) || t.ayahStart<1 || t.ayahEnd<t.ayahStart) continue;
-    const absence=absenceByDay.get(t.studentId+":"+t.dueOn);
-    if(!absence) continue;
+    const reference=readAbsenceTargetReference(t.notes??"");
+    const originalDate=reference?.date??t.dueOn;
+    const absence=absenceByDay.get(t.studentId+":"+originalDate);
+    if(!absence || (reference && (absence.sessionId.toLowerCase()!==reference.sessionId || reference.date>t.assignedOn))) continue;
     const original={start:t.ayahStart,end:t.ayahEnd};
     let remaining: VerseRange[]=[original];
     for(const r of records) {
       if(r.studentId!==t.studentId || r.surahNumber!==t.surahNumber ||
-        r.recordDate<t.assignedOn || r.recordDate>asOf ||
+        r.recordDate<(reference?.date??t.assignedOn) || r.recordDate>asOf ||
         !["new_hifz","new_memorization","assessment"].includes(r.sessionType) ||
         r.recitationResult!=="memorized" || r.rating<2 || r.rating>5) continue;
       remaining=subtractVerseRange(remaining,{start:r.ayahStart,end:r.ayahEnd});
       if(!remaining.length) break;
     }
-    if(remaining.length) candidates.push({sourceId:t.id,studentId:t.studentId,date:t.dueOn,surahNumber:t.surahNumber,
+    if(remaining.length) candidates.push({sourceId:t.id,studentId:t.studentId,date:originalDate,surahNumber:t.surahNumber,
       original,remaining,attendanceSessionId:absence.sessionId,assignedOn:t.assignedOn});
   }
   return candidates.sort((a,b)=>a.date.localeCompare(b.date)||a.sourceId.localeCompare(b.sourceId));

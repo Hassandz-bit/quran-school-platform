@@ -56,3 +56,14 @@ test("target retry is not a new failed lesson only when its target is verified",
  assert.equal(deriveHifzCatchup(records,"2026-12-04").length,1);
  assert.equal(deriveHifzCatchup(records,"2026-12-04",[target({id})]).length,0);
 });
+
+test("confirmed historical absence retains original date, not later confirmation due date",()=>{
+ const sessionId="c1234567-1234-1234-1234-123456789abc";
+ const historical=target({assignedOn:"2026-12-10",dueOn:"2026-12-10",notes:"[QOS-ABSENCE:v1:"+sessionId+":2026-12-03]"});
+ const absent=absence({sessionId});
+ const items=deriveAbsenceTargetCandidates([historical],[absent],[row("partial","2026-12-05",1,4,"memorized")],"2026-12-10");
+ assert.equal(items[0].date,"2026-12-03");
+ assert.deepEqual(items[0].remaining,[{start:5,end:10}]);
+ assert.equal(deriveAbsenceTargetCandidates([historical],[absence({sessionId:"unrelated"})],[],"2026-12-10").length,0);
+ assert.equal(deriveAbsenceTargetCandidates([historical],[absent],[],"2026-12-09").length,0);
+});
