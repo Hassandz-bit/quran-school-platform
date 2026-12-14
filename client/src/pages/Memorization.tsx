@@ -1188,7 +1188,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 skipRestoreRef.current = true;
                 setSelectedStudentId(item.studentId);
                 setDraft({...newDraft(recordDate, currentTeacherId ?? ""), surahNumber:item.surahNumber,
-                  ayahStart:range.start, ayahEnd:range.end, notes:"استدراك الحفظ — الحصة الأصلية: "+item.date});
+                  ayahStart:range.start, ayahEnd:range.end, notes:("attendanceSessionId" in item ? "استدراك تكليف مستحق يوم الغياب:" : "استدراك الحفظ — الحصة الأصلية:")+" "+item.date});
                 setCurrentDraftId(`individual:${crypto.randomUUID()}`);
                 setDirty(true);
                 setSaveSuccess(null);
