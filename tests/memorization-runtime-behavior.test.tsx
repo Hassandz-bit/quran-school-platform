@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -221,4 +221,56 @@ describe("teacher session return authorization", () => {
       expect(screen.queryByRole("link",{name:"العودة إلى مركز الحصة"})).not.toBeInTheDocument();
     } finally { mocks.activeRoleCodes = ["school_admin"]; }
   });
+});
+
+describe("class activity configuration",()=>{
+ let restore:()=>void;
+ beforeEach(async()=>{
+   const lib=await import("@/lib/memorization");
+   const scope=vi.mocked(lib.fetchMemorizationScope);
+   const original=scope.getMockImplementation()!;
+   restore=()=>{scope.mockImplementation(original)};
+ });
+ afterEach(()=>restore());
+ const setup=async (group:boolean)=>{
+  const lib=await import("@/lib/memorization");
+  mocks.regularWrite=true;mocks.activeRoleCodes=["teacher"];mocks.records.mockResolvedValue([]);
+  vi.mocked(lib.fetchMemorizationScope).mockResolvedValue({
+   canView:true,canManage:true,branches:[{id:"branch-1",name:"الفرع",isMain:true,canManage:true}],
+   classes:[{id:"class-1",branchId:"branch-1",name:"الحلقة",scheduleLabel:null,canManage:true,
+    studyModes:{new_hifz:group?"group":"individual",new_memorization:"individual",near_revision:"individual",distant_revision:"group"}}]
+  });
+ };
+ test("hifz opens the assigned group directly while recitation stays student-specific",async()=>{
+   await setup(true);
+   const view=render(<Memorization section="hifz"/>);
+   expect(await screen.findByLabelText("السورة المشتركة")).toBeInTheDocument();
+   expect(screen.queryByLabelText("نوع متابعة المجموعة")).not.toBeInTheDocument();
+   expect(screen.queryByRole("heading",{name:"تسجيل الحفظ الجديد"})).toBeNull();
+   expect(screen.getByRole("button",{name:/المستدرك/})).toBeInTheDocument();
+   view.unmount();
+   await setup(true);
+   render(<Memorization section="recitation"/>);
+   expect(await screen.findByRole("heading",{name:"تسجيل التسميع الجديد"})).toBeInTheDocument();
+   expect(screen.queryByLabelText("السورة المشتركة")).toBeNull();
+ });
+ test("near and distant revision have distinct modes and results",async()=>{
+   await setup(true);
+   render(<Memorization section="revision"/>);
+   expect(await screen.findByRole("heading",{name:"تسجيل المراجعة"})).toBeInTheDocument();
+   fireEvent.click(screen.getByRole("button",{name:/بعيدة.*جماعي/}));
+   expect(await screen.findByLabelText("السورة المشتركة")).toBeInTheDocument();
+   expect(screen.getByRole("option",{name:"راجع"})).toBeInTheDocument();
+   expect(screen.queryByRole("option",{name:"استظهر"})).toBeNull();
+   fireEvent.click(screen.getByRole("button",{name:/قريبة.*فردي/}));
+   expect(await screen.findByRole("heading",{name:"تسجيل المراجعة"})).toBeInTheDocument();
+ });
+ test("the group shortcut offers only group activities for a configured class",async()=>{
+   await setup(false);
+   render(<Memorization section="group"/>);
+   expect(await screen.findByLabelText("السورة المشتركة")).toBeInTheDocument();
+   expect(screen.queryByLabelText("نوع متابعة المجموعة")).toBeNull();
+   expect(screen.getByRole("button",{name:/بعيدة.*جماعي/})).toBeInTheDocument();
+   expect(screen.queryByRole("button",{name:/قريبة/})).toBeNull();
+ });
 });

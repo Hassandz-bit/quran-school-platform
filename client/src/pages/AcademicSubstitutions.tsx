@@ -1,3 +1,4 @@
+import { studyMode } from "@/lib/class-study-modes";
 import { useWorkState } from "@/contexts/WebWork";
 import {useAcademicLifecycleAvailability} from "@/hooks/useAcademicLifecycleAvailability";
 import {changedSubstituteAttendanceRows,validSubstitutePortion,type DraftRow} from "@/lib/substitution-drafts";
@@ -59,6 +60,22 @@ function Session({grant,tr,locale}:{grant:MySubstitution;tr:Tr;locale:"ar"|"en"}
  const attend=async()=>{if(!grant.active||running.current||!roster?.allowAttendance||!navigator.onLine||!rows.length)return;
  running.current=true;setBusy(true);setMessage("");try{attOp.current=operationForPayload(attOp.current,rows);await saveSubstituteAttendance(roster,attOp.current.id,rows);attOp.current=null;setMessage(tr("تم حفظ الحضور.","Attendance saved."));setReload(n=>n+1);}catch(e){setMessage(getSubstitutionErrorMessage(e,locale));}finally{running.current=false;setBusy(false);}};
  const saveQ=async()=>{if(!grant.active||running.current||!roster?.allowMemorization||!q.studentId||!navigator.onLine||!validPortion||!Number.isInteger(q.errors)||q.errors<0||q.errors>100)return;running.current=true;setBusy(true);setMessage("");try{qOp.current=operationForPayload(qOp.current,q);await saveSubstituteQuran(grant.id,qOp.current.id,q);setMessage(tr("تم حفظ السجل القرآني.","Quran record saved."));}catch(e){setMessage(getSubstitutionErrorMessage(e,locale));}finally{running.current=false;setBusy(false);}};
+ const grouped=studyMode(roster?.studyModes,q.kind)==="group";
+ const personal=useRef<Record<string,SubstituteQuranRecord>>({});
+ const ranges=useRef<Record<string,Pick<SubstituteQuranRecord,"surah"|"start"|"end">>>({});
+ const changeEvaluation=(studentId:string,kind:SubstituteQuranRecord["kind"])=>{
+   if(!roster?.studyModes){
+    setQ(x=>({...x,kind,studentId,result:kind===x.kind?x.result:kind==="near_revision"||kind==="distant_revision"?"revised":"memorized"}));
+    return;
+   }
+   personal.current[q.studentId+":"+q.kind]=q;
+   if(grouped)ranges.current[q.kind]={surah:q.surah,start:q.start,end:q.end};
+   const existing=personal.current[studentId+":"+kind];
+   const shared=studyMode(roster.studyModes,kind)==="group"?ranges.current[kind]:undefined;
+   const next:SubstituteQuranRecord=existing??{studentId,kind,surah:1,start:1,end:1,rating:4,errors:0,notes:"",next:"",
+      result:kind==="near_revision"||kind==="distant_revision"?"revised":"memorized"};
+   setQ({...next,...shared});setMessage("");
+ };
  const revision=q.kind==="near_revision"||q.kind==="distant_revision";
  return <Card className="space-y-4 p-4"><h3 className="font-bold">{grant.className} — {grant.sessionDate}</h3>
  <p className="text-sm text-muted-foreground">{tr("هذه صلاحية مؤقتة وتحتاج اتصالًا بالإنترنت. لا يتم تخزين سجلات الاستخلاف في الطابور المحلي.","Temporary access requires connectivity. Substitute records are not stored in the local offline queue.")}</p>
@@ -67,11 +84,13 @@ function Session({grant,tr,locale}:{grant:MySubstitution;tr:Tr;locale:"ar"|"en"}
  {roster.students.map(s=><div key={s.id} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-[1fr_9rem_1fr]"><span className="self-center text-sm font-medium">{s.name}</span><select className={selectClass} disabled={busy} value={drafts[s.id]?.status??""} onChange={e=>patch(s.id,{status:e.target.value as DraftRow["status"]})}><option value="">{tr("اختر الحالة","Select status")}</option><option value="present">{tr("حاضر","Present")}</option><option value="absent">{tr("غائب","Absent")}</option><option value="late">{tr("متأخر","Late")}</option><option value="excused_absence">{tr("غياب مبرر","Excused absence")}</option></select><Input disabled={busy} maxLength={500} placeholder={tr("ملاحظة","Note")} value={drafts[s.id]?.note??""} onChange={e=>patch(s.id,{note:e.target.value})}/>{drafts[s.id]?.status==="late"&&<Input type="time" disabled={busy} aria-label={tr("وقت الوصول","Arrival time")} value={drafts[s.id]?.arrivalTime??""} onChange={e=>patch(s.id,{arrivalTime:e.target.value})}/>}</div>)}
  <Button disabled={!grant.active||busy||!navigator.onLine||!rows.length} onClick={()=>void attend()}>{tr("حفظ الحضور","Save attendance")}</Button></div>}
  {roster?.allowMemorization&&<div className="space-y-3 border-t pt-3"><h4 className="font-semibold">{tr("تسجيل الحفظ والمراجعة","Record memorization and revision")}</h4><div className="grid gap-3 sm:grid-cols-2">
- <label className={labelClass}>{tr("التلميذ","Student")}<select className={selectClass} disabled={busy} value={q.studentId} onChange={e=>setQ(x=>({...x,studentId:e.target.value}))}>{roster.students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
- <label className={labelClass}>{tr("نوع الجلسة","Session type")}<select className={selectClass} disabled={busy} value={q.kind} onChange={e=>{const kind=e.target.value as SubstituteQuranRecord["kind"];setQ(x=>({...x,kind,result:kind==="near_revision"||kind==="distant_revision"?"revised":"memorized"}));}}><option value="new_hifz">{tr("حفظ الجديد","New learning")}</option><option value="new_memorization">{tr("تسميع الجديد","New recitation")}</option><option value="near_revision">{tr("المراجعة القريبة","Recent revision")}</option><option value="distant_revision">{tr("المراجعة البعيدة","Older revision")}</option><option value="assessment">{tr("التقييم","Assessment")}</option></select></label>
+ <label className={labelClass}>{tr("نوع الجلسة","Session type")}<select className={selectClass} disabled={busy} value={q.kind} onChange={e=>changeEvaluation(q.studentId,e.target.value as SubstituteQuranRecord["kind"])}><option value="new_hifz">{tr("حفظ الجديد","New learning")}</option><option value="new_memorization">{tr("تسميع الجديد","New recitation")}</option><option value="near_revision">{tr("المراجعة القريبة","Recent revision")}</option><option value="distant_revision">{tr("المراجعة البعيدة","Older revision")}</option><option value="assessment">{tr("التقييم","Assessment")}</option></select></label>
+ {roster.studyModes&&<p className="self-center text-sm font-medium">{grouped?tr("جماعي · يبقى المقطع عند تغيير التلميذ","Group · passage retained across students"):tr("فردي · مقطع مستقل لكل تلميذ","Individual · one passage per student")}</p>}
+ {!grouped&&<label className={labelClass}>{tr("التلميذ","Student")}<select className={selectClass} disabled={busy} value={q.studentId} onChange={e=>changeEvaluation(e.target.value,q.kind)}>{roster.students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
  <label className={labelClass}>{tr("السورة","Surah")}<select className={selectClass} disabled={busy} value={q.surah} onChange={e=>setQ(x=>({...x,surah:Number(e.target.value),start:1,end:1}))}>{QURAN_SURAHS.map((s,i)=><option key={i+1} value={i+1}>{i+1}. {s.name}</option>)}</select></label>
  <label className={labelClass}>{tr("من الآية","From ayah")}<Input type="number" min={1} max={QURAN_SURAHS[q.surah-1]?.ayahCount} disabled={busy} value={q.start} onChange={e=>setQ(x=>({...x,start:Number(e.target.value)}))}/></label>
  <label className={labelClass}>{tr("إلى الآية","To ayah")}<Input type="number" min={q.start} max={QURAN_SURAHS[q.surah-1]?.ayahCount} disabled={busy} value={q.end} onChange={e=>setQ(x=>({...x,end:Number(e.target.value)}))}/></label>
+ {grouped&&<label className={labelClass}>{tr("التلميذ","Student")}<select className={selectClass} disabled={busy} value={q.studentId} onChange={e=>changeEvaluation(e.target.value,q.kind)}>{roster.students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
  <label className={labelClass}>{tr("التقييم","Assessment")}<select className={selectClass} disabled={busy} value={q.rating} onChange={e=>setQ(x=>({...x,rating:Number(e.target.value)}))}><option value={5}>{tr("ممتاز","Excellent")}</option><option value={4}>{tr("جيد","Good")}</option><option value={2}>{tr("متوسط","Average")}</option><option value={1}>{tr("يعيد","Repeat")}</option></select></label>
  <label className={labelClass}>{tr("النتيجة","Result")}<select className={selectClass} disabled={busy} value={q.result} onChange={e=>setQ(x=>({...x,result:e.target.value as SubstituteQuranRecord["result"]}))}>{revision?<><option value="revised">{tr("راجع","Revised")}</option><option value="not_revised">{tr("لم يراجع","Not revised")}</option></>:<><option value="memorized">{tr("استظهر","Recited")}</option><option value="not_memorized">{tr("لم يستظهر","Not recited")}</option></>}</select></label>
  <label className={labelClass}>{tr("عدد الأخطاء","Errors")}<Input type="number" min={0} max={100} disabled={busy} value={q.errors} onChange={e=>setQ(x=>({...x,errors:Number(e.target.value)}))}/></label>

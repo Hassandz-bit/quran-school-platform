@@ -1,3 +1,4 @@
+import { ModeSummary } from "@/components/ClassStudyModes";
 import { useWorkState } from "@/contexts/WebWork";
 import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -361,6 +362,7 @@ const ClassesList: React.FC = () => {
                         >
                           {classItem.name}
                         </button>
+                        <ModeSummary modes={classItem.study_modes} ar={language==="ar"}/>
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-600 font-mono" dir="ltr">
                         {classItem.code}
@@ -413,6 +415,7 @@ const ClassesList: React.FC = () => {
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div>
                     <p className="font-semibold text-[#2C3E50]">{classItem.name}</p>
+                    <ModeSummary modes={classItem.study_modes} ar={language==="ar"}/>
                     <p className="mt-1 text-xs text-gray-500 font-mono" dir="ltr">
                       {classItem.code}
                     </p>

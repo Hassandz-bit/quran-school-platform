@@ -1,9 +1,12 @@
+import { isStudyModes, uniformModes, type StudyModes } from "./class-study-modes.ts";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase.ts";
 
 export type ClassStatus = "active" | "inactive" | "archived";
 
 export type ClassRow = {
+  study_modes?: StudyModes | null;
+  updated_at?: string;
   id: string;
   branch_id: string;
   name: string;
@@ -22,6 +25,7 @@ export type ClassBranch = {
 };
 
 export type ClassFormValues = {
+  studyModes?: StudyModes;
   branchId: string;
   duwamId?: string;
   name: string;
@@ -34,6 +38,7 @@ export type ClassFormValues = {
 };
 
 export type ClassInsert = {
+  study_modes: StudyModes;
   school_id: string;
   duwam_id?: string;
   branch_id: string;
@@ -82,7 +87,10 @@ export function buildClassInsert(
   schoolId: string,
   values: ClassFormValues
 ): ClassInsert {
+  const modes = values.studyModes ?? uniformModes("individual");
+  if (!isStudyModes(modes)) throw new Error("invalid_study_modes");
   return {
+    study_modes: modes,
     school_id: schoolId,
     ...(values.duwamId ? { duwam_id: values.duwamId } : {}),
     branch_id: values.branchId.trim(),
@@ -101,7 +109,7 @@ export async function fetchSchoolClasses(
 ): Promise<ClassRow[]> {
   const { data, error } = await getSupabaseClient()
     .from("classes")
-    .select("id, branch_id, name, code, schedule_label, study_days, start_time, end_time, status")
+    .select("id, branch_id, name, code, schedule_label, study_days, start_time, end_time, status, study_modes, updated_at")
     .eq("school_id", schoolId)
     .order("name", { ascending: true })
     .order("code", { ascending: true });
@@ -264,7 +272,7 @@ export async function fetchClassDetails(
   const client = getSupabaseClient();
   const { data: classData, error: classError } = await client
     .from("classes")
-    .select("id, branch_id, name, code, schedule_label, study_days, start_time, end_time, status")
+    .select("id, branch_id, name, code, schedule_label, study_days, start_time, end_time, status, study_modes, updated_at")
     .eq("school_id", schoolId)
     .eq("id", classId)
     .maybeSingle();
@@ -348,4 +356,18 @@ export async function fetchClassDetails(
     students: studentRows,
     assignments,
   };
+}
+
+export async function canConfigureClass(schoolId:string,branchId:string){
+ const {data,error}=await getSupabaseClient().rpc("has_branch_permission",{
+   target_school_id:schoolId,target_branch_id:branchId,target_permission_code:"classes.manage"
+ });
+ return !error&&data===true;
+}
+export async function updateStudyModes(schoolId:string,item:ClassRow,modes:StudyModes){
+ if(!item.updated_at||!isStudyModes(modes))throw Error("invalid_study_modes");
+ const {data,error}=await getSupabaseClient().from("classes").update({study_modes:modes})
+   .eq("school_id",schoolId).eq("branch_id",item.branch_id).eq("id",item.id)
+   .eq("updated_at",item.updated_at).select("id").single();
+ if(error||!data)throw error??Error("class_changed");
 }

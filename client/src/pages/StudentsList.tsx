@@ -98,7 +98,7 @@ const StudentsList: React.FC = () => {
       followUpShortcuts: "اختصارات متابعة الحلقة",
       selectClassForShortcuts: "اختر حلقة واحدة من الفلاتر لعرض أدوات المتابعة الجماعية.",
       attendanceShortcut: "الحضور والملاحظات",
-      memorizationShortcut: "الحفظ الجماعي",
+      memorizationShortcut: "الحفظ والمراجعة",
     },
     en: {
       dashboard: "Dashboard",
@@ -138,7 +138,7 @@ const StudentsList: React.FC = () => {
       followUpShortcuts: "Cohort follow-up shortcuts",
       selectClassForShortcuts: "Select one cohort in the filters to open its group follow-up tools.",
       attendanceShortcut: "Attendance and notes",
-      memorizationShortcut: "Group memorization",
+      memorizationShortcut: "Memorization and revision",
     },
   };
 

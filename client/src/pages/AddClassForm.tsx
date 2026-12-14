@@ -1,3 +1,5 @@
+import { StudyModeEditor } from "@/components/ClassStudyModes";
+import { uniformModes } from "@/lib/class-study-modes";
 import { useWorkState, usePageWork } from "@/contexts/WebWork";
 import { fetchBranchDuwams, type Duwam } from "@/lib/duwams";
 import { fetchCategories, type ClassCategory } from "@/lib/class-hierarchy";
@@ -40,6 +42,7 @@ const AddClassForm: React.FC = () => {
   const [formData, setFormData] = useWorkState<ClassFormValues>("formData", {
     branchId: "",
     duwamId: "",
+    studyModes: uniformModes("individual"),
     name: "",
     code: "",
     scheduleLabel: "",
@@ -323,6 +326,7 @@ const AddClassForm: React.FC = () => {
               <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">{language === "ar" ? "الفئة" : "Category"}<select className="mt-1 h-11 w-full rounded border bg-white px-2" disabled={hierarchyLoading} value={categoryId} onChange={e=>{setCategoryId(e.target.value);updateField("duwamId","");}}><option value="">{language === "ar" ? "دون تصنيف" : "Uncategorized"}</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
               <label className="text-sm font-semibold">{language === "ar" ? "الدوام" : "Schedule"}<select className="mt-1 h-11 w-full rounded border bg-white px-2" disabled={hierarchyLoading} value={formData.duwamId??""} onChange={e=>{const d=duwams.find(x=>x.id===e.target.value);setFormData(old=>({...old,duwamId:e.target.value,...(d?{studyDays:d.studyDays,startTime:d.startTime,endTime:d.endTime,scheduleLabel:d.name}:{})}));}}><option value="">{language==="ar"?"دون دوام":"No schedule"}</option>{duwams.filter(d=>(d.categoryId??"")===categoryId).map(d=><option key={d.id} value={d.id}>{d.name} · {d.startTime}–{d.endTime}</option>)}</select></label></div>
               {formData.duwamId && <p className="text-xs text-gray-600">{language==="ar"?"تُعتمد أيام وتوقيت الدوام المحدد تلقائيًا.":"The selected schedule determines the days and times."}</p>}</section>
+            <StudyModeEditor modes={formData.studyModes??uniformModes("individual")} ar={language==="ar"} disabled={isSubmitting} onChange={modes=>updateField("studyModes",modes)} />
             <div hidden={Boolean(formData.duwamId)}>
               <label htmlFor="scheduleLabel" className="block text-sm font-medium text-[#2C3E50] mb-2">
                 {t.schedule} <span className="text-xs font-normal text-gray-400">({t.optional})</span>

@@ -35,6 +35,37 @@ describe("group memorization entry", () => {
     mocks.saveGroup.mockResolvedValue({ savedCount: 1 });
   });
 
+  test("fixed revision uses one shared range but keeps personal ratings and notes", async () => {
+    render(
+      <GroupMemorizationEntry
+        schoolId="school-1"
+        userId="user-1"
+        branchId="branch-1"
+        classId="class-1"
+        recordDate="2026-10-04"
+        students={students}
+        teachers={teachers}
+        defaultTeacherId="teacher-1"
+        teacherSelectionDisabled
+        fixedType="distant_revision"
+        onSaved={vi.fn()}
+      />
+    );
+    expect(screen.queryByLabelText("نوع متابعة المجموعة")).toBeNull();
+    fireEvent.change(screen.getByLabelText("السورة المشتركة"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("نهاية الآيات المشتركة"), { target: { value: "5" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "ممتاز" })[0]);
+    fireEvent.change(screen.getAllByLabelText("ملاحظة الطالب")[1], { target: { value: "تعاد غدًا" } });
+    fireEvent.click(screen.getByRole("button", { name: "حفظ المتابعة الجماعية" }));
+    await waitFor(() => expect(mocks.saveGroup).toHaveBeenCalledTimes(1));
+    const { entries } = mocks.saveGroup.mock.calls[0][0];
+    const range = { sessionType: "distant_revision", surahNumber: 2, ayahStart: 1, ayahEnd: 5, recitationResult: "revised" };
+    expect(entries).toMatchObject([
+      { studentId: "student-1", draft: { ...range, rating: 5, notes: "" } },
+      { studentId: "student-2", draft: { ...range, rating: 2, notes: "تعاد غدًا" } },
+    ]);
+  });
+
   test("saves one shared passage with separate student assessments and notes", async () => {
     const onSaved = vi.fn();
     render(

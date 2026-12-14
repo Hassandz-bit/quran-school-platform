@@ -1,3 +1,4 @@
+import type { StudyModes } from "./class-study-modes.ts";
 import { readCatchupReference, stripCatchupReference, writeCatchupReference, validCatchupAttempt, type CatchupSourceRef } from "./hifz-catchup.ts";
 import { fetchClassHierarchy, type ClassHierarchy } from "./class-hierarchy.ts";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
@@ -236,6 +237,7 @@ export type MemorizationBranch = {
 };
 
 export type MemorizationClass = {
+  studyModes?: StudyModes | null;
   hierarchy?: ClassHierarchy;
   id: string;
   branchId: string;
@@ -350,6 +352,7 @@ type BranchCandidateRow = { id: string };
 type BranchRow = { id: string; name: string; is_main: boolean };
 type ClassCandidateRow = { id: string; branch_id: string };
 type ClassRow = {
+  study_modes?: StudyModes | null;
   id: string;
   branch_id: string;
   name: string;
@@ -563,7 +566,7 @@ export async function fetchMemorizationScope(
     allowedClassIds.length > 0
       ? client
           .from("classes")
-          .select("id, branch_id, name, schedule_label")
+          .select("id, branch_id, name, schedule_label, study_modes")
           .eq("school_id", schoolId)
           .eq("status", "active")
           .in("id", allowedClassIds)
@@ -589,6 +592,7 @@ export async function fetchMemorizationScope(
     branchId: row.branch_id,
     name: row.name,
     scheduleLabel: row.schedule_label,
+    ...(row.study_modes ? {studyModes:row.study_modes} : {}),
     canManage: classAccess.get(row.id)?.manage === true,
   }));
 

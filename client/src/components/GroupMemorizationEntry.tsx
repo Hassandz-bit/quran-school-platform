@@ -48,6 +48,8 @@ type GroupMemorizationEntryProps = {
   schoolId: string;
   userId: string;
   disabled?: boolean;
+  fixedType?: MemorizationSessionType;
+  onBusyChange?: (saving:boolean)=>void;
   branchId: string;
   classId: string;
   recordDate: string;
@@ -67,6 +69,8 @@ export default function GroupMemorizationEntry({
   schoolId,
   userId,
   disabled = false,
+  fixedType,
+  onBusyChange,
   branchId,
   classId,
   recordDate,
@@ -77,15 +81,15 @@ export default function GroupMemorizationEntry({
   onSaved,
 }: GroupMemorizationEntryProps) {
   const pageWork=usePageWork();
-  const groupKey="group:"+classId+":"+recordDate;
+  const groupKey="group:"+classId+":"+recordDate+(fixedType?":"+fixedType:"");
   const [saved]=useState(()=>{
     const draft=pageWork.get<{teacherId:string;sessionType:MemorizationSessionType;surahNumber:number;ayahStart:number;ayahEnd:number;entries:GroupEntry[]}>(groupKey);
-    if(!draft||draft.entries.length!==students.length||!students.every((s,i)=>draft.entries[i].studentId===s.id))return;
+    if(!draft||(fixedType&&draft.sessionType!==fixedType)||draft.entries.length!==students.length||!students.every((s,i)=>draft.entries[i].studentId===s.id))return;
     if(teacherSelectionDisabled?draft.teacherId!==defaultTeacherId:!teachers.some(t=>t.id===draft.teacherId))return;
     return draft;
   });
   const [teacherId, setTeacherId] = useState(saved?.teacherId??defaultTeacherId);
-  const [sessionType, setSessionType] = useState<MemorizationSessionType>(saved?.sessionType??"new_memorization");
+  const [sessionType, setSessionType] = useState<MemorizationSessionType>(fixedType??saved?.sessionType??"new_memorization");
   const [surahNumber, setSurahNumber] = useState(saved?.surahNumber??1);
   const [ayahStart, setAyahStart] = useState(saved?.ayahStart??1);
   const [ayahEnd, setAyahEnd] = useState(saved?.ayahEnd??1);
@@ -94,13 +98,14 @@ export default function GroupMemorizationEntry({
     selected: true,
     rating: 2,
     errorsCount: 0,
-    recitationResult: "memorized",
+    recitationResult: getDefaultMemorizationResult(sessionType),
     recitationAccuracy: "no_errors",
     focusWords: "",
     notes: "",
     nextAssignment: "",
   })));
   const [saving, setSaving] = useState(false);
+  useEffect(()=>{onBusyChange?.(saving);return ()=>onBusyChange?.(false);},[onBusyChange,saving]);
   const [groupSaved, setGroupSaved] = useState(false);
   useEffect(()=>{
     if(!saving)pageWork.put(groupKey,groupSaved?undefined:{teacherId,sessionType,surahNumber,ayahStart,ayahEnd,entries});
@@ -260,10 +265,10 @@ export default function GroupMemorizationEntry({
         <div>
           <h2 className="flex items-center gap-2 font-bold text-[#2C3E50]">
             <BookOpenCheck size={20} className="text-[#0B4738]" />
-            حفظ جماعي للحلقة
+            {fixedType?getMemorizationSessionLabel(fixedType)+" · "+ "جماعي":"حفظ جماعي للحلقة"}
           </h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
-            أدخل الجزء ونوع الجلسة مرة واحدة، ثم حدّد نتيجة الجلسة ودرجة الأداء وعدد الأخطاء وملاحظات كل طالب. تُحفظ سجلات المجموعة معًا أو لا يُحفظ أي منها.
+            {fixedType ? "حدّد السورة والآيات مرة واحدة، ثم اختر التلاميذ المشاركين وقيّم كل تلميذ على حدة." : "أدخل الجزء ونوع الجلسة مرة واحدة، ثم حدّد نتيجة الجلسة ودرجة الأداء وعدد الأخطاء وملاحظات كل طالب. تُحفظ سجلات المجموعة معًا أو لا يُحفظ أي منها."}
           </p>
         </div>
         {groupSaved && (
@@ -292,7 +297,7 @@ export default function GroupMemorizationEntry({
               {teachers.map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}
             </select>
           </label>
-          <label className="space-y-1.5">
+          {!fixedType&&<label className="space-y-1.5">
             <span className="text-sm font-semibold text-[#2C3E50]">نوع المتابعة</span>
             <select
               aria-label="نوع متابعة المجموعة"
@@ -307,7 +312,7 @@ export default function GroupMemorizationEntry({
             >
               {sessionOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
-          </label>
+          </label>}
           <label className="space-y-1.5">
             <span className="text-sm font-semibold text-[#2C3E50]">السورة المشتركة</span>
             <select
