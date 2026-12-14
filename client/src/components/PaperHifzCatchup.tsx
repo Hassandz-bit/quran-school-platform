@@ -15,7 +15,6 @@ export default function PaperHifzCatchup({schoolId,sheet,rows,disabled,ar,onChan
  const [state,setState]=useState<"idle"|"loading"|"ready"|"error">("idle");
  const [revision,setRevision]=useState(0);
  const [opened,setOpened]=useState(false);
- const [reviewed,setReviewed]=useState(false);
  useEffect(()=>{
    if(!opened&&!rows)return;
    let live=true;setState("loading");setContext(null);
