@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveHifzCatchup, subtractVerseRange, countCatchupDays } from "../client/src/lib/hifz-catchup.ts";
+import { deriveHifzCatchup, deriveAbsenceTargetCandidates, subtractVerseRange, countCatchupDays } from "../client/src/lib/hifz-catchup.ts";
 const row=(id,date,start,end,result="not_memorized",extra={})=>({id,studentId:"s",recordDate:date,createdAt:date+"T10:00:00Z",sessionType:"new_hifz",surahNumber:54,ayahStart:start,ayahEnd:end,rating:4,recitationResult:result,...extra});
 test("partial coverage splits and retains original date",()=>{
  const items=deriveHifzCatchup([row("a","2026-12-01",1,10),row("b","2026-12-02",4,6,"memorized")],"2026-12-02");
@@ -17,3 +17,16 @@ test("ignore future, blank and unrelated records; failed attempt does not close"
  assert.equal(countCatchupDays(items),2);
 });
 test("invalid coverage does not remove ranges",()=>assert.deepEqual(subtractVerseRange([{start:1,end:5}],{start:3,end:2}),[{start:1,end:5}]));
+
+const target=(extra={})=>({id:"t",studentId:"s",assignedOn:"2026-12-01",dueOn:"2026-12-03",status:"active",kind:"new_memorization",surahNumber:54,ayahStart:1,ayahEnd:10,...extra});
+const absence=(extra={})=>({sessionId:"session",studentId:"s",date:"2026-12-03",status:"absent",...extra});
+test("only an active documented target due on an actual absent day is suggested",()=>{
+ const items=deriveAbsenceTargetCandidates([target(),target({id:"cancelled",status:"cancelled"}),target({id:"other",studentId:"other"}),target({id:"revision",kind:"revision"}),target({id:"wrongDate",dueOn:"2026-12-04"})],[absence()],[],"2026-12-05");
+ assert.deepEqual(items.map(i=>[i.sourceId,i.attendanceSessionId,i.date]),[["t","session","2026-12-03"]]);
+ assert.equal(deriveAbsenceTargetCandidates([target()],[absence({status:"present"})],[],"2026-12-05").length,0);
+});
+test("documented target retains only uncovered verses and excludes pre-assignment or future records",()=>{
+ const records=[row("old","2026-11-30",1,10,"memorized"),row("partial","2026-12-02",4,6,"memorized"),row("future","2026-12-07",1,10,"memorized"),row("wrong","2026-12-04",1,10,"memorized",{studentId:"other"})];
+ assert.deepEqual(deriveAbsenceTargetCandidates([target()],[absence()],records,"2026-12-05")[0].remaining,[{start:1,end:3},{start:7,end:10}]);
+ assert.equal(deriveAbsenceTargetCandidates([target()],[absence()],records,"2026-12-08").length,0);
+});
