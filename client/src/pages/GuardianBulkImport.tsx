@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Download, FileSpreadsheet, RefreshCw, Send, Upload } from "lucide-react";
 import { useLocation } from "wouter";
@@ -93,7 +94,7 @@ export default function GuardianBulkImport() {
   const [canImport, setCanImport] = useState<boolean | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<GuardianImportRow[]>([]);
-  const [cohortFilter, setCohortFilter] = useState("all");
+  const [cohortFilter, setCohortFilter] = useWorkState("cohortFilter", "all");
   const [batchKey, setBatchKey] = useState("");
   const [busy, setBusy] = useState<"template" | "preview" | "commit" | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);

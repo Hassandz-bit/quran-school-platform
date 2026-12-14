@@ -61,3 +61,35 @@ test("weekly preparation rejects mismatched or duplicate page identity",async()=
  assert.deepEqual(r.sheets,[]);assert.deepEqual(r.failures,[d]);
  }
 });
+
+import { levelGroups, signaturePoint, levelSignature, LEVEL_TOP, LEVEL_STEP, attendanceX } from "../client/src/lib/paper-followup.ts";
+test("V2 uses the numeric grid, preserves grade 3 and rejects damaged layout markers",()=>{
+  const p=raster();
+  p.data.fill(255,200*p.width*4,1000*p.width*4);
+  function rect(x,y,w,h){
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+      const at=(j*p.width+i)*4;
+      p.data[at]=p.data[at+1]=p.data[at+2]=0;
+    }
+  }
+  levelSignature.forEach((b,i)=>{const {x,y}=signaturePoint(i);if(b)rect(x-6,y-6,12,12);});
+  const cy=LEVEL_TOP+Math.floor(LEVEL_STEP/2);
+  rect(attendanceX(0)-10,cy-10,21,21);
+  // An isolated dash, an empty box, two strokes and a valid single digit.
+  for(const g of levelGroups.slice(1)){
+    const x=Math.round(g.x+g.w/2);
+    if(g.id==="conduct")rect(x-2,cy-19,4,38);
+    if(g.id==="near_revision"){rect(x-8,cy-19,4,38);rect(x+8,cy-19,4,38);}
+    if(g.id==="new_hifz")rect(x-16,cy-2,32,4);
+  }
+  const rows=readFollowupPixels(p,sheet);
+  assert.equal(rows[0].marks.attendance,"present");
+  assert.equal(rows[0].marks.new_hifz,"skip");
+  assert.equal(rows[0].marks.new_memorization,"");
+  assert.equal(rows[0].marks.near_revision,"");
+  assert.equal(rows[0].marks.conduct,"1");
+  assert.equal(rows[1].uncertain.length,6);
+  for(const g of levelGroups.slice(1))assert.deepEqual(g.options.slice(0,5),["5","4","3","2","1"]);
+  const blank=signaturePoint(1);rect(blank.x-6,blank.y-6,12,12);
+  assert.throws(()=>matchFollowupPixels(p,[sheet]),/layout/);
+});

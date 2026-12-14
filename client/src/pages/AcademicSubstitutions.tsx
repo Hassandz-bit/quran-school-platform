@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import {useAcademicLifecycleAvailability} from "@/hooks/useAcademicLifecycleAvailability";
 import {changedSubstituteAttendanceRows,validSubstitutePortion,type DraftRow} from "@/lib/substitution-drafts";
 import {useEffect,useRef,useState} from "react";
@@ -82,7 +83,7 @@ function Session({grant,tr,locale}:{grant:MySubstitution;tr:Tr;locale:"ar"|"en"}
 function AcademicSubstitutionsWorkspace(){
  const {school,user,isSchoolAdmin,activeRoleCodes}=useAuth();const {locale,direction}=useLocale();const tr:Tr=(a,b)=>locale==="ar"?a:b;
  const manager=isSchoolAdmin||activeRoleCodes.includes("branch_manager");
- const [branches,setBranches]=useState<{id:string;name:string}[]>([]),[branch,setBranch]=useState(""),[date,setDate]=useState(today),[grants,setGrants]=useState<MySubstitution[]>([]),[grantId,setGrantId]=useState(""),[error,setError]=useState(""),[reload,setReload]=useState(0);
+ const [branches,setBranches]=useState<{id:string;name:string}[]>([]),[branch,setBranch]=useWorkState("branch", ""),[date,setDate]=useWorkState("date", today),[grants,setGrants]=useState<MySubstitution[]>([]),[grantId,setGrantId]=useState(""),[error,setError]=useState(""),[reload,setReload]=useState(0);
  useEffect(()=>{let live=true;if(!school?.id||!manager)return;fetchBranches(school.id).then(x=>{if(live){setBranches(x);setBranch(x[0]?.id??"");}}).catch(e=>{if(live)setError(getSubstitutionErrorMessage(e,locale));});return()=>{live=false;};},[school?.id,manager,locale]);
  useEffect(()=>{let live=true;let running=false;const load=async()=>{if(!school?.id||running)return;running=true;try{const x=await listMySubstitutions(school.id);if(live){setGrants(old=>[...x,...old.filter(g=>g.id===grantId&&!x.some(n=>n.id===g.id)).map(g=>({...g,active:false}))]);setError("");}}catch(e){if(live){setGrants(old=>old.filter(g=>g.id===grantId).map(g=>({...g,active:false})));setError(getSubstitutionErrorMessage(e,locale));}}finally{running=false;}};void load();const timer=window.setInterval(()=>void load(),15000);window.addEventListener("focus",load);return()=>{live=false;window.clearInterval(timer);window.removeEventListener("focus",load);};},[school?.id,user?.id,reload,locale,grantId]);
  const current=grants.find(g=>g.id===grantId);

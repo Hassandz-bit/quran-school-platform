@@ -1,3 +1,4 @@
+import { useWorkState, usePageWork } from "@/contexts/WebWork";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -18,17 +19,18 @@ function slugifySchoolName(value: string): string {
 }
 
 export default function SchoolRegistration() {
+  const pageWork=usePageWork();
   const { user, session } = useAuth();
   const { locale, direction } = useLocale();
   const ar = locale === "ar";
-  const [name, setName] = useState("");
-  const [school, setSchool] = useState("");
-  const [slug, setSlug] = useState("");
-  const [slugEdited, setSlugEdited] = useState(false);
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [note, setNote] = useState("");
-  const [email, setEmail] = useState(user?.email ?? "");
+  const [name, setName] = useWorkState("name", "");
+  const [school, setSchool] = useWorkState("school", "");
+  const [slug, setSlug] = useWorkState("slug", "");
+  const [slugEdited, setSlugEdited] = useWorkState("slugEdited", false);
+  const [phone, setPhone] = useWorkState("phone", "");
+  const [address, setAddress] = useWorkState("address", "");
+  const [note, setNote] = useWorkState("note", "");
+  const [email, setEmail] = useWorkState("email", user?.email ?? "");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [requestStatus, setRequestStatus] = useState<{status:string; school_name:string; review_note:string|null} | null>(null);
@@ -40,6 +42,8 @@ export default function SchoolRegistration() {
     if (saved) {
       try {
         const draft = JSON.parse(saved);
+        if(!user?.email || user.email.toLowerCase()!==String(draft.email??"").trim().toLowerCase())return;
+        localStorage.removeItem("quranos-school-registration-draft");
         setName(String(draft.name ?? ""));
         setEmail(String(draft.email ?? ""));
         setSchool(String(draft.school ?? ""));
@@ -93,6 +97,7 @@ export default function SchoolRegistration() {
         target_locale: locale,
       });
       if (rpcError) throw rpcError;
+      pageWork.clear();
       localStorage.removeItem("quranos-school-registration-draft");
       setRequestStatus({ status: "pending", school_name: school, review_note: null });
       setMessage(ar ? "تم إرسال طلبك. سيظهر هنا بعد المراجعة." : "Application submitted. It will appear here after review.");

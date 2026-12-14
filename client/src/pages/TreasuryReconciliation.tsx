@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Link2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +17,7 @@ export default function TreasuryReconciliationPage() {
   const [state, setState] = useState<State>("loading");
   const [data, setData] = useState<TreasuryReconciliation | null>(null);
   const [accounts, setAccounts] = useState<TreasuryAccount[]>([]);
-  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useWorkState<Record<string, string>>("selected", {});
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {

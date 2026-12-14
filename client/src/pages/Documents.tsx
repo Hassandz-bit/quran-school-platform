@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -69,21 +70,21 @@ export default function Documents() {
   const [records, setRecords] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [query, setQuery] = useState("");
-  const [subjectTypeFilter, setSubjectTypeFilter] = useState<DocumentSubjectType | "all">("all");
-  const [statusFilter, setStatusFilter] = useState<DocumentStatus | "all">("all");
-  const [selectedSubjectKey, setSelectedSubjectKey] = useState("all");
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [query, setQuery] = useWorkState("query", "");
+  const [subjectTypeFilter, setSubjectTypeFilter] = useWorkState<DocumentSubjectType | "all">("subjectTypeFilter", "all");
+  const [statusFilter, setStatusFilter] = useWorkState<DocumentStatus | "all">("statusFilter", "all");
+  const [selectedSubjectKey, setSelectedSubjectKey] = useWorkState("selectedSubjectKey", "all");
+  const [uploadOpen, setUploadOpen] = useWorkState("uploadOpen",false);
   const [statusRecord, setStatusRecord] = useState<DocumentRecord | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const [uploadSubjectKey, setUploadSubjectKey] = useState("");
-  const [category, setCategory] = useState<DocumentCategory>("birth_certificate");
-  const [customLabel, setCustomLabel] = useState("");
+  const [uploadSubjectKey, setUploadSubjectKey] = useWorkState("uploadSubjectKey", "");
+  const [category, setCategory] = useWorkState<DocumentCategory>("category", "birth_certificate");
+  const [customLabel, setCustomLabel] = useWorkState("customLabel", "");
   const [file, setFile] = useState<File | null>(null);
-  const [issuedOn, setIssuedOn] = useState("");
-  const [expiresOn, setExpiresOn] = useState("");
-  const [notes, setNotes] = useState("");
+  const [issuedOn, setIssuedOn] = useWorkState("issuedOn", "");
+  const [expiresOn, setExpiresOn] = useWorkState("expiresOn", "");
+  const [notes, setNotes] = useWorkState("notes", "");
   const [nextStatus, setNextStatus] = useState<Exclude<DocumentStatus, "missing">>("verified");
   const [statusExpiresOn, setStatusExpiresOn] = useState("");
   const [statusNotes, setStatusNotes] = useState("");
@@ -436,7 +437,7 @@ export default function Documents() {
         </CardContent>
       </Card>
 
-      <Dialog open={uploadOpen} onOpenChange={open => { setUploadOpen(open); if (!open) resetUpload(); }}>
+      <Dialog open={uploadOpen && access.canManage && manageableSubjects.length>0} onOpenChange={open => { setUploadOpen(open); if (!open) resetUpload(); }}>
         <DialogContent dir={direction} className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader className={ar ? "text-right" : "text-left"}><DialogTitle>{copy.uploadTitle}</DialogTitle><DialogDescription>{copy.uploadDescription}</DialogDescription></DialogHeader>
           <div className="grid gap-4 py-2 sm:grid-cols-2">

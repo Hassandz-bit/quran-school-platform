@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/currency";
 import MushafPreviewButton from "@/components/MushafPreviewButton";
@@ -83,8 +84,8 @@ function sessionLabel(value: string): string {
 type ParentQuranGroupBy = "surah" | "juz" | "hizb" | "session";
 
 function ParentQuranProgress({ records, mode }: { records: ParentMemorizationRecord[]; mode: "summary" | "map" }) {
-  const [groupBy, setGroupBy] = useState<ParentQuranGroupBy>("surah");
-  const [selectedUnit, setSelectedUnit] = useState<{ unit: "juz" | "hizb"; number: number } | null>(null);
+  const [groupBy, setGroupBy] = useWorkState<ParentQuranGroupBy>("groupBy", "surah");
+  const [selectedUnit, setSelectedUnit] = useWorkState<{ unit: "juz" | "hizb"; number: number } | null>("selectedUnit", null);
   const unitDetailsRef = useRef<HTMLElement>(null);
   useEffect(() => { if (selectedUnit) unitDetailsRef.current?.scrollIntoView?.({ block: "nearest" }); }, [selectedUnit]);
   const analysis = useMemo(() => {
@@ -380,17 +381,17 @@ export default function ParentStudent() {
   const studentId = params?.studentId ?? "";
   const { section: tab, setSection } = useParentNavigation();
   const recordSectionTitle = RECORD_SECTIONS[tab];
-  const [day, setDay] = useState(() => { const parts = new Intl.DateTimeFormat("en", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()); const part = (type: string) => parts.find(p => p.type === type)?.value ?? ""; return `${part("year")}-${part("month")}-${part("day")}`; });
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [unit, setUnit] = useState<"surah" | "juz" | "hizb">("surah");
-  const [unitNumber, setUnitNumber] = useState("");
+  const [day, setDay] = useWorkState("day", () => { const parts = new Intl.DateTimeFormat("en", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()); const part = (type: string) => parts.find(p => p.type === type)?.value ?? ""; return `${part("year")}-${part("month")}-${part("day")}`; });
+  const [from, setFrom] = useWorkState("from", "");
+  const [to, setTo] = useWorkState("to", "");
+  const [unit, setUnit] = useWorkState<"surah" | "juz" | "hizb">("unit", "surah");
+  const [unitNumber, setUnitNumber] = useWorkState("unitNumber", "");
   const requestVersion = useRef(0);
   const [children, setChildren] = useState<ParentStudent[]>([]);
-  const [sessionFilter, setSessionFilter] = useState("");
-  const [attendanceFilter, setAttendanceFilter] = useState("");
-  const [attendanceMonth, setAttendanceMonth] = useState("");
-  const [ratingFilter, setRatingFilter] = useState("");
+  const [sessionFilter, setSessionFilter] = useWorkState("sessionFilter", "");
+  const [attendanceFilter, setAttendanceFilter] = useWorkState("attendanceFilter", "");
+  const [attendanceMonth, setAttendanceMonth] = useWorkState("attendanceMonth", "");
+  const [ratingFilter, setRatingFilter] = useWorkState("ratingFilter", "");
   const [student, setStudent] = useState<ParentStudent | null>(null);
   const [data, setData] = useState<ParentStudentAcademicData | null>(null);
   const [finance, setFinance] = useState<ParentStudentFinanceData | null>(null);

@@ -1,3 +1,4 @@
+import { useWork } from "@/contexts/WebWork";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {parseLoginPortal,verifiedPortalPath} from "@/lib/portal-entry";
 import { Loader2, LogOut, ShieldAlert, GraduationCap, Users, Wallet, BookOpen, UserRound } from "lucide-react";
@@ -29,6 +30,8 @@ const PORTAL_ICONS = {
 
 export default function PostLoginRedirect() {
   const [, setLocation] = useLocation();
+  const work=useWork();
+  const resume=(entry:string)=>setLocation(work?.resume(entry)??entry);
   const {
     session,
     loading,
@@ -94,10 +97,12 @@ export default function PostLoginRedirect() {
           ];
           if (requestedPortal) {
             const requestedPath=verifiedPortalPath(requestedPortal,availableRoutes,activeRoleCodes,students.length>0);
-            if(requestedPath)setLocation(requestedPath);
+            if(requestedPath)resume(requestedPath);
             else rejectPortal("portal");
+          } else if (work?.read("@","last") && choices.some(c=>c.path===work.read("@","portal"))) {
+            resume(work.read<string>("@","portal")!);
           } else if (choices.length === 1) {
-            setLocation(choices[0].path);
+            resume(choices[0].path);
           } else {
             setPortalChoices(choices);
             setParentCheck("none");
@@ -107,7 +112,7 @@ export default function PostLoginRedirect() {
           if (cancelled) return;
           if(requestedPortal){rejectPortal("verification");return;}
           if (availableRoutes.length === 1) {
-            setLocation(availableRoutes[0].path);
+            resume(availableRoutes[0].path);
           } else {
             setPortalChoices(availableRoutes);
             setParentCheck("none");
@@ -164,7 +169,7 @@ export default function PostLoginRedirect() {
         const students = await listMyGuardianStudents();
         if (cancelled) return;
         if (students.length > 0 && (!requestedPortal||requestedPortal==="guardian")) {
-          setLocation("/parent");
+          if(work) resume("/parent"); else setLocation("/parent");
           return;
         }
         if(requestedPortal&&(requestedPortal!=="admin"||school||students.length>0||authorizationError)){rejectPortal(authorizationError?"verification":"portal");return;}
@@ -179,7 +184,7 @@ export default function PostLoginRedirect() {
     })();
 
     return () => { cancelled = true; };
-  }, [authorizationError, authorizationLoading, availableRoutes, activeRoleCodes, loading, requestedPortal, school, session, setLocation,signOut]);
+  }, [authorizationError, authorizationLoading, availableRoutes, activeRoleCodes, loading, requestedPortal, school, session, setLocation,signOut,work]);
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -229,7 +234,7 @@ export default function PostLoginRedirect() {
                   key={portal.path}
                   type="button"
                   variant="outline"
-                  onClick={() => setLocation(portal.path)}
+                  onClick={() => resume(portal.path)}
                   className="h-auto justify-between rounded-xl border-[#0B4738]/20 px-4 py-4 text-base font-bold text-[#0B4738] hover:bg-[#0B4738]/5"
                 >
                   <span>{portal.path === "/attendance" ? "بوابة المعلم والحضور" : portal.label}</span>

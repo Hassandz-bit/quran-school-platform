@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -223,7 +224,7 @@ export default function Members() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [filters, setFilters] = useState<MembersFilters>(defaultFilters);
+  const [filters, setFilters] = useWorkState<MembersFilters>("filters", defaultFilters);
 
   const loadDirectory = useCallback(async () => {
     if (!school?.id) {

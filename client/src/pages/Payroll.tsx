@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   BadgeDollarSign,
@@ -56,23 +57,24 @@ const toNumber = (value: string) => Number(value || 0);
 export default function Payroll() {
   const { school } = useAuth();
   const [scopes, setScopes] = useState<PayrollScope[]>([]);
-  const [scopeKey, setScopeKey] = useState("");
-  const [periodMonth, setPeriodMonth] = useState(monthStart);
+  const [scopeKey, setScopeKey] = useWorkState("scopeKey", "");
+  const [periodMonth, setPeriodMonth] = useWorkState("periodMonth", monthStart);
   const [workspace, setWorkspace] = useState<PayrollWorkspace | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [busy, setBusy] = useState(false);
-  const [candidateKey, setCandidateKey] = useState("");
-  const [baseAmount, setBaseAmount] = useState("");
-  const [payUnit, setPayUnit] = useState<"session" | "day" | "hour" | "month" | "task" | "manual">("session");
-  const [expectedUnitsPerWeek, setExpectedUnitsPerWeek] = useState("0");
-  const [effectiveFrom, setEffectiveFrom] = useState(today);
+  const [candidateKey, setCandidateKey] = useWorkState("candidateKey", "");
+  const [baseAmount, setBaseAmount] = useWorkState("baseAmount", "");
+  const [payUnit, setPayUnit] = useWorkState<"session" | "day" | "hour" | "month" | "task" | "manual">("payUnit", "session");
+  const [expectedUnitsPerWeek, setExpectedUnitsPerWeek] = useWorkState("expectedUnitsPerWeek", "0");
+  const [effectiveFrom, setEffectiveFrom] = useWorkState("effectiveFrom", today);
+  const pageWork=usePageWork();
   const [adjustments, setAdjustments] = useState<
     Record<string, AdjustmentDraft>
   >({});
   const [paymentMethod, setPaymentMethod] =
-    useState<PayrollPaymentMethod>("cash");
-  const [paymentDate, setPaymentDate] = useState(today);
-  const [paymentReference, setPaymentReference] = useState("");
+    useWorkState<PayrollPaymentMethod>("paymentMethod", "cash");
+  const [paymentDate, setPaymentDate] = useWorkState("paymentDate", today);
+  const [paymentReference, setPaymentReference] = useWorkState("paymentReference", "");
   const [reversalReason, setReversalReason] = useState("");
 
   const selectedScope = useMemo(
@@ -125,14 +127,14 @@ export default function Payroll() {
       setLoadState("ready");
       setAdjustments(
         Object.fromEntries(
-          data.entries.map(entry => [
-            entry.id,
-            {
+          data.entries.map(entry => {
+            const saved=pageWork.get<{base:string;draft:AdjustmentDraft}>("adjust:"+entry.id);
+            return [entry.id,data.canManage&&saved?.base===JSON.stringify(entry)?saved.draft:{
               additions: String(entry.additions),
               deductions: String(entry.deductions),
               advances: String(entry.advances),
-            },
-          ])
+            }];
+          })
         )
       );
     } catch (error) {
@@ -199,12 +201,14 @@ export default function Payroll() {
     const draft = adjustments[entry.id];
     if (!draft) return;
     await run(
-      () =>
-        adjustPayrollEntry(school.id, entry.id, {
+      async () => {
+        await adjustPayrollEntry(school.id, entry.id, {
           additions: toNumber(draft.additions),
           deductions: toNumber(draft.deductions),
           advances: toNumber(draft.advances),
-        }),
+        });
+        pageWork.put("adjust:"+entry.id,undefined);
+      },
       "تم تحديث زيادات وخصومات الراتب."
     );
   };
@@ -493,12 +497,13 @@ export default function Payroll() {
                         key={entry.id}
                         entry={entry}
                         draft={adjustments[entry.id]}
-                        setDraft={draft =>
+                        setDraft={draft => {
+                          pageWork.put("adjust:"+entry.id,{base:JSON.stringify(entry),draft});
                           setAdjustments(current => ({
                             ...current,
                             [entry.id]: draft,
-                          }))
-                        }
+                          }));
+                        }}
                         canManage={workspace.canManage}
                         busy={busy}
                         schoolId={school?.id ?? ""}

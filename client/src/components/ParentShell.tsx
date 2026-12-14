@@ -1,3 +1,4 @@
+import { useRememberPage } from "@/contexts/WebWork";
 import { type ReactNode, useEffect, useState } from "react";
 import { Award, Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import { isPaperWebAvailable } from "@/lib/paper-web-only";
@@ -44,6 +45,7 @@ function studentFromPath(path: string) {
 }
 
 export default function ParentShell({ children }: { children: ReactNode }) {
+  useRememberPage();
   const [location, setLocation] = useLocation();
   const { signOut, profile, user, school } = useAuth();
   const { direction, currency, locale, t } = useLocale();

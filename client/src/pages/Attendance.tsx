@@ -1,3 +1,4 @@
+import { usePageWork } from "@/contexts/WebWork";
 import { isAcademicSyncConflict, isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
 import TeacherSessionReturn from "@/components/TeacherSessionReturn";
 import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
@@ -142,9 +143,15 @@ export default function Attendance() {
   const [scope, setScope] = useState<AttendanceScope | null>(null);
   const [scopeLoading, setScopeLoading] = useState(true);
   const [scopeError, setScopeError] = useState<string | null>(null);
+  const workPage=usePageWork();
+  const resumeSession=workPage.get<string>("session")??"";
+  const sessionSearch=window.location.search || resumeSession;
   const [branchId, setBranchId] = useState("");
   const [classId, setClassId] = useState("");
-  const [sessionDate, setSessionDate] = useState(() => sessionDateFromSearch(window.location.search, getTodayInputValue()));
+  const [sessionDate, setSessionDate] = useState(() => sessionDateFromSearch(sessionSearch, getTodayInputValue()));
+  useEffect(()=>{
+    if(branchId && classId) workPage.put("session", new URLSearchParams({branchId,classId,date:sessionDate}).toString());
+  },[branchId,classId,sessionDate,workPage]);
   const [rows, setRows] = useState<AttendanceDraftRow[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
@@ -173,7 +180,9 @@ export default function Attendance() {
         void saveOfflineAttendanceScope(user.id, school.id, nextScope).catch(() => undefined);
       }
 
-      const firstClass = selectSessionClass(nextScope.classes, window.location.search);
+      const firstClass = window.location.search
+        ? selectSessionClass(nextScope.classes, window.location.search)
+        : selectSessionClass(nextScope.classes, resumeSession);
       if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
         setBranchId(""); setClassId("");
         setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
@@ -195,7 +204,7 @@ export default function Attendance() {
       if (cached) {
         setScope(cached.scope);
         setOfflineSnapshotAt(cached.savedAt);
-        const firstClass = selectSessionClass(cached.scope.classes, window.location.search);
+        const firstClass = selectSessionClass(cached.scope.classes, sessionSearch);
         if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
           setBranchId(""); setClassId("");
           setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
