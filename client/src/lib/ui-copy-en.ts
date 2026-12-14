@@ -2,6 +2,9 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "تكاليف حفظ موثقة مستحقة في أيام الغياب": "Documented memorization targets due on absent days",
+  "هذه تكاليف سابقة مثبتة، وليست إثباتا لمقطع الحصة الجماعية. تحقق من المقطع قبل تسجيل الاستدراك.": "These are documented prior assignments, not proof of the class lesson passage. Confirm the passage before recording catch-up.",
+  "لا توجد تكاليف غير مكتملة مطابقة لأيام الغياب.": "No incomplete assignments match absent days.",
   "مراجعة الغيابات السابقة": "Review past absences",
   "هذه غيابات مسجلة للمراجعة فقط؛ لا تُحتسب ضمن المستدرك دون تحديد المقطع الأصلي.": "These recorded absences are for review only; they are not counted as catch-up without the original assigned passage.",
   "جارٍ تحميل الغيابات...": "Loading absences...",
