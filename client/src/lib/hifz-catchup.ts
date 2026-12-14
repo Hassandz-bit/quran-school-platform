@@ -44,3 +44,43 @@ export function deriveHifzCatchup(records: readonly HifzRecord[], asOf: string):
 export function countCatchupDays(items: readonly CatchupItem[]): number {
   return new Set(items.map(i => i.date)).size;
 }
+
+/** A teacher-assigned target due on an absent day is evidence of a documented
+ * assignment, not proof that the same passage was taught to the entire class.
+ * Keep these candidates separate from the confirmed missed-lesson count.
+ */
+export type HifzAssignedTarget = {
+  id: string; studentId: string; assignedOn: string; dueOn: string;
+  status: string; kind: string; surahNumber: number; ayahStart: number; ayahEnd: number;
+};
+export type HifzAbsenceDay = { sessionId: string; studentId: string; date: string; status: string };
+export type CatchupTargetCandidate = CatchupItem & { attendanceSessionId: string; assignedOn: string };
+export function deriveAbsenceTargetCandidates(
+  targets: readonly HifzAssignedTarget[],
+  absences: readonly HifzAbsenceDay[],
+  records: readonly HifzRecord[],
+  asOf: string
+): CatchupTargetCandidate[] {
+  const absenceByDay = new Map(absences.filter(a=>a.date<=asOf && (a.status==="absent" || a.status==="excused_absence")).map(a=>[a.studentId+":"+a.date,a]));
+  const candidates: CatchupTargetCandidate[]=[];
+  for (const t of new Map(targets.map(t=>[t.id,t])).values()) {
+    if(t.status!=="active" || t.kind!=="new_memorization" || t.assignedOn>t.dueOn || t.dueOn>asOf ||
+      !Number.isInteger(t.surahNumber) || t.surahNumber<1 || t.surahNumber>114 ||
+      !Number.isInteger(t.ayahStart) || !Number.isInteger(t.ayahEnd) || t.ayahStart<1 || t.ayahEnd<t.ayahStart) continue;
+    const absence=absenceByDay.get(t.studentId+":"+t.dueOn);
+    if(!absence) continue;
+    const original={start:t.ayahStart,end:t.ayahEnd};
+    let remaining: VerseRange[]=[original];
+    for(const r of records) {
+      if(r.studentId!==t.studentId || r.surahNumber!==t.surahNumber ||
+        r.recordDate<t.assignedOn || r.recordDate>asOf ||
+        !["new_hifz","new_memorization","assessment"].includes(r.sessionType) ||
+        r.recitationResult!=="memorized" || r.rating<2 || r.rating>5) continue;
+      remaining=subtractVerseRange(remaining,{start:r.ayahStart,end:r.ayahEnd});
+      if(!remaining.length) break;
+    }
+    if(remaining.length) candidates.push({sourceId:t.id,studentId:t.studentId,date:t.dueOn,surahNumber:t.surahNumber,
+      original,remaining,attendanceSessionId:absence.sessionId,assignedOn:t.assignedOn});
+  }
+  return candidates.sort((a,b)=>a.date.localeCompare(b.date)||a.sourceId.localeCompare(b.sourceId));
+}
