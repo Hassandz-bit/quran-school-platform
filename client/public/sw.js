@@ -1,5 +1,5 @@
-const SHELL_CACHE = "quranos-shell-v3";
-const RUNTIME_CACHE = "quranos-runtime-v3";
+const SHELL_CACHE = "quranos-shell-v4";
+const RUNTIME_CACHE = "quranos-runtime-v4";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -7,6 +7,7 @@ const APP_SHELL = [
   "/apple-touch-icon.png",
   "/pwa-icon-192.svg",
   "/pwa-icon.svg",
+  "/pwa-icon-maskable.svg",
 ];
 
 async function precacheAppShell() {
