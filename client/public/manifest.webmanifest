@@ -17,19 +17,19 @@
   ],
   "icons": [
     {
-      "src": "/pwa-icon-192.svg",
+      "src": "/pwa-icon-192.svg?v=3d-1",
       "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/pwa-icon.svg",
+      "src": "/pwa-icon.svg?v=3d-1",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/pwa-icon-maskable.svg",
+      "src": "/pwa-icon-maskable.svg?v=3d-1",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "maskable"

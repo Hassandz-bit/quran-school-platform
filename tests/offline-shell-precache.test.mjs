@@ -24,6 +24,7 @@ test("service worker install precaches same-origin code, styles, fonts, and vect
   };
   const context = {
     URL,
+    Request,
     Set,
     Promise,
     caches: { open: async () => cache },
@@ -45,7 +46,13 @@ test("service worker install precaches same-origin code, styles, fonts, and vect
   await installation;
 
   assert.equal(cacheWrites.length, 2);
-  assert.ok(cacheWrites[0].includes("/index.html"));
+  const shell = cacheWrites[0];
+  assert.ok(shell.every(request => request.cache === "reload"));
+  const paths = shell.map(request => request.url);
+  const pwa = JSON.parse(readFileSync(new URL("../client/public/manifest.webmanifest", import.meta.url), "utf8"));
+  for (const path of ["/index.html", "/manifest.webmanifest", "/apple-touch-icon.png?v=3d-1", "/pwa-icon-192.svg", ...pwa.icons.map(icon => icon.src)]) {
+    assert.ok(paths.includes(new URL(path, context.self.registration.scope).href), path);
+  }
   assert.ok(cacheWrites[1].includes("/asset-manifest.json"));
   const precachedAssets = cacheWrites[1];
   for (const file of [
@@ -65,6 +72,25 @@ test("service worker install precaches same-origin code, styles, fonts, and vect
   assert.equal(precachedAssets.some(url => url.includes("external.js")), false);
   assert.equal(precachedAssets.some(url => url.includes("large-image.png")), false);
   assert.equal(skippedWaiting, true);
+});
+
+test("activation removes stale icon caches without clearing unrelated storage", async () => {
+  const listeners = new Map();
+  const keys = new Set(["quranos-shell-v3", "quranos-runtime-v3", "quranos-shell-v4",
+    "quranos-shell-v5", "quranos-runtime-v5", "other-cache"]);
+  let claimed = false;
+  runInNewContext(worker, {
+    self: {
+      addEventListener: (name, callback) => listeners.set(name, callback),
+      clients: { claim: async () => { claimed = true; } },
+    },
+    caches: { keys: async () => [...keys], delete: async key => keys.delete(key) },
+  });
+  let activation;
+  listeners.get("activate")({ waitUntil: promise => { activation = promise; } });
+  await activation;
+  assert.deepEqual([...keys], ["quranos-shell-v5", "quranos-runtime-v5", "other-cache"]);
+  assert.equal(claimed, true);
 });
 
 test("large public documents are not forced into the install-time cache", () => {

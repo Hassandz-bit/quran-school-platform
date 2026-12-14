@@ -12,7 +12,7 @@ test("primary QuranOS surfaces use the approved mark and descriptor", async () =
     read("client/src/lib/locale.ts"),
   ]);
 
-  assert.match(login, /src="\/pwa-icon-192\.svg"/);
+  assert.match(login, /src="\/pwa-icon-192\.svg\?v=3d-1"/);
   assert.match(login, /منظومة إدارة المدارس القرآنية/);
   assert.match(login, /تنظيم • تعليم • متابعة • إتقان/);
   assert.doesNotMatch(login, /منصة المدرسة القرآنية الذكية/);
@@ -34,7 +34,7 @@ test("active icons contain the approved 3D emblem with safe maskable geometry", 
     ["pwa-icon-192.svg", 192, 0, 512],
     ["pwa-icon-maskable.svg", 512, 96, 320],
   ];
-  let approvedImage;
+  const approvedImage = "e030e672efd729cc2171eaad5909e9e1f2c5dd0a452b7186391745ca45b203bf";
   for (const [name, size, inset, extent] of variants) {
     const source = await read("client/public/" + name);
     assert.ok(source.includes('width="' + size + '" height="' + size + '" viewBox="0 0 512 512"'));
@@ -48,7 +48,6 @@ test("active icons contain the approved 3D emblem with safe maskable geometry", 
     assert.deepEqual([...bytes.subarray(0, 3)], [255, 216, 255]);
     assert.deepEqual([...bytes.subarray(-2)], [255, 217]);
     const digest = createHash("sha256").update(bytes).digest("hex");
-    if (approvedImage === undefined) approvedImage = digest;
     assert.equal(digest, approvedImage, "All variants must share the same emblem");
     assert.doesNotMatch(source, /<(?:script|foreignObject)\b/i);
   }
