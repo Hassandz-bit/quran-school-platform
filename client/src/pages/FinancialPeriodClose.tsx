@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useState } from "react";
 import { CalendarCheck2, RefreshCw, RotateCcw, Scale, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +30,7 @@ const monthEnd = (value: string) => {
 
 export default function FinancialPeriodClose() {
   const { school } = useAuth();
-  const [month, setMonth] = useState(currentMonth());
+  const [month, setMonth] = useWorkState("month", currentMonth());
   const [workspace, setWorkspace] = useState<FinancialPeriodWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);

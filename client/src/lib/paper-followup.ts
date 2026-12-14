@@ -1,3 +1,4 @@
+import { readLevel } from "./followup-digits.ts";
 export type PaperSheet={id:string;classId:string;className:string;teacherName:string;date:string;program?:Record<string,{surah:number;start:number;end:number}>;roster:{id:string;name:string}[];page:number;total:number;committed:boolean;result?:{attendance:number;quran:number;conduct:number}};
 export const PAGE_W=1600,PAGE_H=1130,ROW_Y=325,ROW_STEP=87;
 export const MARKERS=[[25,25],[1575,25],[25,1105],[1575,1105]] as const;
@@ -9,6 +10,15 @@ export const groups=[
  {id:"distant_revision",x:430,w:180,ar:"مراجعة بعيدة",en:"Distant revision",options:["5","4","2","1","fail","skip"],labels:["5","4","2","1","×","–"]},
  {id:"conduct",x:240,w:180,ar:"السلوك",en:"Conduct",options:["5","4","2","1","skip"],labels:["5","4","2","1","–"]},
 ] as const;
+// Keep OMR v1 options and coordinates immutable for previously printed paper.
+export const LEVEL_TOP=300, LEVEL_STEP=87, NOTES_END=490;
+export const levelGroups=groups.map((g,i)=>({
+  ...g, x:[1120,990,860,730,600,NOTES_END][i], w:[174,130,130,130,130,110][i],
+  options:g.id==="attendance"?g.options:g.id==="conduct"?["5","4","3","2","1","skip"]:["5","4","3","2","1","fail","skip"]
+}));
+export const levelSignature=[1,0,1,1,0,1] as const;
+export const signaturePoint=(i:number)=>({x:465+i*18,y:67});
+export const attendanceX=(i:number)=>1273-i*43;
 export type GroupId=typeof groups[number]["id"];
 export type Marks=Record<GroupId,string>;
 export type Reading={marks:Marks;uncertain:GroupId[]};
@@ -56,22 +66,52 @@ function decodeSheetId(sample:ReturnType<typeof alignFollowup>["sample"]):string
  for(let i=0;i<128;i+=4){let digit=0;for(let j=0;j<4;j++){const q=bitPoint(i+j),v=sample(q.x,q.y,2);if(v>.15&&v<.7)throw Error("identity");digit=(digit<<1)|(v>=.7?1:0);}hex+=digit.toString(16);}
  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
 }
-function readAlignedFollowup(sample:ReturnType<typeof alignFollowup>["sample"],sheet:PaperSheet):Reading[]{
+function numericLayout(sample:ReturnType<typeof alignFollowup>["sample"]){
+ const scores=levelSignature.map((_,i)=>{const {x,y}=signaturePoint(i);return sample(x,y,3);});
+ if(scores.every(v=>v<.15))return false;
+ if(!scores.every((v,i)=>levelSignature[i]?v>.65:v<.15))throw Error("layout");
+ return true;
+}
+function readAlignedFollowup(p:Pixels,{map,sample}:ReturnType<typeof alignFollowup>,sheet:PaperSheet):Reading[]{
+ if(numericLayout(sample))return sheet.roster.map((_,row)=>{
+  const marks=blankMarks(),uncertain:GroupId[]=[];
+  const cy=LEVEL_TOP+row*LEVEL_STEP+LEVEL_STEP/2;
+  for(const g of levelGroups){
+   if(g.id==="attendance"){
+    marks.attendance=chooseMark(g.options.map((_,i)=>sample(attendanceX(i),cy,7)),g.options);
+   }else{
+    const width=g.w-22,height=LEVEL_STEP-18;
+    const grey=new Uint8Array(width*height);
+    let sum=0;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+     const q=map(g.x+11+x,cy-height/2+y);
+     const offset=(Math.round(q.y)*p.width+Math.round(q.x))*4;
+     const light=(p.data[offset]*77+p.data[offset+1]*150+p.data[offset+2]*29)>>8;
+     grey[y*width+x]=light;sum+=light;
+    }
+    const threshold=Math.min(192,.72*sum/grey.length);
+    const level=readLevel(grey.map(v=>v<threshold?1:0),width,height);
+    marks[g.id]=(g.options as readonly string[]).includes(level)?level:"";
+   }
+   if(!marks[g.id])uncertain.push(g.id);
+  }
+  return {marks,uncertain};
+ });
  return sheet.roster.map((_,row)=>{const marks=blankMarks(),uncertain:GroupId[]=[];for(const g of groups){const v=chooseMark(g.options.map((_,i)=>sample(markX(g,i),ROW_Y+row*ROW_STEP,5)),g.options);marks[g.id]=v;if(!v)uncertain.push(g.id);}return {marks,uncertain};});
 }
 export function readFollowupPixels(p:Pixels,sheet:PaperSheet):Reading[]{
- const {sample}=alignFollowup(p);
- if(decodeSheetId(sample)!==sheet.id.toLowerCase())throw Error("identity");
- return readAlignedFollowup(sample,sheet);
+ const aligned=alignFollowup(p);
+ if(decodeSheetId(aligned.sample)!==sheet.id.toLowerCase())throw Error("identity");
+ return readAlignedFollowup(p,aligned,sheet);
 }
 /** Decode once, then accept only an exact issued sheet in the selected class/date. */
 export function matchFollowupPixels(p:Pixels,sheets:readonly PaperSheet[]){
- const {sample}=alignFollowup(p);
- const id=decodeSheetId(sample);
+ const aligned=alignFollowup(p);
+ const id=decodeSheetId(aligned.sample);
  const matches=sheets.filter(s=>s.id.toLowerCase()===id);
  if(matches.length!==1)throw Error("identity");
  const sheet=matches[0];
- return {sheet,readings:readAlignedFollowup(sample,sheet)};
+ return {sheet,readings:readAlignedFollowup(p,aligned,sheet)};
 }
 async function withFollowupPixels<T>(image:Blob,turns:number,read:(pixels:ImageData)=>T):Promise<T>{
  const bmp=await createImageBitmap(image);const canvas=document.createElement("canvas");
@@ -96,11 +136,12 @@ export async function readFollowupNoteCandidates(image:Blob,sheet:PaperSheet,row
  const note=await withFollowupPixels(image,turns,p=>{
   const {map,sample}=alignFollowup(p);
   if(decodeSheetId(sample)!==sheet.id.toLowerCase())throw Error("identity");
-  const canvas=document.createElement("canvas");canvas.width=510;canvas.height=180;
+  const numeric=numericLayout(sample);
+  const canvas=document.createElement("canvas");canvas.width=numeric?(NOTES_END-62)*3:510;canvas.height=numeric?222:180;
   const ctx=canvas.getContext("2d");if(!ctx)throw Error("canvas");
   const out=ctx.createImageData(canvas.width,canvas.height);
   for(let y=0;y<out.height;y++)for(let x=0;x<out.width;x++){
-   const q=map(52+x/3,ROW_Y-10+row*ROW_STEP+y/3);
+   const q=map(52+x/3,(numeric?LEVEL_TOP+6+row*LEVEL_STEP:ROW_Y-10+row*ROW_STEP)+y/3);
    const ix=Math.min(p.width-1,Math.max(0,Math.round(q.x))),iy=Math.min(p.height-1,Math.max(0,Math.round(q.y)));
    const from=(iy*p.width+ix)*4,to=(y*out.width+x)*4;
    out.data[to]=p.data[from];out.data[to+1]=p.data[from+1];out.data[to+2]=p.data[from+2];out.data[to+3]=255;
@@ -108,7 +149,7 @@ export async function readFollowupNoteCandidates(image:Blob,sheet:PaperSheet,row
   ctx.putImageData(out,0,0);
   return new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>{canvas.width=0;canvas.height=0;b?resolve(b):reject(Error("canvas"));},"image/png"));
  });
- const {recognizePaperRegions}=await import("./paper-local-scan");
- return recognizePaperRegions(note,[{field:"previousSchool",region:{x:0,y:0,width:1,height:.5}},{field:"previousSchool",region:{x:0,y:.5,width:1,height:.5}}]);
+ const {readRegistrationFields}=await import("./registration-reader");
+ return readRegistrationFields(note,[{field:"previousSchool",region:{x:0,y:0,width:1,height:.5}},{field:"previousSchool",region:{x:0,y:.5,width:1,height:.5}}],"handwriting");
 }
 export async function digestFollowup(image:Blob){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await image.arrayBuffer())),n=>n.toString(16).padStart(2,"0")).join("");}

@@ -1,3 +1,5 @@
+import { usePageWork } from "@/contexts/WebWork";
+import { useWorkState } from "@/contexts/WebWork";
 import { isAcademicSyncNetworkFailure } from "@/lib/academic-sync-error";
 import TeacherSessionReturn from "@/components/TeacherSessionReturn";
 import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
@@ -214,20 +216,27 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   const [scopeError, setScopeError] = useState<string | null>(null);
   const [managerScope, setManagerScope] =
     useState<MemorizationManagerScope>(emptyManagerScope);
+  const workPage=usePageWork();
+  const resumeSession=workPage.get<string>("session")??"";
+  const sessionSearch=window.location.search || resumeSession;
   const [branchId, setBranchId] = useState("");
   const [classId, setClassId] = useState("");
-  const [entryMode, setEntryMode] = useState<"individual" | "group">(() =>
+  const [entryMode, setEntryMode] = useWorkState<"individual" | "group">("entryMode", () =>
     section === "group" || (!section && new URLSearchParams(window.location.search).get("mode") === "group")
       ? "group"
       : "individual"
   );
-  const [recordDate, setRecordDate] = useState(() => sessionDateFromSearch(window.location.search, getTodayInputValue()));
+  const [recordDate, setRecordDate] = useState(() => sessionDateFromSearch(sessionSearch, getTodayInputValue()));
+  useEffect(()=>{
+    if(branchId && classId) workPage.put("session", new URLSearchParams({branchId,classId,date:recordDate}).toString());
+  },[branchId,classId,recordDate,workPage]);
   const [workspace, setWorkspace] = useState<MemorizationWorkspace | null>(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [workspaceReload, setWorkspaceReload] = useState(0);
   const [selectedStudentId, setSelectedStudentId] = useState("");
-  const [showAllHistory, setShowAllHistory] = useState(false);
+  useEffect(()=>{if(selectedStudentId && classId)workPage.put("pupil:"+classId,selectedStudentId);},[selectedStudentId,classId,workPage]);
+  const [showAllHistory, setShowAllHistory] = useWorkState("showAllHistory", false);
   const [records, setRecords] = useState<MemorizationRecord[]>([]);
   const [cardRecords, setCardRecords] = useState<MemorizationRecord[]>([]);
   const [cardLoading, setCardLoading] = useState(false);
@@ -281,7 +290,9 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       if (user?.id) {
         void saveTeacherMemorizationScope(user.id, school.id, nextScope).catch(() => undefined);
       }
-      const firstClass = selectSessionClass(nextScope.classes, window.location.search);
+      const firstClass = window.location.search
+        ? selectSessionClass(nextScope.classes, window.location.search)
+        : selectSessionClass(nextScope.classes, resumeSession);
       if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
         setBranchId(""); setClassId("");
         setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
@@ -302,7 +313,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       if (cached) {
         setScope(cached.payload);
         setManagerScope(emptyManagerScope);
-        const firstClass = selectSessionClass(cached.payload.classes, window.location.search);
+        const firstClass = selectSessionClass(cached.payload.classes, sessionSearch);
         if (new URLSearchParams(window.location.search).get("session") === "1" && !firstClass) {
           setBranchId(""); setClassId("");
           setScopeError("الحلقة المطلوبة غير متاحة ضمن صلاحياتك الحالية.");
@@ -404,7 +415,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
           const offlineScope: TeacherOfflineScope = { userId: user.id, schoolId: school.id, branchId, classId, recordDate };
           void saveTeacherMemorizationWorkspace(offlineScope, nextWorkspace).catch(() => undefined);
         }
-        const firstStudentId = nextWorkspace.students[0]?.id ?? "";
+        const firstStudentId = nextWorkspace.students.find(s=>s.id===workPage.get("pupil:"+classId))?.id ?? nextWorkspace.students[0]?.id ?? "";
         const linkedTeacherId =
           nextWorkspace.teachers.find(
             teacher => teacher.profileId === session?.user.id
@@ -427,7 +438,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
           : null;
         if (cached) {
           setWorkspace(cached.payload);
-          const firstStudentId = cached.payload.students[0]?.id ?? "";
+          const firstStudentId = cached.payload.students.find(s=>s.id===workPage.get("pupil:"+classId))?.id ?? cached.payload.students[0]?.id ?? "";
           const linkedTeacherId = cached.payload.teachers.find(teacher => teacher.profileId === session?.user.id)?.id ?? null;
           setSelectedStudentId(firstStudentId);
           setDraft(newDraft(recordDate, linkedTeacherId ?? cached.payload.teachers[0]?.id ?? ""));

@@ -1,3 +1,4 @@
+import { usePageWork } from "@/contexts/WebWork";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { CalendarDays, BookOpenCheck, Mic, Repeat, Star, Users, BookOpen, RefreshCw } from "lucide-react";
@@ -31,9 +32,15 @@ export default function TeacherSession() {
 function SessionContent({userId, schoolId}: {userId: string; schoolId: string}) {
   const [choices, setChoices] = useState<Choice[]>([]);
   const [branches, setBranches] = useState<{id: string; name: string}[]>([]);
+  const workPage=usePageWork();
+  const resumeSession=workPage.get<string>("session")??"";
+  const sessionSearch=window.location.search || resumeSession;
   const [branchId, setBranchId] = useState("");
   const [classId, setClassId] = useState("");
-  const [date, setDate] = useState(() => sessionDateFromSearch(window.location.search, getTodayInputValue()));
+  const [date, setDate] = useState(() => sessionDateFromSearch(sessionSearch, getTodayInputValue()));
+  useEffect(()=>{
+    if(branchId && classId) workPage.put("session", new URLSearchParams({branchId,classId,date:date}).toString());
+  },[branchId,classId,date,workPage]);
   const [busy, setBusy] = useState(true);
   const [partial, setPartial] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -76,7 +83,7 @@ function SessionContent({userId, schoolId}: {userId: string; schoolId: string}) 
       setChoices(next);
       setBranches([...byBranch.values()].filter(b => next.some(c => c.branchId === b.id)));
       const previous = selectionRef.current;
-      const selection = previous ? next.find(c => c.id === previous.classId && c.branchId === previous.branchId) : selectSessionClass(next, window.location.search);
+      const selection = previous ? next.find(c => c.id === previous.classId && c.branchId === previous.branchId) : selectSessionClass(next, sessionSearch);
       choose(selection?.branchId ?? "", selection?.id ?? "");
       setPartial(!attendance || !learning);
       setBusy(false);

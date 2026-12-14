@@ -1,3 +1,4 @@
+import { usePageWork } from "@/contexts/WebWork";
 import { useInternalBack } from "@/hooks/useNavigationHistory";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -138,6 +139,7 @@ export default function EditStudentForm() {
   const { locale, direction } = useLocale();
   const t = copy[locale];
   const studentId = params?.studentId ?? "";
+  const pageWork=usePageWork();
   const [record, setRecord] = useState<StudentEditRecord | null>(null);
   const [form, setForm] = useState<StudentFormValues>(blankForm);
   const [status, setStatus] = useState<StudentStatus>("active");
@@ -153,6 +155,12 @@ export default function EditStudentForm() {
 
   const photoPreview = useMemo(() => photoFile ? URL.createObjectURL(photoFile) : null, [photoFile]);
   useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
+
+  useEffect(()=>{
+    if(!record || loadState!=="ready")return;
+    const base=JSON.stringify(fromRecord(record));
+    pageWork.put("edit",base===JSON.stringify(form)?undefined:{base,form});
+  },[record,loadState,pageWork,form]);
 
   const load = useCallback(async () => {
     if (!school?.id || !studentId) { setLoadState("missing"); return; }
@@ -171,7 +179,9 @@ export default function EditStudentForm() {
       ]);
       const manageable = await fetchStudentManageableBranchIds(school.id, branchRows.map(branch => branch.id));
       setRecord(student);
-      setForm(fromRecord(student));
+      const fresh=fromRecord(student);
+      const saved=pageWork.get<{base:string;form:StudentFormValues}>("edit");
+      setForm(saved?.base===JSON.stringify(fresh)?saved.form:fresh);
       setStatus(student.status);
       setBranches(branchRows);
       setClasses(classRows);
@@ -239,7 +249,7 @@ export default function EditStudentForm() {
         } catch {
           toast.error(t.savedPhotoFailed);
           toast.success(t.saved);
-          setLocation(`/students/${studentId}`);
+          pageWork.clear();setLocation(`/students/${studentId}`);
           return;
         }
       } else if (removeExistingPhoto && record.photo_path) {
@@ -248,7 +258,7 @@ export default function EditStudentForm() {
         catch { toast.error(t.photoCleanupFailed); }
       }
       toast.success(t.saved);
-      setLocation(`/students/${studentId}`);
+      pageWork.clear();setLocation(`/students/${studentId}`);
     } catch (error) {
       toast.error(getStudentSaveErrorMessage(error));
     } finally {
@@ -353,7 +363,7 @@ export default function EditStudentForm() {
         </section>
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => setLocation(`/students/${studentId}`)} disabled={submitting}>{t.cancel}</Button>
+          <Button type="button" variant="outline" onClick={() => {pageWork.clear();setLocation(`/students/${studentId}`);}} disabled={submitting}>{t.cancel}</Button>
           <Button type="submit" disabled={submitting} className="gap-2 bg-[#0B4738] text-white hover:bg-[#08382d]">{submitting ? <RefreshCw className="animate-spin" size={16} /> : <Check size={16} />}{submitting ? t.saving : t.save}</Button>
         </div>
       </form>

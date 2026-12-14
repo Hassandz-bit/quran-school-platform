@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BellRing, Download, Mail, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, UserX, Users } from "lucide-react";
 import { useLocation } from "wouter";
@@ -84,9 +85,11 @@ export default function Guardians() {
   const [inviteStudents, setInviteStudents] = useState<GuardianInviteStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [query, setQuery] = useState("");
-  const [cohortFilter, setCohortFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<GuardianDirectoryStatusFilter>("all");
+  const [query, setQuery] = useWorkState("query", "");
+  const [cohortFilter, setCohortFilter] = useWorkState("cohortFilter", "all");
+  const [statusFilter, setStatusFilter] = useWorkState<GuardianDirectoryStatusFilter>("statusFilter", "all");
+  const pageWork=usePageWork();
+  const [invitation,setInvitation]=useState(()=>pageWork.get<{studentId:string;fullName:string;email:string;relationshipType:GuardianRelationshipType;isPrimary:boolean}>("invitation"));
   const [inviteOpen, setInviteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
@@ -95,6 +98,15 @@ export default function Guardians() {
   const [email, setEmail] = useState("");
   const [relationshipType, setRelationshipType] = useState<GuardianRelationshipType>("father");
   const [isPrimary, setIsPrimary] = useState(false);
+  useEffect(()=>{
+    if(loading||loadError||!access.canInvite)return;
+    if(invitation){
+      setInvitation(undefined);
+      if(invitation.studentId&&!inviteStudents.some(s=>s.studentId===invitation.studentId))return;
+      setStudentId(invitation.studentId);setFullName(invitation.fullName);setEmail(invitation.email);
+      setRelationshipType(invitation.relationshipType);setIsPrimary(invitation.isPrimary);setInviteOpen(true);
+    }else pageWork.put("invitation",inviteOpen?{studentId,fullName,email,relationshipType,isPrimary}:undefined);
+  },[invitation,inviteOpen,loading,loadError,access.canInvite,inviteStudents,pageWork,studentId,fullName,email,relationshipType,isPrimary]);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [editing, setEditing] = useState<GuardianDirectoryRow | null>(null);
   const [editName, setEditName] = useState("");

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { usePageWork } from "@/contexts/WebWork";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import {
@@ -70,7 +71,9 @@ const AddTeacherForm: React.FC = () => {
   const restoredDraftSchoolRef = useRef<string | null>(null);
   const skipDraftSaveRef = useRef(false);
   const [, setLocation] = useLocation();
-  const { school } = useAuth();
+  const { school,user } = useAuth();
+  const workPage=usePageWork();
+  const fallbackScope=school?.id+":"+user?.id;
 
   const content = useMemo(
     () => ({
@@ -177,7 +180,7 @@ const AddTeacherForm: React.FC = () => {
 
     setIsDraftReady(false);
     skipDraftSaveRef.current = false;
-    const draft = loadTeacherDraft(school.id);
+    const draft = workPage.enabled ? workPage.get<TeacherFormValues>("teacher") : loadTeacherDraft(fallbackScope);
 
     if (draft) {
       setFormData(draft);
@@ -234,9 +237,13 @@ const AddTeacherForm: React.FC = () => {
   useEffect(() => {
     if (!school?.id || !isDraftReady) return;
 
+    if (workPage.enabled) {
+      if(!skipDraftSaveRef.current) workPage.put("teacher",formData);
+      return;
+    }
     const saveTimer = setTimeout(() => {
       if (!skipDraftSaveRef.current) {
-        saveTeacherDraft(school.id, formData);
+        saveTeacherDraft(fallbackScope, formData);
       }
     }, 300);
 
@@ -294,6 +301,7 @@ const AddTeacherForm: React.FC = () => {
     try {
       await addTeacher(school.id, formData);
       skipDraftSaveRef.current = true;
+      workPage.clear();clearTeacherDraft(fallbackScope);
       clearTeacherDraft(school.id);
       toast.success(t.success);
       setLocation("/teachers");
@@ -306,6 +314,7 @@ const AddTeacherForm: React.FC = () => {
 
   const handleCancel = () => {
     skipDraftSaveRef.current = true;
+    workPage.clear();clearTeacherDraft(fallbackScope);
     if (school?.id) clearTeacherDraft(school.id);
     setLocation("/teachers");
   };

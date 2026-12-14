@@ -1,6 +1,14 @@
 # Smart paper learning follow-up — QuranOS
 Web/PWA only; native Android is unchanged.
-## Workflow
+## Web update, 14 December 2026
+
+Use the V2 landscape A4 form for daily and weekly sheets. Fill one attendance box. Write a single digit from 1 to 5 in the center of each evaluation cell. Write × for a missed recitation or revision and a dash for an unassessed category. The extra layout signature selects the numeric reader. Existing V1 forms retain their original marker positions, choices and identity. Check every proposed mark against the original, including the expanded two-line notes column. Blank or ambiguous marks require correction before approval.
+
+The web app remembers the last authorized route, safe navigation parameters, scroll position and explicitly supported fields on the same browser. Drafts use AES-GCM, a server-generated per-account key protected by row-level security, and a scope covering the user, school, membership and roles. Saved state expires after seven days of inactivity. Paper sources use encrypted IndexedDB. A PDF is reopened on the saved page. The class, sheet, roster, approval status and file digest are checked before reviewed grades return. Passwords, approval flags, sensitive recovery controls and temporary substitution entries are excluded. Storage errors do not prevent normal use.
+
+Run `QOS_FOLLOWUP=1 CHROMIUM_PATH=/usr/bin/chromium node scripts/paper-browser-qa.mjs` to print and read a synthetic A4 page, correct a grade, re-enter via the verified login flow, and check draft isolation between accounts. See the [local model notes](../../vendor/followup-digits/README.md) for limitations.
+
+## Original V1 workflow
 Administration chooses class, assigned teacher and actual session date, optionally preconfigures common Quran passages. The server issues immutable roster pages of up to 8 students and a unique page identifier; reprinting returns the same pages. One A4 landscape page includes six OMR groups (attendance, new memorization, new recitation, near revision, distant revision, conduct), handwritten notes and the teacher signature. The marks include explicit not-assessed and unsuccessful Quran outcomes. Never equate an empty mark with a grade.
 Use a flat, legible JPEG/PNG/WebP or multipage PDF. Choose class and session date; the browser reads the 4 fiducials and decodes all 128 UUID bits once, auto-selects the exact issued page within the selected class and date, and rejects any unknown, ambiguous or duplicate identity. Already committed pages are identified without re-import; PDF pages can be advanced without re-upload. The review payload is bound to the matched sheet and roster. Multiple/weak/empty marks must be reviewed. Common Quran portions populate automatically; individual passages, teacher notes, next assignment, error counts, late arrival and conduct notes are editable before confirmation. Optional per-row local OCR reads note crops as suggestions only; the text is never automatically written into a record. No student identity or scan is sent to an external OCR provider.
 ## Import

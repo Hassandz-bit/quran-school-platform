@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BriefcaseBusiness, Pencil, Plus, RefreshCw, Search, UserRoundCheck, UserRoundX } from "lucide-react";
 import { toast } from "sonner";
@@ -35,10 +36,11 @@ export default function Employees() {
   const { locale, direction } = useLocale();
   const en = locale === "en";
   const [scopes, setScopes] = useState<PayrollScope[]>([]);
-  const [scopeKey, setScopeKey] = useState("");
+  const [scopeKey, setScopeKey] = useWorkState("scopeKey", "");
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const pageWork=usePageWork();
   const [form, setForm] = useState(emptyForm);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useWorkState("query", "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const selectedScope = useMemo(
@@ -66,7 +68,13 @@ export default function Employees() {
   }, [en, school?.id, selectedScope]);
 
   useEffect(() => { void loadScopes(); }, [loadScopes]);
-  useEffect(() => { void loadEmployees(); setForm(emptyForm); }, [loadEmployees]);
+  useEffect(() => {
+    void loadEmployees();
+    setForm(selectedScope?.canManage ? pageWork.get<typeof form>("employee:"+scopeKey)??emptyForm : emptyForm);
+  }, [loadEmployees,pageWork,scopeKey,selectedScope]);
+  useEffect(()=>{
+    if(selectedScope?.canManage && !form.id && form.fullName)pageWork.put("employee:"+scopeKey,form);
+  },[form,selectedScope,scopeKey,pageWork]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
@@ -110,6 +118,7 @@ export default function Employees() {
         notes: form.notes,
       });
       toast.success(en ? "Employee saved." : "تم حفظ الموظف.");
+      pageWork.put("employee:"+scopeKey,undefined);
       setForm(emptyForm);
       await loadEmployees();
     } catch {

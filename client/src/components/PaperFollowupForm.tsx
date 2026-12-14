@@ -1,24 +1,61 @@
 import { QURAN_SURAHS } from "@/lib/memorization";
-import { PAGE_W,PAGE_H,ROW_Y,ROW_STEP,MARKERS,groups,markX,sheetBits,bitPoint,type PaperSheet } from "@/lib/paper-followup";
+import {
+  PAGE_W, PAGE_H, MARKERS, LEVEL_TOP, LEVEL_STEP, NOTES_END,
+  levelGroups, levelSignature, signaturePoint, attendanceX, bitPoint, sheetBits, type PaperSheet,
+} from "@/lib/paper-followup";
+
+const columns = [45, NOTES_END, 600, 730, 860, 990, 1120, 1294, 1510, 1555];
+const headers = ["المقطع والملاحظات", "السلوك", "مراجعة بعيدة", "مراجعة قريبة", "تسميع جديد", "حفظ جديد", "الحضور", "اسم التلميذ", "م"];
+const fit = (text: string, width: number, size: number) =>
+  text.length * size * .61 > width ? { textLength: width, lengthAdjust: "spacingAndGlyphs" } : {};
+
 export default function PaperFollowupForm({sheet,schoolName}:{sheet:PaperSheet;schoolName:string}){
- return <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${PAGE_W} ${PAGE_H}`} width="100%" aria-label="كشف المتابعة الورقية" fontFamily="Tahoma,Arial,sans-serif" role="img">
+ const bottom=LEVEL_TOP+sheet.roster.length*LEVEL_STEP;
+ return <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${PAGE_W} ${PAGE_H}`} width="100%" aria-label="كشف المتابعة الورقية" fontFamily="Tahoma,Arial,sans-serif" fill="#111" role="img">
   <rect width={PAGE_W} height={PAGE_H} fill="white"/>
   {MARKERS.map(([x,y])=><rect key={x+":"+y} x={x-13} y={y-13} width={26} height={26} fill="#000"/>)}
-  <g fill="#111" textAnchor="start" direction="rtl"><text x="1538" y="61" fontSize="24" fontWeight="bold">{schoolName}</text><text x="1538" y="102" fontSize="32" fontWeight="bold">كشف المتابعة التربوية اليومية</text>
-   <text x="1538" y="141" fontSize="22">{sheet.className} — {sheet.teacherName}</text><text x="1538" y="176" fontSize="20">{sheet.date} • {sheet.page}/{sheet.total}</text></g>
   {sheetBits(sheet.id).map((b,i)=>{const q=bitPoint(i);return <rect key={i} x={q.x-4} y={q.y-4} width={8} height={8} fill={b?"black":"white"}/>})}
-  <text x="100" y="119" fontSize="17" fill="#111" direction="ltr">{sheet.id}</text>
-  <text x="100" y="146" fontSize="16" fill="#111">QuranOS • OMR v1 • A4</text>
-  <rect x="45" y="194" width="1510" height="74" rx="8" fill="#f5f5f5" stroke="#555"/>
-  <g fill="#111" fontSize="19" textAnchor="start" direction="rtl"><text x="1535" y="221">ظلّل دائرة واحدة فقط لكل مجموعة. ح: حاضر، غ: غائب، ت: متأخر، ع: غياب بعذر.</text><text x="1535" y="250">5 ممتاز، 4 جيد، 2 متوسط، 1 يعيد (استظهر أو راجع)، × لم يستظهر/لم يراجع، – لم يقيّم. اكتب المقطع والملاحظات في الخانة اليسرى.</text></g>
-  <g fill="#111" fontSize="19" fontWeight="bold" textAnchor="middle" direction="rtl"><text x="1450" y="291">اسم التلميذ</text><text x="140" y="291">المقطع / الملاحظات</text>{groups.map(g=><text key={g.id} x={g.x+g.w/2} y="291">{g.ar}</text>)}</g>
-  {sheet.roster.map((s,r)=><g key={s.id}>
-   <rect x="45" y={ROW_Y-23+r*ROW_STEP} width="1510" height={ROW_STEP-4} rx="4" fill="none" stroke="#888"/>
-   <text x="1540" y={ROW_Y+11+r*ROW_STEP} fontSize={s.name.length>24?15:20} textAnchor="start" direction="rtl" fill="#111" textLength={s.name.length>18?Math.min(178,s.name.length*9):undefined} lengthAdjust="spacingAndGlyphs">{s.name}</text>
-   <text x="1540" y={ROW_Y+37+r*ROW_STEP} fontSize="15" fill="#555" textAnchor="end">{(sheet.page-1)*8+r+1}</text>
-   {groups.map(g=><g key={g.id}>{g.options.map((_,i)=><g key={i}><circle cx={markX(g,i)} cy={ROW_Y+r*ROW_STEP} r="8.5" stroke="#111" strokeWidth="1.8" fill="white"/><text x={markX(g,i)} y={ROW_Y+32+r*ROW_STEP} fontSize="17" textAnchor="middle" fill="#111">{g.labels[i]}</text></g>)}</g>)}
-   <path d={`M55 ${ROW_Y+14+r*ROW_STEP} H220 M55 ${ROW_Y+44+r*ROW_STEP} H220`} stroke="#aaa" strokeDasharray="4 4"/>
-  </g>)}
-  <g fill="#111" textAnchor="start" direction="rtl" fontSize="19">{[0,1].map(n=><text key={n} x="1518" y={1028+n*26} fontSize="18">{groups.filter(g=>g.id!=="attendance"&&g.id!=="conduct").slice(n*2,n*2+2).map(g=>{const p=sheet.program?.[g.id];return g.ar+": "+(p?(QURAN_SURAHS.find(s=>s.number===p.surah)?.name??p.surah)+" "+p.start+"–"+p.end:"........................");}).join("     |     ")}</text>)}<text x="1518" y="1083">توقيع المعلم: ....................................................</text></g>
+  {levelSignature.map((b,i)=>{const q=signaturePoint(i);return <rect key={i} x={q.x-6} y={q.y-6} width={12} height={12} fill={b?"black":"white"}/>})}
+  <text x="95" y="121" fontSize="17" direction="ltr">{sheet.id}</text>
+  <text x="95" y="148" fontSize="16" fill="#404040">QuranOS  /  V2  /  A4</text>
+  <g direction="rtl" textAnchor="start">
+   <text x="1545" y="55" fontSize="23" fontWeight="bold" {...fit(schoolName,860,23)}>{schoolName}</text>
+   <text x="1545" y="97" fontSize="34" fontWeight="bold">كشف المتابعة التربوية اليومية</text>
+   <text x="1545" y="139" fontSize="22" {...fit(sheet.className+sheet.teacherName,600,22)}>{sheet.className}   —   {sheet.teacherName}</text>
+   <text x="865" y="139" fontSize="22">{sheet.date}   •   {sheet.page} / {sheet.total}</text>
+  </g>
+  <rect x="45" y="166" width="1510" height="67" rx="7" fill="#f4f6f6" stroke="#7d8787"/>
+  <g fontSize="20" direction="rtl" textAnchor="start">
+   <text x="1535" y="192" fontWeight="bold">اكتب رقمًا واحدًا في وسط كل خانة بالقلم الداكن.  5 ممتاز،  4 جيد،  3 حسن،  2 متوسط،  1 يعيد.  ضع × لعدم الاستظهار أو المراجعة، وشرطة (–) لغير المقيّم.</text>
+   <text x="1535" y="220">ظلّل مربعًا واحدًا للحضور. ح حاضر، غ غائب، ت متأخر، ع غياب بعذر. ضع شرطة في خانات تقييم الغائب. اترك العلامات السوداء ظاهرة عند التصوير.</text>
+  </g>
+  <rect x="45" y="247" width="1510" height={LEVEL_TOP-247} fill="#e2e8e8"/>
+  <g fontSize="19" fontWeight="bold" textAnchor="middle" direction="rtl">
+   {headers.map((label,i)=><text key={label} x={(columns[i]+columns[i+1])/2} y={i===6?268:281}>{label}</text>)}
+   {levelGroups[0].labels.map((label,i)=><text key={label} fontSize="17" x={attendanceX(i)} y="289">{label}</text>)}
+  </g>
+  {sheet.roster.map((s,r)=>{
+    const top=LEVEL_TOP+r*LEVEL_STEP,cy=top+LEVEL_STEP/2;
+    return <g key={s.id}>
+     <rect x="1294" y={top} width="261" height={LEVEL_STEP} fill={r%2?"#edf1f1":"#f9fbfb"}/>
+     <text x="1532" y={cy+7} fontSize="19" textAnchor="middle">{(sheet.page-1)*8+r+1}</text>
+     <text x="1499" y={cy+7} fontSize="21" textAnchor="start" direction="rtl" {...fit(s.name,193,21)}>{s.name}</text>
+     {levelGroups[0].labels.map((_,i)=><rect key={i} x={attendanceX(i)-13} y={cy-13} width="26" height="26" stroke="#202627" strokeWidth="2" fill="white"/>)}
+     <path d={`M57 ${cy} H${NOTES_END-12}`} stroke="#a4aaaa" strokeDasharray="5 5"/>
+     <path d={`M45 ${top} H1555`} stroke="#242a2b" strokeWidth={r%2?1.6:2.5}/>
+    </g>;
+  })}
+  <g fill="none" stroke="#242a2b">
+   <rect x="45" y="247" width="1510" height={bottom-247} strokeWidth="2.8"/>
+   {columns.slice(1,-1).map(x=><path key={x} d={`M${x} 247 V${bottom}`} strokeWidth={[NOTES_END,1120,1294].includes(x)?2.8:1.6}/>)}
+   {[1,2,3].map(i=><path key={i} d={`M${1121+i*43} 274 V${bottom}`} stroke="#748080" strokeWidth="1.1"/>)}
+  </g>
+  <g textAnchor="start" direction="rtl" fontSize="19">
+   {levelGroups.slice(1,5).map((g,i)=>{
+     const p=sheet.program?.[g.id];
+     return <text key={g.id} x={1548-(i%2)*490} y={1030+Math.floor(i/2)*35}>{g.ar}{"  ·  "}{p?(QURAN_SURAHS.find(s=>s.number===p.surah)?.name??p.surah)+" "+p.start+"–"+p.end:"............................................"}</text>;
+   })}
+   <text x="493" y="1050">توقيع المعلم  .........................................</text>
+  </g>
  </svg>;
 }

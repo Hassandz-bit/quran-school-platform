@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Banknote, FileText, Printer, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -48,10 +49,10 @@ export default function Receipts() {
   const [receipts, setReceipts] = useState<OfficialReceiptListItem[]>([]);
   const [students, setStudents] = useState<RegistrationReceiptStudent[]>([]);
   const [paymentOptions, setPaymentOptions] = useState<PaymentIssueOption[]>([]);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"all" | "payment" | "registration">("all");
-  const [selectedStudentId, setSelectedStudentId] = useState("");
-  const [selectedPaymentId, setSelectedPaymentId] = useState("");
+  const [search, setSearch] = useWorkState("search", "");
+  const [typeFilter, setTypeFilter] = useWorkState<"all" | "payment" | "registration">("typeFilter", "all");
+  const [selectedStudentId, setSelectedStudentId] = useWorkState("selectedStudentId", "");
+  const [selectedPaymentId, setSelectedPaymentId] = useWorkState("selectedPaymentId", "");
   const [issuingStudentId, setIssuingStudentId] = useState<string | null>(null);
   const [issuingPaymentId, setIssuingPaymentId] = useState<string | null>(null);
   const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { usePageWork } from "@/contexts/WebWork";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpenCheck, CheckCircle2, Loader2, RotateCcw, Save, Users } from "lucide-react";
 import { toast } from "sonner";
 import StudentAvatar from "@/components/StudentAvatar";
@@ -75,12 +76,20 @@ export default function GroupMemorizationEntry({
   teacherSelectionDisabled,
   onSaved,
 }: GroupMemorizationEntryProps) {
-  const [teacherId, setTeacherId] = useState(defaultTeacherId);
-  const [sessionType, setSessionType] = useState<MemorizationSessionType>("new_memorization");
-  const [surahNumber, setSurahNumber] = useState(1);
-  const [ayahStart, setAyahStart] = useState(1);
-  const [ayahEnd, setAyahEnd] = useState(1);
-  const [entries, setEntries] = useState<GroupEntry[]>(() => students.map(student => ({
+  const pageWork=usePageWork();
+  const groupKey="group:"+classId+":"+recordDate;
+  const [saved]=useState(()=>{
+    const draft=pageWork.get<{teacherId:string;sessionType:MemorizationSessionType;surahNumber:number;ayahStart:number;ayahEnd:number;entries:GroupEntry[]}>(groupKey);
+    if(!draft||draft.entries.length!==students.length||!students.every((s,i)=>draft.entries[i].studentId===s.id))return;
+    if(teacherSelectionDisabled?draft.teacherId!==defaultTeacherId:!teachers.some(t=>t.id===draft.teacherId))return;
+    return draft;
+  });
+  const [teacherId, setTeacherId] = useState(saved?.teacherId??defaultTeacherId);
+  const [sessionType, setSessionType] = useState<MemorizationSessionType>(saved?.sessionType??"new_memorization");
+  const [surahNumber, setSurahNumber] = useState(saved?.surahNumber??1);
+  const [ayahStart, setAyahStart] = useState(saved?.ayahStart??1);
+  const [ayahEnd, setAyahEnd] = useState(saved?.ayahEnd??1);
+  const [entries, setEntries] = useState<GroupEntry[]>(() => saved?.entries??students.map(student => ({
     studentId: student.id,
     selected: true,
     rating: 2,
@@ -93,6 +102,9 @@ export default function GroupMemorizationEntry({
   })));
   const [saving, setSaving] = useState(false);
   const [groupSaved, setGroupSaved] = useState(false);
+  useEffect(()=>{
+    if(!saving)pageWork.put(groupKey,groupSaved?undefined:{teacherId,sessionType,surahNumber,ayahStart,ayahEnd,entries});
+  },[saving,groupSaved,pageWork,groupKey,teacherId,sessionType,surahNumber,ayahStart,ayahEnd,entries]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedCount, setSavedCount] = useState(0);
   const [groupDraftId, setGroupDraftId] = useState<string | null>(null);

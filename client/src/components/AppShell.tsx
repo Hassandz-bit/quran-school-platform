@@ -1,3 +1,4 @@
+import { useRememberPage } from "@/contexts/WebWork";
 import { useOverlayHistory } from "@/hooks/useNavigationHistory";
 import { isPaperWebAvailable } from "@/lib/paper-web-only";
 import { useAcademicLifecycleAvailability } from "@/hooks/useAcademicLifecycleAvailability";
@@ -171,6 +172,7 @@ function NavigationList({
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
+  useRememberPage();
   const academicLifecycleAvailable = useAcademicLifecycleAvailability();
   const [location, setLocation] = useLocation();
   const {

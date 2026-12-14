@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
@@ -78,15 +79,26 @@ export default function Payments() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [pageData, setPageData] = useState<PaymentPageData | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [studentFilter, setStudentFilter] = useState("all");
-  const [branchFilter, setBranchFilter] = useState("all");
-  const [methodFilter, setMethodFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
+  const [studentFilter, setStudentFilter] = useWorkState("studentFilter", "all");
+  const [branchFilter, setBranchFilter] = useWorkState("branchFilter", "all");
+  const [methodFilter, setMethodFilter] = useWorkState("methodFilter", "all");
+  const [statusFilter, setStatusFilter] = useWorkState("statusFilter", "all");
+  const [dateFrom, setDateFrom] = useWorkState("dateFrom", "");
+  const [dateTo, setDateTo] = useWorkState("dateTo", "");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [formValues, setFormValues] = useState<PaymentFormValues>(emptyForm);
+  const pageWork=usePageWork();
+  const [pendingDraft,setPendingDraft]=useState(()=>pageWork.get<{values:typeof formValues;original?:string}>("operation"));
+  useEffect(()=>{
+    if(!pageData || !pendingDraft)return;
+    setPendingDraft(undefined);
+    if(!pageData.access.canManage)return;
+    setFormValues(pendingDraft.values);setDialogOpen(true);
+  },[pendingDraft,pageData]);
+  useEffect(()=>{
+    if(!pendingDraft && pageData)pageWork.put("operation",dialogOpen?{values:formValues}:undefined);
+  },[dialogOpen,pendingDraft,pageData,formValues,pageWork]);
   const [formErrors, setFormErrors] = useState<PaymentFormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [reversingId, setReversingId] = useState<string | null>(null);

@@ -1,3 +1,5 @@
+import { useWorkState } from "@/contexts/WebWork";
+import { useRememberPage } from "@/contexts/WebWork";
 import { RecoveryRequests } from "@/components/RecoveryRequests";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { RefreshCw, Plus, CheckCircle2, XCircle, CreditCard, Settings2, ScrollText } from "lucide-react";
@@ -32,6 +34,7 @@ const buttonClass = "inline-flex items-center justify-center gap-2 rounded-xl bg
 const cardClass = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 
 export default function PlatformOwnerDashboard() {
+  useRememberPage();
   const { user, signOut } = useAuth();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [planEdits, setPlanEdits] = useState<Record<string, PlanDraft>>({});
@@ -40,8 +43,8 @@ export default function PlatformOwnerDashboard() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [subscriptionUsage, setSubscriptionUsage] = useState<Record<string, SubscriptionUsage>>({});
   const [usageAvailable, setUsageAvailable] = useState(false);
-  const [studentCountFilter, setStudentCountFilter] = useState<CountFilter>({ operator: "all", value: "" });
-  const [branchCountFilter, setBranchCountFilter] = useState<CountFilter>({ operator: "all", value: "" });
+  const [studentCountFilter, setStudentCountFilter] = useWorkState<CountFilter>("studentCountFilter", { operator: "all", value: "" });
+  const [branchCountFilter, setBranchCountFilter] = useWorkState<CountFilter>("branchCountFilter", { operator: "all", value: "" });
   const [schools, setSchools] = useState<Record<string, string>>({});
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [settings, setSettings] = useState({ trial_default_days: 14, grace_period_days: 7, default_currency_code: "DZD" });

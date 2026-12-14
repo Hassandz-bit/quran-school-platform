@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useNavigationTab } from "@/hooks/useNavigationHistory";
 import {
   BookOpenCheck,
@@ -98,10 +99,10 @@ export default function AcademicReports() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [dataLoading, setDataLoading] = useState(false);
   const [activeTab, setActiveTab] = useNavigationTab<ReportTab>(["overview","attendance","memorization","analytics","smart","classes"],"overview");
-  const [draftFilters, setDraftFilters] = useState<AcademicReportFilters>(
+  const [draftFilters, setDraftFilters] = useWorkState<AcademicReportFilters>("draftFilters",
     getDefaultAcademicReportFilters
   );
-  const [filters, setFilters] = useState<AcademicReportFilters>(
+  const [filters, setFilters] = useWorkState<AcademicReportFilters>("filters",
     getDefaultAcademicReportFilters
   );
   const [filterError, setFilterError] = useState("");

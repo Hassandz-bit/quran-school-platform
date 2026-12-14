@@ -1,3 +1,4 @@
+import { useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { History, RefreshCw, RotateCcw, WalletCards } from "lucide-react";
 import StaffPayrollNavigation from "@/components/StaffPayrollNavigation";
@@ -21,10 +22,10 @@ type LoadState = "loading" | "ready" | "forbidden" | "error";
 export default function PayrollHistory() {
   const { school } = useAuth();
   const [scopes, setScopes] = useState<PayrollScope[]>([]);
-  const [scopeKey, setScopeKey] = useState("");
+  const [scopeKey, setScopeKey] = useWorkState("scopeKey", "");
   const [rows, setRows] = useState<PayrollHistoryRow[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [payeeKey, setPayeeKey] = useState("all");
+  const [payeeKey, setPayeeKey] = useWorkState("payeeKey", "all");
 
   const selectedScope = useMemo(
     () => scopes.find(scope => (scope.branchId ?? "school") === scopeKey) ?? null,

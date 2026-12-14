@@ -1,3 +1,4 @@
+import { usePageWork, useWorkState } from "@/contexts/WebWork";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Archive,
@@ -70,14 +71,30 @@ export default function FeePlans() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [pageData, setPageData] = useState<FeePlanPageData | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [cycleFilter, setCycleFilter] = useState("all");
-  const [branchFilter, setBranchFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
+  const [statusFilter, setStatusFilter] = useWorkState("statusFilter", "all");
+  const [cycleFilter, setCycleFilter] = useWorkState("cycleFilter", "all");
+  const [branchFilter, setBranchFilter] = useWorkState("branchFilter", "all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<FeePlanRow | null>(null);
   const [formValues, setFormValues] =
     useState<FeePlanFormValues>(emptyForm);
+  const pageWork=usePageWork();
+  const [pendingDraft,setPendingDraft]=useState(()=>pageWork.get<{values:typeof formValues;original?:string}>("operation"));
+  useEffect(()=>{
+    if(!pageData || !pendingDraft)return;
+    setPendingDraft(undefined);
+    if(!pageData.access.canManage)return;
+    if(pendingDraft.original){
+      const original=pageData.plans.find(r=>JSON.stringify(r)===pendingDraft.original);
+      if(!original||!canManageFeePlan(original,pageData.access))return;
+      setEditingPlan(original);
+    }
+    setFormValues(pendingDraft.values);setDialogOpen(true);
+  },[pendingDraft,pageData]);
+  useEffect(()=>{
+    if(!pendingDraft && pageData)pageWork.put("operation",dialogOpen?{values:formValues,original:editingPlan?JSON.stringify(editingPlan):undefined}:undefined);
+  },[dialogOpen,pendingDraft,pageData,formValues,pageWork,editingPlan]);
   const [formErrors, setFormErrors] = useState<FeePlanFormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
