@@ -2,6 +2,16 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "استدراك الحفظ — الحصة الأصلية:": "Hifz catch-up — original session:",
+  "المستدرك": "Catch-up",
+  "المقاطع غير المنجزة المسجلة في الحفظ الجديد. الغياب دون مقطع مقرر موثق لا يدخل في هذه القائمة.": "Recorded incomplete new memorization passages. Absences without a documented assigned passage are not included.",
+  "جارٍ حساب المستدرك...": "Calculating catch-up...",
+  "تعذر تحميل المستدرك. لا يمكن تأكيد القائمة دون اتصال.": "Unable to load catch-up. The list cannot be confirmed offline.",
+  "لا توجد مقاطع غير منجزة موثقة.": "No documented incomplete passages.",
+  "يوم حصة متبقٍ للتلاميذ": "Outstanding student session days",
+  "يوم حصة": "Session day",
+  "استدراك الآيات": "Catch up verses",
+  "تلميذ ·": "Student ·",
   "الصفحة تبدو فارغة. لا يمكن تسجيلها؛ انتقل إلى صفحة أخرى.": "This page appears blank and cannot be registered. Select another page.",
   "تعذر تحليل القالب بالكامل. استخدم استخراج الحقول منفردة.": "Full template analysis failed. Read individual fields instead.",
   "اقتراح جميع الحقول والصورة": "Suggest all fields and photo",
