@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "المستدرك:": "Catch-up:",
   "ملحق كشف المستدرك": "Catch-up supplement",
   "اكتب الآيات التي استظهرها التلميذ اليوم والتقييم والأخطاء. تُراجع هذه الورقة يدويًا مع الكشف الرئيسي ولا تُمسح ككشف حضور.": "Write the verses recited today, grade and errors. Review this supplement manually with the original sheet; it is not an attendance scan.",
   "التلميذ / الحصص": "Student / days",
