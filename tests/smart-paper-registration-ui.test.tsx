@@ -59,7 +59,7 @@ beforeEach(()=>{
  Object.defineProperty(window,"print",{configurable:true,value:vi.fn()});
 });
 async function choosePdfAndConfirm(){
- const input=screen.getByLabelText("اختيار PDF") as HTMLInputElement;
+ const input=screen.getByLabelText("اختيار صورة أو PDF") as HTMLInputElement;
  fireEvent.change(input,{target:{files:[new File(["%PDF-1.7\n%%EOF"],"test.pdf",{type:"application/pdf"})]}});
  await waitFor(()=>expect(screen.getByText("أؤكد أن الصفحة المحددة تخص تلميذًا واحدًا، وأنني راجعت معلوماته وصورته.")).toBeInTheDocument());
  fireEvent.click(screen.getByLabelText("أؤكد أن الصفحة المحددة تخص تلميذًا واحدًا، وأنني راجعت معلوماته وصورته."));
@@ -106,7 +106,7 @@ describe("reviewed paper enrollment UI",()=>{
  test("a blank first page cannot register and does not block the next page",async()=>{
   renderPage.mockImplementation(async(page:number)=>({page,total:2,digest:(page===1?"a":"b").repeat(64),image:new Blob(["image"]),pdf:new File(["isolated-"+page],"registration-page-"+page+".pdf",{type:"application/pdf"}),width:1200,height:1700,blank:page===1}));
   render(<SmartPaperRegistration/>);
-  fireEvent.change(screen.getByLabelText("اختيار PDF"),{target:{files:[new File(["%PDF-1.7\n%%EOF"],"test.pdf",{type:"application/pdf"})]}});
+  fireEvent.change(screen.getByLabelText("اختيار صورة أو PDF"),{target:{files:[new File(["%PDF-1.7\n%%EOF"],"test.pdf",{type:"application/pdf"})]}});
   await waitFor(()=>expect(screen.getByText("الصفحة تبدو فارغة. لا يمكن تسجيلها؛ انتقل إلى صفحة أخرى.")).toBeInTheDocument());
   expect(screen.queryByText("محاكاة حفظ التلميذ")).not.toBeInTheDocument();
   expect(registerPaperStudent).not.toHaveBeenCalled();

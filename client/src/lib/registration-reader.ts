@@ -1,0 +1,184 @@
+import {
+  checkedRegion,
+  cropPaperImage,
+  type PaperCandidate,
+  type PaperField,
+  type PaperRegion,
+  prepareOcrCrop,
+  reviewedCandidateValue,
+} from "./paper-local-scan";
+import { extractInk, type InkLine, type Reading, type ReadingMode, unreadable } from "./paper-ink";
+import { isPaperWebAvailable } from "./paper-web-only";
+
+export type FieldRequest = { region: PaperRegion; field: PaperField };
+export const isContact = (field: PaperField) =>
+  field === "guardianPhone" || field === "birthDate" || field === "guardianEmail";
+export async function readInk(image: Blob, region: PaperRegion) {
+  const crop = await prepareOcrCrop(await cropPaperImage(image, region));
+  const b = await createImageBitmap(crop);
+  const c = document.createElement("canvas");
+  try {
+    c.width = b.width;
+    c.height = b.height;
+    const ctx = c.getContext("2d", { alpha: false });
+    if (!ctx) throw Error("invalid_canvas");
+    ctx.drawImage(b, 0, 0);
+    return extractInk(ctx.getImageData(0, 0, b.width, b.height).data, b.width, b.height);
+  } finally {
+    b.close();
+    c.width = 0;
+    c.height = 0;
+  }
+}
+function paddedLine(line: InkLine) {
+  const { width, height } = line;
+  const c = document.createElement("canvas");
+  c.width = width + 32;
+  c.height = height + 32;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, c.width, c.height);
+  const pixels = ctx.createImageData(width, height);
+  for (let i = 0; i < line.gray.length; i++) {
+    pixels.data.fill(line.gray[i], i * 4, i * 4 + 3);
+    pixels.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(pixels, 16, 16);
+  return c;
+}
+function deadline<T>(job: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  let abort: () => void;
+  return Promise.race([
+    job,
+    new Promise<never>((_, reject) => {
+      abort = () => reject(Error("ocr_cancelled"));
+      timer = setTimeout(() => reject(Error("ocr_timeout")), ms);
+      if (signal?.aborted) abort();
+      else signal?.addEventListener("abort", abort, { once: true });
+    }),
+  ]).finally(() => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  });
+}
+
+export async function readRegistrationFields(
+  image: Blob,
+  requests: FieldRequest[],
+  mode: ReadingMode,
+  onProgress?: (done: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<PaperCandidate[]> {
+  if (!isPaperWebAvailable() || !requests.length || requests.length > 8) {
+    throw Error("invalid_registration_read");
+  }
+  let arabic: Worker | undefined;
+  let latin: import("tesseract.js").Worker | undefined;
+  let disposed = false;
+  let arabicFailed = false;
+  const results: PaperCandidate[] = [];
+  async function recognize(line: InkLine, field: PaperField): Promise<Reading> {
+    if (!isContact(field) && mode !== "latin") {
+      if (arabicFailed) throw Error("reader_unavailable");
+      arabic ??= new Worker(new URL("./paper-arabic.worker.ts", import.meta.url), { type: "module" });
+      const worker = arabic;
+      return deadline(
+        new Promise<Reading>((resolve, reject) => {
+          worker.onmessage = ({ data }) => data.error ? reject(Error("reader_unavailable")) : resolve(data);
+          worker.onerror = () => reject(Error("reader_unavailable"));
+          worker.postMessage({ line, mode }, [line.gray.buffer, line.binary.buffer]);
+        }),
+        60000,
+        signal,
+      );
+    }
+    // Separate English and French from Arabic. Never infer an e-mail address
+    // from an Arabic name or rewrite a character to make it pass validation.
+    const { createWorker, PSM } = await import("tesseract.js");
+    if (!latin) {
+      let expired = false;
+      const init = createWorker(mode === "latin" ? ["eng", "fra"] : ["eng"], 1, {
+        workerPath: "/paper-ocr-assets/worker.min.js",
+        corePath: "/paper-ocr-assets/core",
+        langPath: "/paper-ocr-assets/lang",
+        workerBlobURL: false,
+        cacheMethod: "none",
+        gzip: true,
+        logger: () => undefined,
+      }).then(async (worker) => {
+        if (disposed || expired || signal?.aborted) {
+          await worker.terminate();
+          throw Error("ocr_cancelled");
+        }
+        return worker;
+      });
+      try {
+        latin = await deadline(init, 60000, signal);
+      } catch (error) {
+        expired = true;
+        throw error;
+      }
+    }
+    const c = paddedLine(line);
+    try {
+      const digits = field === "birthDate" || field === "guardianPhone";
+      await deadline(
+        latin.setParameters({
+          tessedit_pageseg_mode: PSM.SINGLE_LINE,
+          tessedit_char_whitelist: digits ? "0123456789+-/. ()" : "",
+        }),
+        10000,
+        signal,
+      );
+      const { data } = await deadline(latin.recognize(c), 45000, signal);
+      const text = data.text.trim().replace(/\s+/g, " ");
+      if (!(data.confidence >= 55) || !reviewedCandidateValue(field, text)) return unreadable;
+      if (
+        mode === "latin" && !isContact(field) && !/^[\p{Script=Latin}][\p{Script=Latin} .’'-]+$/u.test(text)
+      ) return unreadable;
+      return { text, confidence: data.confidence };
+    } finally {
+      c.width = 0;
+      c.height = 0;
+    }
+  }
+  try {
+    for (const { field, region } of requests) {
+      signal?.throwIfAborted();
+      const r = checkedRegion(region);
+      // A tiny field from a low-resolution scan must not discard the rest.
+      const line = await readInk(image, r).catch((error) => {
+        if (error instanceof Error && error.message === "crop_too_small") return null;
+        throw error;
+      });
+      signal?.throwIfAborted();
+      let result = unreadable;
+      if (line) {
+        try {
+          result = await recognize(line, field);
+        } catch {
+          signal?.throwIfAborted();
+          if (!isContact(field) && mode !== "latin") {
+            arabic?.terminate();
+            arabic = undefined;
+            arabicFailed = true;
+          } else {
+            await latin?.terminate();
+            latin = undefined;
+          }
+          results.push({ field, region: r, ...unreadable, unavailable: true });
+          onProgress?.(results.length, requests.length);
+          continue;
+        }
+      }
+      results.push({ field, ...result, region: r });
+      onProgress?.(results.length, requests.length);
+    }
+    return results;
+  } finally {
+    disposed = true;
+    arabic?.terminate();
+    await latin?.terminate();
+  }
+}
