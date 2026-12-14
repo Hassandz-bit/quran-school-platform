@@ -27,18 +27,33 @@ test("primary QuranOS surfaces use the approved mark and descriptor", async () =
   assert.match(locale, /"brand\.school": "Quran School Management System"/);
 });
 
-test("active icon assets use the approved QuranOS palette and no legacy crescent geometry", async () => {
-  const [icon, icon192, maskable] = await Promise.all([
-    read("client/public/pwa-icon.svg"),
-    read("client/public/pwa-icon-192.svg"),
-    read("client/public/pwa-icon-maskable.svg"),
-  ]);
-
-  for (const source of [icon, icon192, maskable]) {
-    assert.match(source, /#0F5132/);
-    assert.match(source, /#DAAF37/);
-    assert.match(source, /#F7F5EF/);
+test("active icons contain the approved 3D emblem with safe maskable geometry", async () => {
+  const { createHash } = await import("node:crypto");
+  const variants = [
+    ["pwa-icon.svg", 512, 0, 512],
+    ["pwa-icon-192.svg", 192, 0, 512],
+    ["pwa-icon-maskable.svg", 512, 96, 320],
+  ];
+  let approvedImage;
+  for (const [name, size, inset, extent] of variants) {
+    const source = await read("client/public/" + name);
+    assert.ok(source.includes('width="' + size + '" height="' + size + '" viewBox="0 0 512 512"'));
     assert.match(source, /aria-label="QuranOS"/);
-    assert.doesNotMatch(source, /<circle/);
+    assert.match(source, /<rect width="512" height="512" fill="#fafafa"\/>/);
+    const image = source.match(/<image x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" href="data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})"\/>/);
+    assert.ok(image, "Expected a self-contained JPEG emblem: " + name);
+    assert.deepEqual(image.slice(1, 5).map(Number), [inset, inset, extent, extent]);
+    const bytes = Buffer.from(image[5], "base64");
+    assert.equal(bytes.toString("base64"), image[5]);
+    assert.deepEqual([...bytes.subarray(0, 3)], [255, 216, 255]);
+    assert.deepEqual([...bytes.subarray(-2)], [255, 217]);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    if (approvedImage === undefined) approvedImage = digest;
+    assert.equal(digest, approvedImage, "All variants must share the same emblem");
+    assert.doesNotMatch(source, /<(?:script|foreignObject)\b/i);
   }
+  const apple = await readFile(new URL("../client/public/apple-touch-icon.png", import.meta.url));
+  assert.equal(apple.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(apple.readUInt32BE(16), 180);
+  assert.equal(apple.readUInt32BE(20), 180);
 });
