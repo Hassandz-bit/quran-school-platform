@@ -1,5 +1,6 @@
 import { canAccessAttendanceClass } from "./attendance";
 import { getSupabaseClient } from "./supabase";
+import type { HifzAssignedTarget } from "./hifz-catchup";
 
 export type CatchupAbsence = { sessionId: string; studentId: string; date: string; status: "absent" | "excused_absence" };
 /** Absences are candidates for review, NOT evidence that a hifz passage was assigned. */
@@ -33,6 +34,23 @@ export async function fetchCatchupAbsences(schoolId: string, branchId: string, c
       if(batch.length<500) break;
     }
     if(page.length<pageSize) break;
+  }
+  return rows;
+}
+
+export async function fetchCatchupTargets(schoolId: string,branchId: string,classId: string,through: string): Promise<HifzAssignedTarget[]> {
+  const client=getSupabaseClient();
+  const rows:HifzAssignedTarget[]=[];
+  for(let offset=0;;offset+=500) {
+    const {data,error}=await client.from("learning_follow_up_targets")
+      .select("id,student_id,assigned_on,due_on,status,target_kind,surah_number,ayah_start,ayah_end")
+      .eq("school_id",schoolId).eq("branch_id",branchId).eq("class_id",classId)
+      .eq("status","active").eq("target_kind","new_memorization").lte("due_on",through)
+      .order("due_on").order("id").range(offset,offset+499);
+    if(error)throw error;
+    const page=(data??[]) as {id:string;student_id:string;assigned_on:string;due_on:string;status:string;target_kind:string;surah_number:number;ayah_start:number;ayah_end:number}[];
+    rows.push(...page.map(t=>({id:t.id,studentId:t.student_id,assignedOn:t.assigned_on,dueOn:t.due_on,status:t.status,kind:t.target_kind,surahNumber:t.surah_number,ayahStart:t.ayah_start,ayahEnd:t.ayah_end})));
+    if(page.length<500)break;
   }
   return rows;
 }
