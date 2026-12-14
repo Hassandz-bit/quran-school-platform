@@ -18,7 +18,7 @@ export default function PaperHifzCatchup({schoolId,sheet,rows,disabled,ar,onChan
  useEffect(()=>{
    if(!opened&&!rows)return;
    let live=true;setState("loading");setContext(null);
-   void getSupabaseClient().rpc("get_paper_hifz_catchup_context",{target_school_id:schoolId,target_sheet_id:sheet.id}).then(({data,error})=>{
+   void Promise.resolve(getSupabaseClient().rpc("get_paper_hifz_catchup_context",{target_school_id:schoolId,target_sheet_id:sheet.id})).then(({data,error})=>{
      if(error||!data||!Array.isArray(data.records)||!Array.isArray(data.targets)||!Array.isArray(data.absences))throw Error("invalid");
      if(live){setContext(data as PaperCatchupContext);setState("ready");}
    }).catch(()=>{if(live)setState("error");});
