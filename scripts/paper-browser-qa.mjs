@@ -22,7 +22,7 @@ const mockAuth = resolve("client/paper-qa-auth.ts"),
   mockLocale = resolve("client/paper-qa-locale.ts"),
   mockDb = resolve("client/paper-qa-db.ts"),
   out = mkdtempSync(resolve(tmpdir(), "qos-paper-browser-"));
-const followup = process.env.QOS_FOLLOWUP === "1" ? await import("./followup-browser-qa.mjs") : null;
+const followup = process.env.QOS_CATCHUP === "1" ? await import("./catchup-browser-qa.mjs") : process.env.QOS_FOLLOWUP === "1" ? await import("./followup-browser-qa.mjs") : null;
 const fixtureCode =
   'import React from "react";import {createRoot} from "react-dom/client";import SmartPaperRegistration from "./src/pages/SmartPaperRegistration";import "./src/index.css";import {openPaperBatch} from "./src/lib/paper-local-scan";(window as any).__qaScan=openPaperBatch;createRoot(document.getElementById("root")!).render(<SmartPaperRegistration/>);';
 let browser, server;
@@ -104,6 +104,7 @@ try {
       : route.abort();
   });
   if (followup) {
+    await followup.prepare?.(page);
     await page.goto("http://127.0.0.1:4179/paper-qa-fixture.html");
     await followup.checkFollowup(page);
     assert.deepEqual(errors,[]);

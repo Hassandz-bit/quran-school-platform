@@ -25,7 +25,7 @@ function block(input: Float32Array, side: number, index: number) {
   return out;
 }
 
-function predict(input: Float32Array) {
+function predict(input: Float32Array, digit:boolean) {
   const features = block(block(block(input,24,0),12,2),6,4);
   const logits = weights[7].map((bias,c)=>{
     let sum=bias;
@@ -36,12 +36,13 @@ function predict(input: Float32Array) {
   const confidence=1/logits.reduce((s,v)=>s+Math.exp(v-best),0);
   const label=logits.indexOf(best);
   if (confidence<.97) return "";
+  if (digit) return label<10 ? String(label) : "";
   if (label===10) return "fail";
   if (label===11) return "skip";
   return label>=1 && label<=5 ? String(label) : "";
 }
 
-export function readLevel(ink: Uint8Array, w: number, h: number) {
+export function readLevel(ink: Uint8Array, w: number, h: number, digit=false) {
   // Reject multiple sizeable components, border strokes, dirt and dots.
   const seen=new Uint8Array(w*h), queue=new Int32Array(w*h);
   let left=w, right=-1, top=h, bottom=-1, size=0;
@@ -63,14 +64,22 @@ export function readLevel(ink: Uint8Array, w: number, h: number) {
   }
   const bw=right-left+1,bh=bottom-top+1;
   if(size<18||left===0||right>=w-1||top===0||bottom>=h-1||Math.max(bw,bh)<12)return "";
-  if(bw>=bh*3.2 && bw>=14 && size>=.45*bw*bh)return "skip";
+  if(!digit && bw>=bh*3.2 && bw>=14 && size>=.45*bw*bh)return "skip";
   if(bh<12||bw>bh*1.6||bw>bh*.55&&size>bw*bh*.8)return "";
+  // A printed 1 with an angled flag but no foot is rare in MNIST.
+  // Require a continuous narrow right stem and a short upper-left flag.
+  if(bh>=22&&bw>=6&&bw<=bh*.4){
+    const split=top+Math.ceil(.32*bh);
+    const stem=Array.from({length:bottom-split+1},(_,i)=>ink.subarray((i+split)*w+left,(i+split)*w+right+1));
+    if(stem.every(line=>line.indexOf(1)>=Math.floor(.5*bw)&&line.lastIndexOf(1)>=bw-3&&
+      line.reduce((a,b)=>a+b,0)>=2)&&ink.subarray(top*w+left,top*w+right+1).indexOf(1)>=bw*.45)return "1";
+  }
   const box=new Float32Array(576),scale=19/Math.max(bw,bh);
   const width=Math.max(1,Math.round(bw*scale)),height=Math.max(1,Math.round(bh*scale));
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const i=left+Math.floor((x+.5)*bw/width),j=top+Math.floor((y+.5)*bh/height);
     box[(y+((24-height)>>1))*24+x+((24-width)>>1)]=ink[j*w+i]?1:0;
   }
-  const result=predict(box);
+  const result=predict(box,digit);
   return result==="skip"?"":result;
 }
