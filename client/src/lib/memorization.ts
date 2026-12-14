@@ -1,3 +1,4 @@
+import { readCatchupReference, stripCatchupReference, writeCatchupReference, validCatchupAttempt, type CatchupSourceRef } from "./hifz-catchup.ts";
 import { fetchClassHierarchy, type ClassHierarchy } from "./class-hierarchy.ts";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "./supabase.ts";
@@ -298,6 +299,7 @@ export type MemorizationAuditEntry = {
 
 export type MemorizationDraft = {
   recordId: string | null;
+  catchupSource?: CatchupSourceRef;
   teacherId: string;
   recordDate: string;
   sessionType: MemorizationSessionType;
@@ -879,7 +881,8 @@ export function draftFromMemorizationRecord(
     recitationResult: record.recitationResult,
     recitationAccuracy: record.recitationAccuracy,
     focusWords: record.focusWords,
-    notes: record.notes,
+    notes: readCatchupReference(record.notes) ? stripCatchupReference(record.notes) : record.notes,
+    ...(readCatchupReference(record.notes) ? { catchupSource: readCatchupReference(record.notes) } : {}),
     nextAssignment: record.nextAssignment,
   };
 }
@@ -911,6 +914,8 @@ function validateDraft(input: SaveMemorizationInput): void {
     draft.errorsCount < 0 ||
     draft.errorsCount > 100 ||
     draft.notes.trim().length > 1000 ||
+    writeCatchupReference(draft.notes,draft.catchupSource).length > 1000 ||
+    (draft.catchupSource !== undefined && !validCatchupAttempt(draft.catchupSource,draft)) ||
     draft.nextAssignment.trim().length > 1000
   ) {
     throw new MemorizationValidationError();
@@ -963,7 +968,7 @@ function normalizedWritePayload(draft: MemorizationDraft) {
     recitation_result: draft.recitationResult,
     recitation_accuracy: null,
     focus_words: null,
-    notes: draft.notes.trim() || null,
+    notes: writeCatchupReference(draft.notes,draft.catchupSource) || null,
     next_assignment: draft.nextAssignment.trim() || null,
   };
 }
