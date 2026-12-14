@@ -3,6 +3,7 @@ import TeacherSessionReturn from "@/components/TeacherSessionReturn";
 import { selectSessionClass, sessionDateFromSearch } from "@/lib/teacher-session";
 import {useRegularAcademicWriteAccess} from "@/hooks/useRegularAcademicWriteAccess";
 import {isRegularTeacherOfflineEligible} from "@/lib/regular-academic-access";
+import HifzCatchupPanel from "@/components/HifzCatchupPanel";
 import HierarchyClassPicker from "@/components/HierarchyClassPicker";
 import {
   useCallback,
@@ -1166,6 +1167,22 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               </>
             )}
 
+            {section === "hifz" && school?.id && <HifzCatchupPanel
+              key={`${school.id}:${branchId}:${classId}:${recordDate}`}
+              schoolId={school.id} branchId={branchId} classId={classId}
+              date={recordDate} students={workspace.students} revision={recordsReload + onlineRevision}
+              disabled={!canManageSelectedClass || saving || dirty || hasUnresolvedOfflineDrafts}
+              onSelect={(item, range) => {
+                if (!canManageSelectedClass || saving || dirty || hasUnresolvedOfflineDrafts) return;
+                skipRestoreRef.current = true;
+                setSelectedStudentId(item.studentId);
+                setDraft({...newDraft(recordDate, currentTeacherId ?? ""), surahNumber:item.surahNumber,
+                  ayahStart:range.start, ayahEnd:range.end, notes:"استدراك الحفظ — الحصة الأصلية: "+item.date});
+                setCurrentDraftId(`individual:${crypto.randomUUID()}`);
+                setDirty(true);
+                setSaveSuccess(null);
+              }}
+            />}
             {!showGroupEntry && section !== "group" && <div className="space-y-4">
             {individualSection && canManageSelectedClass && workspace.teachers.length > 0 && (
               <Card className="border border-gray-100 p-4 shadow-sm">
