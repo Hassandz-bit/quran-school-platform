@@ -140,6 +140,6 @@ begin
  update excellence_private.paper_followup_sheets set result=out_data where id=p.id;
  delete from academic_private.paper_import_context where backend_pid=pg_backend_pid() and transaction_id=txid_current() and actor_id=auth.uid();
  return out_data;
-end;$;
+end;$$;
 revoke all on function public.commit_paper_followup_with_catchup(uuid,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.commit_paper_followup_with_catchup(uuid,uuid,text,jsonb) to authenticated;
