@@ -35,7 +35,7 @@ export default function SmartPaperRegistration() {
  const [finishedPages,setFinishedPages]=useState<Record<number,string>>({});
  const [existingPages,setExistingPages]=useState<Record<number,string>>({});
  const [sourceName,setSourceName]=useState("");
- const scanErrorText=locale==="ar"?"تعذر قراءة صفحات الملف أو تجاوز حدود المعالجة. استخدم PDF واضحًا وغير مشفر (30 صفحة كحد أقصى).":"Unable to read this PDF or processing limits exceeded. Use a clear unencrypted PDF (up to 30 pages).";
+ const scanErrorText=locale==="ar"?"تعذّرت قراءة الملف. استخدم صورة JPG أو PNG حتى 24 ميغابكسل أو ملف PDF غير مشفر حتى 30 صفحة.":"Use a JPG or PNG photo up to 24 MP or an unencrypted PDF up to 30 pages.";
  const [url, setUrl] = useState("");
  const [error, setError] = useState(false);
  const [registeredId, setRegisteredId] = useState<string | null>(null);
@@ -103,9 +103,14 @@ export default function SmartPaperRegistration() {
   setScanLoading(true);
   let batch:OpenPaperBatch|null=null;
   try{
-   if(!(await isSmartPaperPdf(next)))throw new Error("invalid_pdf");
-   const {openPaperBatch}=await import("@/lib/paper-local-scan");
-   batch=await openPaperBatch(next);
+   if(next.type==="image/jpeg"||next.type==="image/png"){
+    const {openRegistrationPhoto}=await import("@/lib/registration-photo");
+    batch=await openRegistrationPhoto(next);
+   }else{
+    if(!(await isSmartPaperPdf(next)))throw new Error("invalid_pdf");
+    const {openPaperBatch}=await import("@/lib/paper-local-scan");
+    batch=await openPaperBatch(next);
+   }
    const first=await batch.render(1);
    if(token!==request.current){await batch.close();return;}
    batchRef.current=batch;
@@ -247,7 +252,7 @@ export default function SmartPaperRegistration() {
    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
    <section className="rounded-xl border bg-white p-4 space-y-3">
     <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
-    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={saving || scanLoading || (!registeredId&&singleStudentConfirmed) || Boolean(registeredId&&archiveStatus!=="archived") || inviteStatus==="sending"} type="file" accept=".pdf,application/pdf" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={saving || scanLoading || (!registeredId&&singleStudentConfirmed) || Boolean(registeredId&&archiveStatus!=="archived") || inviteStatus==="sending"} type="file" accept=".pdf,application/pdf,image/jpeg,image/png" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
     <p className="text-xs text-slate-600">{copy.local}</p>
     {scanLoading && <p role="status" className="text-sm text-slate-700">{locale==="ar"?"جارٍ تجهيز الصفحة على جهازك...":"Preparing page locally..."}</p>}
     {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}

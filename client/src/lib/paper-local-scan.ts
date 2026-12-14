@@ -7,7 +7,7 @@ export const MAX_PAPER_EDGE=2600;
 export const MAX_PAPER_POINTS=1800;
 export type PaperRegion={x:number;y:number;width:number;height:number};
 export type PaperField="firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob";
-export type PaperCandidate={field:PaperField; text:string; confidence:number|null; region:PaperRegion};
+export type PaperCandidate={unavailable?:boolean;field:PaperField; text:string; confidence:number|null; region:PaperRegion};
 export type ScannedPaperPage={page:number;total:number;digest:string;image:Blob;pdf:File;width:number;height:number;blank?:boolean};
 export type OpenPaperBatch={total:number;digestForPage:(page:number)=>Promise<string>;render:(page:number,turns?:number)=>Promise<ScannedPaperPage>;close:()=>Promise<void>};
 const assetRoot="/paper-ocr-assets";
@@ -81,7 +81,7 @@ export function estimatePaperSkew(mask:Uint8Array,width:number,height:number):nu
  if(Math.abs(angle)<.75||Math.abs(angle)>=7||best<zero*1.12)return 0;
  return angle;
 }
-async function prepareOcrCrop(blob:Blob):Promise<Blob>{
+export async function prepareOcrCrop(blob:Blob):Promise<Blob>{
  const bitmap=await createImageBitmap(blob);
  let small:HTMLCanvasElement|undefined,rotated:HTMLCanvasElement|undefined;
  try{
@@ -208,7 +208,7 @@ export function reviewedCandidateValue(field:PaperField,text:string):string{
  // Do not silently fix email or names. Dates are accepted only in unambiguous
  // ISO or day/month/year form and with a valid calendar date.
  if(field==="guardianEmail")return /^[\x21-\x7e]+@[\x21-\x7e]+\.[\x21-\x7e]+$/.test(raw)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)?raw:"";
- if(field==="guardianPhone")return /^[+\d ()-]{5,30}$/.test(value)?value:"";
+ if(field==="guardianPhone")return /^\+?[\d ()-]{5,30}$/.test(value)&&value.replace(/\D/g,"").length>=5?value:"";
  if(field==="birthDate"){
   const m=value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
   const iso=m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):value;
