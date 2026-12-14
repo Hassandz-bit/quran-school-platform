@@ -1,5 +1,5 @@
 import { readLevel } from "./followup-digits.ts";
-export type PaperSheet={id:string;classId:string;className:string;teacherName:string;date:string;program?:Record<string,{surah:number;start:number;end:number}>;roster:{id:string;name:string}[];page:number;total:number;committed:boolean;result?:{attendance:number;quran:number;conduct:number}};
+export type PaperSheet={id:string;classId:string;className:string;teacherName:string;date:string;program?:Record<string,{surah:number;start:number;end:number}>;roster:{id:string;name:string}[];page:number;total:number;committed:boolean;result?:{attendance:number;quran:number;conduct:number;scans?:{page:number;digest:string;fingerprint:string}[]}};
 export const PAGE_W=1600,PAGE_H=1130,ROW_Y=325,ROW_STEP=87;
 export const MARKERS=[[25,25],[1575,25],[25,1105],[1575,1105]] as const;
 export const groups=[
@@ -35,7 +35,7 @@ export function chooseMark(values:readonly number[],options:readonly string[]):s
  return options[selected[0].i]??"";
 }
 type Point={x:number;y:number};
-type Pixels={width:number;height:number;data:Uint8ClampedArray};
+export type Pixels={width:number;height:number;data:Uint8ClampedArray};
 function darkness(p:Pixels,x:number,y:number){const i=(Math.round(y)*p.width+Math.round(x))*4;return (p.data[i]+p.data[i+1]+p.data[i+2])/3<125;}
 function findCorner(p:Pixels,right:boolean,bottom:boolean):Point{
  const w=Math.round(p.width*.15),h=Math.round(p.height*.15),ox=right?p.width-w:0,oy=bottom?p.height-h:0;
@@ -53,15 +53,24 @@ function findCorner(p:Pixels,right:boolean,bottom:boolean):Point{
  }
  if(!best)throw Error("alignment");return best;
 }
-function alignFollowup(p:Pixels){
+export function alignFollowup(p:Pixels){
  if(p.width<800||p.height<550||p.width/p.height<1.1||p.width/p.height>1.8)throw Error("orientation");
  const [tl,tr,bl,br]=[findCorner(p,false,false),findCorner(p,true,false),findCorner(p,false,true),findCorner(p,true,true)];
  if(tr.x-tl.x<p.width*.65||br.x-bl.x<p.width*.65||bl.y-tl.y<p.height*.65||br.y-tr.y<p.height*.65)throw Error("alignment");
- const map=(x:number,y:number)=>{const u=(x-25)/1550,v=(y-25)/1080;return {x:(1-v)*((1-u)*tl.x+u*tr.x)+v*((1-u)*bl.x+u*br.x),y:(1-v)*((1-u)*tl.y+u*tr.y)+v*((1-u)*bl.y+u*br.y)};};
+ // Project a flat sheet through the four corner fiducials, including keystone.
+ const ax=tr.x-br.x,ay=tr.y-br.y,bx=bl.x-br.x,by=bl.y-br.y;
+ const cx=tl.x-tr.x+br.x-bl.x,cy=tl.y-tr.y+br.y-bl.y,det=ax*by-bx*ay;
+ if(Math.abs(det)<.2*p.width*p.height)throw Error("alignment");
+ const g=(cx*by-bx*cy)/det,h=(ax*cy-cx*ay)/det;
+ const map=(x:number,y:number)=>{
+  const u=(x-25)/1550,v=(y-25)/1080,d=1+g*u+h*v;
+  return {x:(tl.x*(1-u-v)+tr.x*(1+g)*u+bl.x*(1+h)*v)/d,
+          y:(tl.y*(1-u-v)+tr.y*(1+g)*u+bl.y*(1+h)*v)/d};
+ };
  const sample=(x:number,y:number,r:number)=>{let count=0,ink=0;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(dx*dx+dy*dy>r*r)continue;const a=map(x+dx,y+dy);if(a.x<0||a.x>=p.width-1||a.y<0||a.y>=p.height-1)throw Error("alignment");count++;if(darkness(p,a.x,a.y))ink++;}return ink/count;};
  return {map,sample};
 }
-function decodeSheetId(sample:ReturnType<typeof alignFollowup>["sample"]):string{
+export function decodeSheetId(sample:ReturnType<typeof alignFollowup>["sample"]):string{
  let hex="";
  for(let i=0;i<128;i+=4){let digit=0;for(let j=0;j<4;j++){const q=bitPoint(i+j),v=sample(q.x,q.y,2);if(v>.15&&v<.7)throw Error("identity");digit=(digit<<1)|(v>=.7?1:0);}hex+=digit.toString(16);}
  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
@@ -113,7 +122,7 @@ export function matchFollowupPixels(p:Pixels,sheets:readonly PaperSheet[]){
  const sheet=matches[0];
  return {sheet,readings:readAlignedFollowup(p,aligned,sheet)};
 }
-async function withFollowupPixels<T>(image:Blob,turns:number,read:(pixels:ImageData)=>T):Promise<T>{
+export async function withFollowupPixels<T>(image:Blob,turns:number,read:(pixels:ImageData)=>T):Promise<T>{
  const bmp=await createImageBitmap(image);const canvas=document.createElement("canvas");
  try{
  if(bmp.width*bmp.height>40_000_000)throw Error("image_too_large");

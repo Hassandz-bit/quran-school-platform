@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { getSupabaseClient } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,38 @@ export default function HifzCatchupPanel({schoolId,branchId,classId,date,student
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [failure,setFailure]=useState("");
+  useEffect(()=>{
+    let live=true,checking=false,last:string|null|undefined;
+    const check=async()=>{
+      if(!live||checking||document.hidden)return;
+      checking=true;
+      try{
+        const {data,error}=await getSupabaseClient().rpc("get_hifz_paper_revision",{
+          target_school_id:schoolId,target_branch_id:branchId,target_class_id:classId,target_date:date
+        });
+        if(!live||error)return;
+        if(last!==undefined&&last!==data)setRetry(v=>v+1);
+        last=data;
+      }catch{/* Network recovery is retried on focus and on the next tick. */}
+      finally{checking=false;}
+    };
+    const timer=window.setInterval(check,30000);
+    window.addEventListener("focus",check);
+    document.addEventListener("visibilitychange",check);
+    let channel:BroadcastChannel|undefined;
+    try{
+      channel=new BroadcastChannel("qos-hifz");
+      channel.onmessage=({data})=>{
+        if(data?.schoolId===schoolId&&data.classId===classId&&data.date<=date)setRetry(v=>v+1);
+      };
+    }catch{/* Polling remains available. */}
+    void check();
+    return ()=>{
+      live=false;channel?.close();window.clearInterval(timer);
+      window.removeEventListener("focus",check);
+      document.removeEventListener("visibilitychange",check);
+    };
+  },[schoolId,branchId,classId,date]);
   useEffect(()=>{
     let active=true;
     setAbsences([]);setTargets([]);setRecords([]);
@@ -100,7 +133,7 @@ export default function HifzCatchupPanel({schoolId,branchId,classId,date,student
             <p>{i.date} · سورة {getSurahByNumber(i.surahNumber).name}</p>
             <p className="text-xs text-muted-foreground">{"attendanceSessionId" in i?"تكليف مرتبط بالغياب":"حفظ غير منجز"}</p>
             {i.remaining.map(r=><Button key={r.start+":"+r.end} type="button" variant="outline"
-              disabled={disabled||busy||absences.some(a=>a.studentId===s.id&&a.date===date)}
+              disabled={disabled||busy||i.date>=date||absences.some(a=>a.studentId===s.id&&a.date===date)}
               onClick={()=>onSelect(i,r)}>استدراك الآيات {r.start}–{r.end}</Button>)}
           </div>)}
         </div>)}
