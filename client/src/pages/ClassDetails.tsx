@@ -1,3 +1,4 @@
+import { ClassModeSettings } from "@/components/ClassStudyModes";
 import { useInternalBack } from "@/hooks/useNavigationHistory";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -193,7 +194,7 @@ export default function ClassDetails() {
   const activeStudents = students.filter(student => student.status === "active").length;
   const activeAssignments = assignments.filter(assignment => assignment.status === "active").length;
   const attendanceParams = new URLSearchParams({ branchId: classItem.branch_id, classId: classItem.id });
-  const memorizationParams = new URLSearchParams({ branchId: classItem.branch_id, classId: classItem.id, mode: "group" });
+  const memorizationParams = new URLSearchParams({ branchId: classItem.branch_id, classId: classItem.id, mode: classItem.study_modes?.new_hifz??"group" });
 
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6" dir={direction}>
@@ -231,6 +232,7 @@ export default function ClassDetails() {
         </CardContent>
       </Card>
 
+      {school?.id&&<ClassModeSettings key={school.id+classItem.id} schoolId={school.id} item={classItem} ar={locale==="ar"} onSaved={()=>void load()}/>}
       <section className="grid gap-4 lg:grid-cols-2">
         <Card className="border-[#E5EDE7] bg-white shadow-sm">
           <CardHeader className="px-5 pb-0 md:px-6">
@@ -314,8 +316,8 @@ export default function ClassDetails() {
             onClick={() => setLocation(`/attendance?${attendanceParams.toString()}`)}
           />
           <QuickActionCard
-            label={t.memorization}
-            description={t.memorizationDescription}
+            label={classItem.study_modes?(locale==="ar"?"الحفظ والمراجعة":"Memorization and revision"):t.memorization}
+            description={classItem.study_modes?(locale==="ar"?"افتح الأنشطة بالطريقة المحددة للحلقة.":"Open activities with the class settings."):t.memorizationDescription}
             icon={BookOpenCheck}
             tone="green"
             onClick={() => setLocation(`/memorization?${memorizationParams.toString()}`)}
