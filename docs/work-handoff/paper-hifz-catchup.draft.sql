@@ -45,7 +45,7 @@ declare p excellence_private.paper_followup_sheets%rowtype; x jsonb; j jsonb; si
  source_id uuid; source_kind text; source_day date; coverage_from date; source_created timestamptz;
  source_start integer; source_end integer; source_surah integer; surah integer; first_ayah integer; last_ayah integer;
  grade integer; errors integer; mark text; v_result text; note text; tag text; target_notes text;
- source_session uuid; n integer:=0; result jsonb; attempts jsonb;
+ source_session uuid; n integer:=0; out_data jsonb; attempts jsonb;
 begin
  select * into p from excellence_private.paper_followup_sheets where school_id=target_school_id and id=target_sheet_id for update;
  if not found or auth.uid() is null or not coalesce(excellence_private.can_manage_paper_followup(p.school_id,p.branch_id,p.class_id),false)
@@ -135,11 +135,11 @@ begin
  end loop;
  -- Original writer validates attendance, ordinary Quran rows, roster and replay;
  -- any rejection rolls back catch-up inserts and the private audit context too.
- result:=academic_private.commit_paper_followup_sheet(target_school_id,target_sheet_id,target_digest,target_rows);
- result:=result||jsonb_build_object('catchup',n,'quran',coalesce((result->>'quran')::integer,0)+n);
- update excellence_private.paper_followup_sheets set result=commit_paper_followup_with_catchup.result where id=p.id;
+ out_data:=academic_private.commit_paper_followup_sheet(target_school_id,target_sheet_id,target_digest,target_rows);
+ out_data:=out_data||jsonb_build_object('catchup',n,'quran',coalesce((out_data->>'quran')::integer,0)+n);
+ update excellence_private.paper_followup_sheets set result=out_data where id=p.id;
  delete from academic_private.paper_import_context where backend_pid=pg_backend_pid() and transaction_id=txid_current() and actor_id=auth.uid();
- return result;
-end;$$;
+ return out_data;
+end;$;
 revoke all on function public.commit_paper_followup_with_catchup(uuid,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.commit_paper_followup_with_catchup(uuid,uuid,text,jsonb) to authenticated;
