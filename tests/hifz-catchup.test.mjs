@@ -48,3 +48,11 @@ test("an unmatched record reference cannot suppress an independently failed atte
  const items=deriveHifzCatchup([row("retry","2026-12-02",1,5,"not_memorized",{notes:writeCatchupReference("",ref)})],"2026-12-02");
  assert.equal(items.length,1);
 });
+
+test("target retry is not a new failed lesson only when its target is verified",()=>{
+ const id="b1234567-1234-1234-1234-123456789abc";
+ const ref={kind:"target",id,date:"2026-12-03",surahNumber:54,start:1,end:10};
+ const records=[row("retry","2026-12-04",1,5,"not_memorized",{notes:writeCatchupReference("",ref)})];
+ assert.equal(deriveHifzCatchup(records,"2026-12-04").length,1);
+ assert.equal(deriveHifzCatchup(records,"2026-12-04",[target({id})]).length,0);
+});

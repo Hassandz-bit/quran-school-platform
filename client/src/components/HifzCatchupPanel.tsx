@@ -32,13 +32,16 @@ export default function HifzCatchupPanel({schoolId,branchId,classId,date,student
   useEffect(() => {
     let active = true;
     setItems([]); setRecords([]); setStatus("loading");
+    setTargets([]);
     const load = async () => {
       const found: CatchupItem[] = [];
       const loaded:HifzRecord[]=[];
+      // Target lookup is optional for regular failed-hifz records. Never suppress a failure if it cannot be verified.
+      const knownTargets=await fetchCatchupTargets(schoolId,branchId,classId,date).catch(()=>[]);
       for (let offset=0; offset<students.length; offset+=4) {
         if (!active) return;
         const batch = await Promise.all(students.slice(offset,offset+4).map(s=>fetchAllStudentMemorizationRecords(schoolId,branchId,classId,s.id)));
-        for (const records of batch) {loaded.push(...records);found.push(...deriveHifzCatchup(records,date));}
+        for (const records of batch) {loaded.push(...records);found.push(...deriveHifzCatchup(records,date,knownTargets));}
       }
       if (active) {setItems(found);setRecords(loaded);setStatus("ready");}
     };

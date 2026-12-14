@@ -913,6 +913,7 @@ function validateDraft(input: SaveMemorizationInput): void {
     !MEMORIZATION_SESSION_RESULTS.includes(draft.recitationResult) ||
     draft.errorsCount < 0 ||
     draft.errorsCount > 100 ||
+    draft.notes.trim().length > 1000 ||
     writeCatchupReference(draft.notes,draft.catchupSource).length > 1000 ||
     (draft.catchupSource !== undefined && !validCatchupAttempt(draft.catchupSource,draft)) ||
     draft.nextAssignment.trim().length > 1000

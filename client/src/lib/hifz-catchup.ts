@@ -46,7 +46,7 @@ export function subtractVerseRange(ranges: readonly VerseRange[], covered: Verse
     return result;
   });
 }
-export function deriveHifzCatchup(records: readonly HifzRecord[], asOf: string): CatchupItem[] {
+export function deriveHifzCatchup(records: readonly HifzRecord[], asOf: string, verifiedTargets: readonly HifzAssignedTarget[] = []): CatchupItem[] {
   const ordered = [...new Map(records.filter(r => r.sessionType === "new_hifz" && r.recordDate <= asOf &&
     Number.isInteger(r.surahNumber) && r.surahNumber >= 1 && r.surahNumber <= 114 &&
     Number.isInteger(r.ayahStart) && Number.isInteger(r.ayahEnd) && r.ayahStart >= 1 && r.ayahEnd >= r.ayahStart).map(r => [r.id,r])).values()]
@@ -61,7 +61,10 @@ export function deriveHifzCatchup(records: readonly HifzRecord[], asOf: string):
         i.original.start<=ref.start && i.original.end>=ref.end)) continue;
       // Target attempts are reviewed separately against their documented assignments.
       // Never treat a reference to an unknown target as proof of a missed class.
-      if(ref?.kind==="target" && validCatchupAttempt(ref,r)) continue;
+      if(ref?.kind==="target" && validCatchupAttempt(ref,r) && verifiedTargets.some(t=>
+        t.id.toLowerCase()===ref.id && t.studentId===r.studentId && t.dueOn===ref.date &&
+        t.kind==="new_memorization" && t.surahNumber===ref.surahNumber &&
+        t.ayahStart<=ref.start && t.ayahEnd>=ref.end)) continue;
       items.push({sourceId:r.id, studentId:r.studentId,date:r.recordDate,surahNumber:r.surahNumber,original:range,remaining:[range]});
     } else if (r.recitationResult === "memorized" && r.rating >= 2 && r.rating <= 5) {
       for (const item of items) {
