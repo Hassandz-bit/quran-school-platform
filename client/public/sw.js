@@ -1,17 +1,22 @@
-const SHELL_CACHE = "quranos-shell-v3";
-const RUNTIME_CACHE = "quranos-runtime-v3";
+const SHELL_CACHE = "quranos-shell-v5";
+const RUNTIME_CACHE = "quranos-runtime-v5";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
-  "/apple-touch-icon.png",
-  "/pwa-icon-192.svg",
-  "/pwa-icon.svg",
+  "/apple-touch-icon.png?v=3d-1",
+  "/pwa-icon-192.svg", // Parent portal fallback and already-open clients.
+  "/pwa-icon-192.svg?v=3d-1",
+  "/pwa-icon.svg?v=3d-1",
+  "/pwa-icon-maskable.svg?v=3d-1",
 ];
 
 async function precacheAppShell() {
   const cache = await caches.open(SHELL_CACHE);
-  await cache.addAll(APP_SHELL);
+  // Refresh the HTML and manifest even when an earlier release is in the HTTP cache.
+  await cache.addAll(APP_SHELL.map(path =>
+    new Request(new URL(path, self.registration.scope), { cache: "reload" })
+  ));
 
   // Vite emits the complete production asset graph, including lazy-loaded
   // route chunks. Cache only executable app assets; large public files remain
@@ -47,7 +52,7 @@ self.addEventListener("activate", event => {
       .then(keys =>
         Promise.all(
           keys
-            .filter(key => key !== SHELL_CACHE && key !== RUNTIME_CACHE)
+            .filter(key => /^quranos-(shell|runtime)-v\d+$/.test(key) && key !== SHELL_CACHE && key !== RUNTIME_CACHE)
             .map(key => caches.delete(key))
         )
       )
@@ -137,7 +142,7 @@ self.addEventListener("push", event => {
       silent: payload.silent === true,
       dir: "rtl",
       lang: "ar",
-      icon: "/pwa-icon-192.svg",
+      icon: "/pwa-icon-192.svg?v=3d-1",
       ...(tag ? { tag } : {}),
       data: { url },
     })

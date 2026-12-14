@@ -229,7 +229,7 @@ const Login: React.FC = () => {
         <div className="rounded-2xl bg-white p-8 shadow-2xl">
           <div className="mb-8 text-center">
             <img
-              src="/pwa-icon-192.svg"
+              src="/pwa-icon-192.svg?v=3d-1"
               alt="QuranOS"
               className="mx-auto mb-4 size-24 rounded-[1.4rem] object-cover shadow-lg ring-1 ring-black/5"
             />

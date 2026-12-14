@@ -77,5 +77,5 @@ export async function saveStaffWebPushSound(context:StaffPushContext,expectedUse
 export async function testStaffWebPush(sound:boolean){
  if(!supported()||Notification.permission!=="granted")throw Error("push_permission_required");
  const reg=await readyRegistration();
- await reg.showNotification("QuranOS",{body:"Notification test",icon:"/pwa-icon-192.svg",tag:"quranos-staff-test",silent:!sound,data:{url:"/notifications"}});
+ await reg.showNotification("QuranOS",{body:"Notification test",icon:"/pwa-icon-192.svg?v=3d-1",tag:"quranos-staff-test",silent:!sound,data:{url:"/notifications"}});
 }
