@@ -168,7 +168,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
           </button>
           <button type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-label="فتح قائمة بوابة ولي الأمر" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white md:hidden"><Menu size={22} /></button>
           <button type="button" onClick={() => navigate("/parent")} className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5 text-start md:flex-row md:items-center md:gap-3">
-            {schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light className="w-full gap-1.5 md:w-auto md:max-w-[36vw]" /> : <img src="/pwa-icon-192.svg" alt="" className="size-6 shrink-0 rounded-lg bg-white object-cover md:size-9" />}
+            {schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light className="w-full gap-1.5 md:w-auto md:max-w-[36vw]" /> : <img src="/quranos-emblem.svg?v=3d-2" alt="" className="size-8 shrink-0 object-contain md:size-10" />}
             <span className="min-w-0 max-w-full flex-1"><PortalHeading portal={t("parent.title")} windowLabel={currentWindowLabel} light/><span className="hidden truncate text-[10px] text-white/70 md:block">{profile?.full_name?.trim() || user?.email || t("shell.account")}</span></span>
           </button>
         </div>
@@ -196,7 +196,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
         <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق قائمة بوابة ولي الأمر" className="absolute inset-0 w-full bg-[#10261D]/50" />
         <aside role="dialog" aria-modal="true" aria-label="قائمة بوابة ولي الأمر" className={`absolute inset-y-0 flex w-[min(20rem,86vw)] flex-col bg-[#0B4738] p-4 shadow-2xl ${direction === "rtl" ? "right-0" : "left-0"}`}>
           <div className="mb-3 flex items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-3 text-sm font-extrabold text-white">{schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light /> : <><img src="/pwa-icon-192.svg" alt="" className="size-10 rounded-xl" />{t("parent.title")}</>}</span>
+            <span className="flex min-w-0 items-center gap-3 text-sm font-extrabold text-white">{schoolName ? <SchoolIdentity name={schoolName} logoUrl={schoolLogoUrl} size="sm" light /> : <><img src="/quranos-emblem.svg?v=3d-2" alt="" className="size-10 shrink-0 object-contain" />{t("parent.title")}</>}</span>
             <button type="button" onClick={() => setDrawerOpen(false)} aria-label="إغلاق القائمة" className="grid size-10 shrink-0 place-items-center rounded-xl text-white hover:bg-white/10"><X size={20} /></button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{navigation(false)}</div>

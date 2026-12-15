@@ -18,7 +18,7 @@ test("routes the application root through post-login session resolution", () => 
 test("does not show the login form to an already authenticated session", () => {
   assert.match(
     app,
-    /<Route path="\/login">[\s\S]*?<LoginRoute>[\s\S]*?<Login \/>[\s\S]*?<\/LoginRoute>/
+    /<Route path="\/login">\s*<LoginRoute>\s*<Login>\s*<a href="\/school-registration"[^>]*>[^<]*<\/a>\s*<\/Login>\s*<\/LoginRoute>\s*<\/Route>/
   );
   assert.match(loginRoute, /const \{ session, loading \} = useAuth\(\)/);
   assert.match(loginRoute, /if \(loading\)[\s\S]*?role="status"/);

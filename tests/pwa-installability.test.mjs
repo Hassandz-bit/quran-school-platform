@@ -14,7 +14,7 @@ test("PWA manifest exposes the QuranOS install contract", async () => {
   assert.equal(manifest.lang, "ar");
   assert.equal(manifest.dir, "rtl");
   assert.equal(manifest.prefer_related_applications, false);
-  assert.equal(manifest.name, "QuranOS — منظومة إدارة المدارس القرآنية");
+  assert.equal(manifest.name, "QuranOS — منصة المدارس القرآنية");
   assert.equal(manifest.short_name, "QuranOS");
   assert.equal(manifest.theme_color, "#0F5132");
   assert.equal(manifest.background_color, "#F7F5EF");
@@ -22,19 +22,19 @@ test("PWA manifest exposes the QuranOS install contract", async () => {
   const sizes = new Set(manifest.icons.map(icon => icon.sizes));
   assert.ok(sizes.has("192x192"));
   assert.ok(sizes.has("512x512"));
-  assert.ok(manifest.icons.some(icon => icon.src === "/pwa-icon-192.svg?v=3d-1"));
-  assert.ok(manifest.icons.some(icon => icon.src === "/pwa-icon.svg?v=3d-1"));
-  assert.ok(manifest.icons.some(icon => icon.src === "/pwa-icon-maskable.svg?v=3d-1" && icon.purpose === "maskable"));
+  assert.ok(manifest.icons.some(icon => icon.src === "/pwa-icon-192.svg?v=3d-2"));
+  assert.ok(manifest.icons.some(icon => icon.src === "/pwa-icon.svg?v=3d-2"));
+  assert.ok(manifest.icons.some(icon => icon.src === "/pwa-icon-maskable.svg?v=3d-2" && icon.purpose === "maskable"));
   assert.ok(manifest.icons.every(icon => icon.type === "image/svg+xml"));
 });
 
 test("HTML advertises QuranOS identity, manifest, favicon, and Apple icon", async () => {
   const html = await read("client/index.html");
 
-  assert.match(html, /<title>QuranOS — منظومة إدارة المدارس القرآنية<\/title>/);
+  assert.match(html, /<title>QuranOS — منصة المدارس القرآنية<\/title>/);
   assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
-  assert.match(html, /rel="icon" href="\/pwa-icon\.svg\?v=3d-1" type="image\/svg\+xml"/);
-  assert.match(html, /rel="apple-touch-icon" href="\/apple-touch-icon\.png\?v=3d-1" sizes="180x180"/);
+  assert.match(html, /rel="icon" href="\/pwa-icon\.svg\?v=3d-2" type="image\/svg\+xml"/);
+  assert.match(html, /rel="apple-touch-icon" href="\/apple-touch-icon\.png\?v=3d-2" sizes="180x180"/);
   assert.match(html, /name="theme-color" content="#0F5132"/);
   assert.match(html, /name="mobile-web-app-capable" content="yes"/);
   assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/);
@@ -43,11 +43,11 @@ test("HTML advertises QuranOS identity, manifest, favicon, and Apple icon", asyn
 test("service worker refreshes the branded shell and notification icon", async () => {
   const worker = await read("client/public/sw.js");
 
-  assert.match(worker, /quranos-shell-v5/);
-  assert.match(worker, /quranos-runtime-v5/);
-  assert.match(worker, /icon: "\/pwa-icon-192\.svg\?v=3d-1"/);
-  assert.match(worker, /"\/pwa-icon-192\.svg\?v=3d-1"/);
-  assert.match(worker, /"\/pwa-icon\.svg\?v=3d-1"/);
+  assert.match(worker, /quranos-shell-v6/);
+  assert.match(worker, /quranos-runtime-v6/);
+  assert.match(worker, /icon: "\/pwa-icon-192\.svg\?v=3d-2"/);
+  assert.match(worker, /"\/pwa-icon-192\.svg\?v=3d-2"/);
+  assert.match(worker, /"\/pwa-icon\.svg\?v=3d-2"/);
 });
 
 test("service worker and real install prompt are wired from the app", async () => {

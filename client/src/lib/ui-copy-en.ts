@@ -1383,6 +1383,8 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور.": "Could not sign in. Check your email and password.",
   "تعذر تسجيل الدخول حاليًا. حاول مرة أخرى لاحقًا.": "Could not sign in right now. Try again later.",
   "منظومة إدارة المدارس القرآنية": "Quran School Management System",
+  "أصالة الرسالة... وحداثة الوسيلة": "A timeless message, modern tools",
+  "منصة المدارس القرآنية": "Quran Schools Platform",
   "تنظيم • تعليم • متابعة • إتقان": "Organize • Teach • Follow up • Excel",
   "كلمة المرور": "Password",
   "نسيت كلمة المرور؟": "Forgot password?",
