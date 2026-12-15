@@ -5,7 +5,7 @@ export const DEFAULT_LOCALE: AppLocale = "ar";
 export const LOCALE_STORAGE_KEY = "quranos-locale";
 
 const AR_MESSAGES = {
-  "brand.school": "منظومة إدارة المدارس القرآنية",
+  "brand.school": "منصة المدارس القرآنية",
   "group.school": "المدرسة",
   "group.learning": "التعليم",
   "group.management": "الإدارة",
@@ -189,7 +189,7 @@ const AR_MESSAGES = {
 export type TranslationKey = keyof typeof AR_MESSAGES;
 
 const EN_MESSAGES: Record<TranslationKey, string> = {
-  "brand.school": "Quran School Management System",
+  "brand.school": "Quran Schools Platform",
   "group.school": "School",
   "group.learning": "Learning",
   "group.management": "Management",

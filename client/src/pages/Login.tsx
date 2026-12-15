@@ -13,7 +13,7 @@ import { useLocation } from "wouter";
 import { isNativeAndroid } from "@/lib/native-app";
 import {parseLoginPortal} from "@/lib/portal-entry";
 
-const Login: React.FC = () => {
+const Login: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [selectedPortal, setSelectedPortal] = useState<"admin" | "teacher" | "guardian">(()=>parseLoginPortal(new URLSearchParams(window.location.search).get("portal"))??"teacher");
@@ -108,8 +108,8 @@ const Login: React.FC = () => {
 
   const content = {
     ar: {
-      descriptor: "منظومة إدارة المدارس القرآنية",
-      tagline: "تنظيم • تعليم • متابعة • إتقان",
+      descriptor: "منصة المدارس القرآنية",
+      tagline: "أصالة الرسالة... وحداثة الوسيلة",
       portalLabel: "اختر نوع الدخول أولًا",
       adminPortal: "الإدارة",
       teacherPortal: "المعلم",
@@ -129,8 +129,8 @@ const Login: React.FC = () => {
       apkHint: "نسخة تجريبية. إذا ثبّت APK سابقًا فقد يلزم حذفه قبل تثبيت هذه النسخة بسبب اختلاف التوقيع؛ زامن بياناتك المحلية أولًا. إشعارات Android الأصلية قيد التفعيل، ويمكن استخدام PWA حاليًا.",
     },
     en: {
-      descriptor: "Quran School Management System",
-      tagline: "Organize • Teach • Follow up • Excel",
+      descriptor: "Quran Schools Platform",
+      tagline: "A timeless message, modern tools",
       portalLabel: "Choose your portal first",
       adminPortal: "Administration",
       teacherPortal: "Teacher",
@@ -155,7 +155,7 @@ const Login: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden"
+      className="min-h-screen flex items-center justify-center px-4 pb-4 pt-16 relative overflow-hidden lg:py-6"
       dir={direction}
       style={{ backgroundColor: "#0F5132" }}
     >
@@ -200,7 +200,7 @@ const Login: React.FC = () => {
         </svg>
       </div>
 
-      <div className="absolute top-6 start-6 z-10 flex gap-2">
+      <div className="absolute top-3 start-4 z-10 lg:top-6 lg:start-6 flex gap-2">
         <button
           type="button"
           onClick={() => setLocale("ar")}
@@ -226,21 +226,20 @@ const Login: React.FC = () => {
       </div>
 
       <div className="relative z-20 w-full max-w-md">
-        <div className="rounded-2xl bg-white p-8 shadow-2xl">
-          <div className="mb-8 text-center">
-            <img
-              src="/pwa-icon-192.svg?v=3d-1"
-              alt="QuranOS"
-              className="mx-auto mb-4 size-24 rounded-[1.4rem] object-cover shadow-lg ring-1 ring-black/5"
-            />
-            <h1
-              className="mb-1 text-3xl font-extrabold tracking-tight text-[#0F5132] font-heading"
-              dir="ltr"
-            >
-              Quran<span className="text-[#DAAF37]">OS</span>
+        <div className="rounded-2xl bg-white px-5 pb-6 pt-3 shadow-2xl sm:px-8 sm:pb-8">
+          <div className="mb-4 text-center">
+            <h1>
+              <img
+                src="/pwa-icon.svg?v=3d-2"
+                alt={`QuranOS — ${t.descriptor} — ${t.tagline}`}
+                width="512"
+                height="512"
+                className="mx-auto h-auto w-[clamp(14rem,32svh,18rem)] max-w-full object-contain"
+              />
             </h1>
-            <p className="text-sm font-bold text-[#294C3B]">{t.descriptor}</p>
-            <p className="mt-2 text-xs font-semibold text-[#B28820]">{t.tagline}</p>
+            {language === "en" && (
+              <p className="text-sm font-semibold text-[#174632]">{t.descriptor}</p>
+            )}
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
@@ -354,6 +353,8 @@ const Login: React.FC = () => {
               )}
             </Button>
           </form>
+
+          {children}
 
           {!isNativeAndroid() && <div className="mt-5 space-y-3 border-t border-gray-100 pt-5 text-center">
             <h2 className="text-sm font-bold text-[#0F5132]">{t.installOptions}</h2>

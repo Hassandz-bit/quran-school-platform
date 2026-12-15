@@ -1,14 +1,15 @@
-const SHELL_CACHE = "quranos-shell-v5";
-const RUNTIME_CACHE = "quranos-runtime-v5";
+const SHELL_CACHE = "quranos-shell-v6";
+const RUNTIME_CACHE = "quranos-runtime-v6";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
-  "/apple-touch-icon.png?v=3d-1",
-  "/pwa-icon-192.svg", // Parent portal fallback and already-open clients.
-  "/pwa-icon-192.svg?v=3d-1",
-  "/pwa-icon.svg?v=3d-1",
-  "/pwa-icon-maskable.svg?v=3d-1",
+  "/apple-touch-icon.png?v=3d-2",
+  "/quranos-emblem.svg?v=3d-2",
+  "/pwa-icon-192.svg", // Already-open clients.
+  "/pwa-icon-192.svg?v=3d-2",
+  "/pwa-icon.svg?v=3d-2",
+  "/pwa-icon-maskable.svg?v=3d-2",
 ];
 
 async function precacheAppShell() {
@@ -142,7 +143,7 @@ self.addEventListener("push", event => {
       silent: payload.silent === true,
       dir: "rtl",
       lang: "ar",
-      icon: "/pwa-icon-192.svg?v=3d-1",
+      icon: "/pwa-icon-192.svg?v=3d-2",
       ...(tag ? { tag } : {}),
       data: { url },
     })

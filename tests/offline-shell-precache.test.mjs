@@ -50,7 +50,7 @@ test("service worker install precaches same-origin code, styles, fonts, and vect
   assert.ok(shell.every(request => request.cache === "reload"));
   const paths = shell.map(request => request.url);
   const pwa = JSON.parse(readFileSync(new URL("../client/public/manifest.webmanifest", import.meta.url), "utf8"));
-  for (const path of ["/index.html", "/manifest.webmanifest", "/apple-touch-icon.png?v=3d-1", "/pwa-icon-192.svg", ...pwa.icons.map(icon => icon.src)]) {
+  for (const path of ["/index.html", "/manifest.webmanifest", "/apple-touch-icon.png?v=3d-2", "/quranos-emblem.svg?v=3d-2", "/pwa-icon-192.svg", ...pwa.icons.map(icon => icon.src)]) {
     assert.ok(paths.includes(new URL(path, context.self.registration.scope).href), path);
   }
   assert.ok(cacheWrites[1].includes("/asset-manifest.json"));
@@ -77,7 +77,8 @@ test("service worker install precaches same-origin code, styles, fonts, and vect
 test("activation removes stale icon caches without clearing unrelated storage", async () => {
   const listeners = new Map();
   const keys = new Set(["quranos-shell-v3", "quranos-runtime-v3", "quranos-shell-v4",
-    "quranos-shell-v5", "quranos-runtime-v5", "other-cache"]);
+    "quranos-shell-v5", "quranos-runtime-v5",
+    "quranos-shell-v6", "quranos-runtime-v6", "other-cache"]);
   let claimed = false;
   runInNewContext(worker, {
     self: {
@@ -89,7 +90,7 @@ test("activation removes stale icon caches without clearing unrelated storage", 
   let activation;
   listeners.get("activate")({ waitUntil: promise => { activation = promise; } });
   await activation;
-  assert.deepEqual([...keys], ["quranos-shell-v5", "quranos-runtime-v5", "other-cache"]);
+  assert.deepEqual([...keys], ["quranos-shell-v6", "quranos-runtime-v6", "other-cache"]);
   assert.equal(claimed, true);
 });
 

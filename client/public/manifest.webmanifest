@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "QuranOS — منظومة إدارة المدارس القرآنية",
+  "name": "QuranOS — منصة المدارس القرآنية",
   "short_name": "QuranOS",
   "description": "منظومة متكاملة لإدارة المدارس القرآنية: تنظيم، تعليم، متابعة، وإتقان.",
   "lang": "ar",
@@ -17,19 +17,19 @@
   ],
   "icons": [
     {
-      "src": "/pwa-icon-192.svg?v=3d-1",
+      "src": "/pwa-icon-192.svg?v=3d-2",
       "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/pwa-icon.svg?v=3d-1",
+      "src": "/pwa-icon.svg?v=3d-2",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/pwa-icon-maskable.svg?v=3d-1",
+      "src": "/pwa-icon-maskable.svg?v=3d-2",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "maskable"

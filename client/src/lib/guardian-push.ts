@@ -216,7 +216,7 @@ export async function testGuardianPhoneNotification(settings: GuardianPhoneSetti
   const registration = await navigator.serviceWorker.ready;
   await registration.showNotification("إشعار تجريبي من المدرسة", {
     body: "هذه تجربة لظهور الإشعار وصوت الهاتف، وليست تنبيهًا عن طالب.",
-    icon: "/pwa-icon-192.svg?v=3d-1", tag: "quranos-phone-test", silent: !settings.sound,
+    icon: "/pwa-icon-192.svg?v=3d-2", tag: "quranos-phone-test", silent: !settings.sound,
     data: { url: "/parent" },
   });
 }
