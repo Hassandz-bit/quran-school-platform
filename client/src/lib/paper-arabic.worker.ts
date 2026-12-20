@@ -51,8 +51,11 @@ self.onmessage = async (event: MessageEvent<{ line: InkLine; mode: ReadingMode }
       logSeverityLevel: 3,
     });
     const readings = [];
-    for (const margin of handwritten ? [.18, .29, .11] : [.09, .19, .04]) {
-      const input = prepare(line, handwritten, margin);
+    // Try local contrast as well as a hard threshold. Thin strokes and
+    // disconnected dots can disappear from the binary image.
+    for (const margin of handwritten ? [.18, .29, .18, .29, .11] : [.09, .19, .04]) {
+      const gray = handwritten && (readings.length === 2 || readings.length === 3);
+      const input = prepare(gray ? { ...line, binary: line.gray } : line, handwritten, margin);
       const output = (await session.run({ [session.inputNames[0]]: input }))[session.outputNames[0]];
       try {
         if (output.type !== "float32" || output.dims[output.dims.length - 1] !== vocab.length) {
@@ -64,11 +67,16 @@ self.onmessage = async (event: MessageEvent<{ line: InkLine; mode: ReadingMode }
         output.dispose();
       }
       const result = agreement(readings);
-      if (result.text && (!handwritten || (result.confidence ?? 0) >= 91)) {
+      const strong = (result.confidence ?? 0) >= 91;
+      const consistent = readings.every(r => !r.text || r.text === result.text);
+      const resolved = readings.length === 5 && readings.slice(2, 4).some(r => r.text === result.text) &&
+        readings.slice(0, 2).some(r => r.text === result.text) &&
+        readings.filter(r => r.text === result.text).length >= 3;
+      if (result.text && (!handwritten || (strong && (consistent || resolved)))) {
         self.postMessage(result);
         return;
       }
-      if (readings.length === 2 && !readings.some((r) => r.text)) break;
+      if (!handwritten && readings.length === 2 && !readings.some((r) => r.text)) break;
     }
     self.postMessage(unreadable);
   } catch {

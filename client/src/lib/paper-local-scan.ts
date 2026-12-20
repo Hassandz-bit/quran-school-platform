@@ -6,8 +6,8 @@ export const MAX_PAGE_PIXELS=5_000_000;
 export const MAX_PAPER_EDGE=2600;
 export const MAX_PAPER_POINTS=1800;
 export type PaperRegion={x:number;y:number;width:number;height:number};
-export type PaperField="firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob";
-export type PaperCandidate={unavailable?:boolean;field:PaperField; text:string; confidence:number|null; region:PaperRegion};
+export type PaperField="firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob"|"guardianRelation"|"educationLevel"|"educationYear"|"startDate";
+export type PaperCandidate={unavailable?:boolean;hasInk?:boolean;field:PaperField; text:string; confidence:number|null; region:PaperRegion};
 export type ScannedPaperPage={page:number;total:number;digest:string;image:Blob;pdf:File;width:number;height:number;blank?:boolean};
 export type OpenPaperBatch={total:number;digestForPage:(page:number)=>Promise<string>;render:(page:number,turns?:number)=>Promise<ScannedPaperPage>;close:()=>Promise<void>};
 const assetRoot="/paper-ocr-assets";
@@ -104,7 +104,7 @@ export async function prepareOcrCrop(blob:Blob):Promise<Blob>{
  }finally{bitmap.close();if(small){small.width=0;small.height=0;}if(rotated){rotated.width=0;rotated.height=0;}}
 }
 
-export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
+export async function openPaperBatch(file:File, options:{registrationInk?:boolean}={}):Promise<OpenPaperBatch>{
  if(!isPaperWebAvailable())throw new Error("web_only");
  if(!(await isSmartPaperPdf(file)))throw new Error("invalid_pdf");
  const source=await paperPdfDigest(file);
@@ -143,7 +143,10 @@ export async function openPaperBatch(file:File):Promise<OpenPaperBatch>{
      const viewport=p.getViewport({scale:boundedPaperScale(view.width,view.height),rotation:angle});
      const width=Math.ceil(viewport.width),height=Math.ceil(viewport.height);
      const out=canvasFor(width,height);canvas=out.canvas;
-     const task=p.render({canvas,canvasContext:out.ctx,viewport,annotationMode:0});
+     // A pen added in a PDF editor may be a visible Ink annotation. Flatten
+     // its appearance into registration pixels, never copy interactive objects.
+     const annotationMode=options.registrationInk ? pdfjs.AnnotationMode.ENABLE : pdfjs.AnnotationMode.DISABLE;
+     const task=p.render({canvas,canvasContext:out.ctx,viewport,annotationMode});
      await Promise.race([task.promise,new Promise<never>((_,reject)=>{renderTimer=setTimeout(()=>{task.cancel();reject(new Error("page_render_timeout"));},20000);})]);
      const sample=out.ctx.getImageData(0,0,width,height).data;
      let dark=0,seen=0;
@@ -209,12 +212,13 @@ export function reviewedCandidateValue(field:PaperField,text:string):string{
  // ISO or day/month/year form and with a valid calendar date.
  if(field==="guardianEmail")return /^[\x21-\x7e]+@[\x21-\x7e]+\.[\x21-\x7e]+$/.test(raw)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)?raw:"";
  if(field==="guardianPhone")return /^\+?[\d ()-]{5,30}$/.test(value)&&value.replace(/\D/g,"").length>=5?value:"";
- if(field==="birthDate"){
+ if(field==="educationYear")return /^(?:[1-9]|10)$/.test(value)?value:"";
+ if(field==="birthDate"||field==="startDate"){
   const m=value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
   const iso=m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):value;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return "";
   const date=new Date(iso+"T00:00:00Z");
-  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso||date>new Date())return "";
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso||(field==="birthDate"&&date>new Date()))return "";
   return iso;
  }
  return raw.slice(0,150);

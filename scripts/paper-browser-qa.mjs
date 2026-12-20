@@ -183,153 +183,128 @@ try {
   );
   await page.getByRole("button", { name: "متابعة الصفحة التالية" }).click();
   await page.getByRole("combobox", { name: "اختيار الصفحة" }).waitFor();
-  const selectArea = async (x1 = .1, y1 = .1, x2 = .5, y2 = .2) => {
-    const img = page.getByRole("img", { name: "الصفحة الممسوحة" });
-    await img.waitFor();
-    await img.evaluate((el) => el.decode());
-    const b = await img.boundingBox();
-    for (const [x, y] of [[x1, y1], [x2, y2]]) {
-      await img.click({ position: { x: b.width * x, y: b.height * y } });
-    }
-  };
-  await page.getByLabel("الحقل المراد استخراجه").selectOption("guardianPhone");
-  await selectArea();
-  await page.getByRole("button", { name: "قراءة النص المحدد" }).click();
-  const result = page.getByLabel("صحح النتيجة ثم اعتمدها في النموذج");
-  await result.waitFor({ timeout: 90000 }).catch(async (e) => {
-    console.log("QOS_BROWSER_OCR_UI:", (await page.locator("body").innerText()).slice(0, 2500));
-    throw e;
-  });
-  assert.equal((await result.inputValue()).replace(/\s+/g, ""), "0551234567");
-  await page.getByRole("button", { name: "اعتماد هذا الحقل للمراجعة" }).click();
-  assert.ok(await page.getByText("الحقول المعتمدة للمراجعة").isVisible());
-  // Camera image, corner marking and OCR must work in an actual production bundle.
+  const review = page.locator('section[aria-label="قراءة الاستمارة"][aria-busy=false]');
   const select = page.locator('input[type="file"]').first();
-  const photo = await page.evaluate(() => {
-    const c = document.createElement("canvas");
-    c.width = 1260;
-    c.height = 1782;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = "#091674";
-    ctx.font = "48px sans-serif";
-    ctx.direction = "rtl";
-    ctx.textAlign = "right";
-    ctx.fillText("خديجة", 570, 282);
-    ctx.fillStyle = "#64748b";
-    ctx.fillRect(125, 312, 504, 3);
-    return c.toDataURL("image/jpeg", .95).split(",")[1];
+  const upload = async (name, buffer, mimeType="application/pdf") => {
+    await select.setInputFiles({ name, mimeType, buffer });
+    await page.getByText(name, { exact: true }).waitFor();
+    await review.waitFor({ timeout: 120000 });
+  };
+  await review.waitFor();
+  assert.equal(await page.getByText(/لم أتعرّف على ترتيب السطور/).count(), 1);
+  assert.equal(await page.locator("[data-read-field]").count(), 0);
+  assert.equal(await page.getByText("الحقل المراد استخراجه").count(), 0);
+  await upload("empty-form.pdf", print);
+  assert.equal(await page.getByText(/لم تظهر كتابة مضافة/).count(), 1);
+  assert.equal(await page.locator("[data-read-field]").count(), 0);
+
+  // Real PDF ink, without flattening it beforehand. This is a synthetic stroke,
+  // not a name. It must be visible to the reader but never register a student.
+  const inkPdf = await PDFDocument.load(print);
+  const annotation = inkPdf.context.obj({
+    Type: "Annot", Subtype: "Ink", Rect: [403, 680, 470, 699], C: [.05, .1, .6],
+    InkList: [[406, 695, 424, 686, 446, 695, 463, 687]], Border: [0, 0, 2], F: 4,
   });
-  await select.setInputFiles({
-    name: "camera.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from(photo, "base64"),
-  });
-  await page.getByText("camera.jpg", { exact: true }).waitFor();
-  const style = page.getByLabel("نوع الكتابة في حقول الأسماء");
-  assert.equal(await style.inputValue(), "handwriting");
-  await style.selectOption("print");
-  const read = page.getByRole("button", { name: "قراءة النص المحدد" });
-  assert.ok(await read.isDisabled());
-  await selectArea();
-  await read.click();
-  await result.waitFor({ timeout: 90000 });
-  console.log("Printed Arabic result", await result.inputValue());
-  assert.equal(await result.inputValue(), "خديجة");
-  assert.ok(await page.getByRole("img", { name: "الأصل المكتوب · الاسم" }).isVisible());
-  await page.getByRole("button", { name: "تقويم صورة مائلة بأربع زوايا" }).click();
-  const scanned = page.getByRole("img", { name: "الصفحة الممسوحة" });
-  const box = await scanned.boundingBox();
-  for (const [x, y] of [[.004, .004], [.996, .004], [.996, .996], [.004, .996]]) {
-    await scanned.click({ position: { x: box.width * x, y: box.height * y } });
-  }
-  await page.getByRole("button", { name: "العودة إلى الصورة الأصلية" }).waitFor();
-  await style.selectOption("handwriting");
-  await selectArea();
-  await read.click();
-  await result.waitFor({ timeout: 90000 });
+  inkPdf.getPage(0).node.addAnnot(inkPdf.context.register(annotation));
+  await upload("ink.pdf", Buffer.from(await inkPdf.save({useObjectStreams:false})));
+  assert.equal(await review.locator("[data-read-field=firstName]").count(), 1);
   assert.ok(requests.some(([, path]) => path.endsWith("/khatt-v2.onnx")));
-  assert.equal(await page.getByText(/تعذّر تشغيل القارئ/).count(), 0);
-  assert.ok(!await result.inputValue() || /^[\p{Script=Arabic} ]+$/u.test(await result.inputValue()));
-  assert.equal(await page.getByText("الحقول المعتمدة للمراجعة").count(), 0);
-  await result.fill("خديجة");
-  await page.getByRole("button", { name: "اعتماد هذا الحقل للمراجعة" }).click();
-  await page.getByText("الحقول المعتمدة للمراجعة").waitFor();
-  for (const width of [320, 390, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    assert.ok(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2),
-      "Review overflows at " + width,
-    );
-  }
-  // Deliberately change a previously approved field. The old approval must be removed.
-  await result.fill("فاطمة");
-  assert.equal(await page.getByText("الحقول المعتمدة للمراجعة").count(), 0);
+  assert.equal(await review.getByText(/تعذّر تشغيل القارئ/).count(), 0);
+  console.log("QOS_INK: visible PDF pen annotation reached the local handwriting worker");
+
   await page.evaluate(() => {
-    const box = document.querySelector('[data-paper-field="first_name"] .smart-writing');
-    box.style.cssText = "font: 14px/23px sans-serif; color: #152370; padding-right: 9px";
-    box.textContent = "فاطمة الزهراء";
+    for (const [key, text] of [["first_name","فاطمة الزهراء"],["guardian_phone","0551234567"]]) {
+      const box = document.querySelector('[data-paper-field="' + key + '"] .smart-writing');
+      box.style.cssText = "font: 14px/23px sans-serif; color: #152370; padding-right: 9px";
+      box.textContent = text;
+    }
   });
   const filled = await page.pdf({ format: "A4", preferCSSPageSize: true, printBackground: true });
   await page.evaluate(() => {
-    document.querySelector('[data-paper-field="first_name"] .smart-writing').textContent = "";
+    for (const box of document.querySelectorAll(".smart-writing")) {
+      box.textContent = "";
+      box.removeAttribute("style");
+    }
   });
-  await select.setInputFiles({ name: "filled.pdf", mimeType: "application/pdf", buffer: filled });
-  await page.getByText("filled.pdf", { exact: true }).waitFor();
-  await style.selectOption("print");
-  await page.getByRole("checkbox", { name: /QOS-PAPER-V1/ }).check();
-  await page.getByRole("button", { name: "قراءة الاستمارة كاملة" }).click();
-  await page.getByText(/راجع الحقول مع صورها/).waitFor({ timeout: 120000 });
-  const fields = page.locator("fieldset article");
-  assert.equal(await fields.count(), 8);
-  const readings = await fields.locator("input").evaluateAll((inputs) => inputs.map((input) => input.value));
-  console.log("QOS_TEMPLATE", JSON.stringify(readings));
-  if (process.env.QOS_QA_CAPTURE) {
-    await fields.first().screenshot({ path: resolve(process.env.QOS_QA_CAPTURE, "field.png") });
+  await upload("filled.pdf", filled);
+  assert.equal(await review.locator("#read-guardianPhone").inputValue(), "0551234567");
+  assert.equal(await review.locator("[data-read-field]").count(), 2, "printed titles are not entries");
+  await review.getByText("عرض الصفحة وإعدادات القراءة").click();
+  await page.getByLabel("نوع الكتابة", {exact:true}).selectOption("print");
+  await review.waitFor({timeout:120000});
+  assert.equal(await review.locator("#read-firstName").inputValue(), "فاطمة الزهراء");
+  assert.equal(await review.getByRole("img",{name:"الأصل المكتوب · الاسم"}).count(),1);
+  await review.locator("#read-firstName").fill("خديجة");
+  await review.getByRole("button",{name:"إعادة القراءة"}).click();
+  await review.waitFor({timeout:120000});
+  assert.equal(await review.locator("#read-firstName").inputValue(), "خديجة");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({width,height:900});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2),
+      "Review overflows at " + width);
   }
-  assert.equal(readings[0], "فاطمة الزهراء");
-  assert.ok(readings.slice(1).every((text) => text === ""));
-  // Optional public, single-word handwriting sample. Never provide a school record.
-  if (process.env.QOS_QA_PUBLIC_WORD_PNG) {
-    const word = readFileSync(process.env.QOS_QA_PUBLIC_WORD_PNG).toString("base64");
-    const png = await page.evaluate(async (data) => {
+  await page.getByRole("checkbox", { name: /أؤكد أن الصفحة/ }).check();
+  await page.locator('input[value="خديجة"]').nth(1).waitFor();
+  assert.equal(await page.locator('input[value="خديجة"]').count(),2, "corrected draft reached the student wizard");
+  await page.getByRole("checkbox", { name: /أؤكد أن الصفحة/ }).uncheck();
+
+  // Exercise the same upload path for a camera image. Optionally include a
+  // licensed, public test word, never a student document or a production login.
+  const word = process.env.QOS_QA_PUBLIC_WORD_PNG
+    ? readFileSync(process.env.QOS_QA_PUBLIC_WORD_PNG).toString("base64") : null;
+  const {jpeg, png} = await page.evaluate(async ({bytes, word}) => {
+    const batch = await window.__qaScan(new File([new Uint8Array(bytes)],"blank.pdf",{type:"application/pdf"}));
+    const blank = await batch.render(1);
+    await batch.close();
+    const canvas = document.createElement("canvas");
+    canvas.width = blank.width; canvas.height = blank.height;
+    const ctx = canvas.getContext("2d");
+    const paper = await createImageBitmap(blank.image);
+    ctx.drawImage(paper, 0, 0); paper.close();
+    const png = canvas.toDataURL("image/png").split(",")[1];
+    if (word) {
       const image = new Image();
-      image.src = "data:image/png;base64," + data;
+      image.src = "data:image/png;base64," + word;
       await image.decode();
-      const c = document.createElement("canvas");
-      c.width = 1200;
-      c.height = 1700;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = "white";
-      ctx.fillRect(0, 0, c.width, c.height);
-      const width = 70 * image.width / image.height;
-      ctx.drawImage(image, 570 - width, 216, width, 70);
-      ctx.fillStyle = "#64748b";
-      ctx.fillRect(120, 307, 480, 3);
-      return c.toDataURL("image/png").split(",")[1];
-    }, word);
-    await select.setInputFiles({
-      name: "public-word.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(png, "base64"),
-    });
-    await page.getByText("public-word.png", { exact: true }).waitFor();
-    await selectArea();
-    await read.click();
-    await result.waitFor({ timeout: 90000 });
-    const actual = await result.inputValue();
-    assert.equal(actual, process.env.QOS_QA_PUBLIC_WORD_EXPECTED);
-    console.log("QOS_HANDWRITING: real public word matched in a scanned PNG");
+      const height = blank.height * .020;
+      ctx.drawImage(image, blank.width * .73, blank.height * .169, height * image.width / image.height, height);
+    } else {
+      ctx.fillStyle="#121212";ctx.font="bold 36px sans-serif";
+      ctx.fillText("0551234567",blank.width*.60,blank.height*.452);
+    }
+    return {jpeg:canvas.toDataURL("image/jpeg", .97).split(",")[1], png};
+  }, {bytes:Array.from(print),word});
+  await upload("camera.jpg", Buffer.from(jpeg,"base64"), "image/jpeg");
+  if (word) {
+    assert.equal(await review.locator("#read-firstName").inputValue(),process.env.QOS_QA_PUBLIC_WORD_EXPECTED);
+    console.log("QOS_HANDWRITING: public handwritten word read automatically from a photographed form");
+  } else {
+    assert.equal(await review.locator("#read-guardianPhone").inputValue(),"0551234567");
   }
+  await upload("blank.png", Buffer.from(png, "base64"), "image/png");
+  assert.equal(await review.locator("[data-read-field]").count(), 0);
+  await review.getByText("عرض الصفحة وإعدادات القراءة").click();
+  const scanned = review.getByRole("img", {name: "الصفحة الممسوحة"});
+  const clickPoints = async points => {
+    const box = await scanned.boundingBox();
+    for (const [x, y] of points) {
+      await scanned.click({position:{x: x * box.width, y: y * box.height}});
+    }
+  };
+  await review.getByText("قص صورة التلميذ").click();
+  await clickPoints([[.075,.16],[.22,.29]]);
+  const attach = review.getByRole("checkbox", {name:/إرفاق هذه الصورة/});
+  await attach.waitFor();
+  assert.equal(await attach.isChecked(), false);
+  await attach.check();
+  await review.getByText("تقويم صورة مائلة").click();
+  await clickPoints([[.006,.006],[.994,.006],[.994,.994],[.006,.994]]);
+  await review.getByText("العودة إلى الصورة الأصلية").waitFor();
+  assert.equal(await attach.count() > 0 && await attach.isChecked(), false, "new geometry cannot attach an old portrait");
+  assert.equal(await review.getByText(/لم تظهر كتابة مضافة/).count(), 1);
   assert.equal(requests.filter(([method]) => method !== "GET").length, 0);
-  console.log(
-    "QOS_ARABIC: local JPEG, printed Arabic, alignment, handwriting engine, reviewed correction and phone layout passed",
-  );
   assert.equal(errors.length, 0, errors.join("\n"));
-  console.log(
-    "QOS_BROWSER_OCR: actual local Chromium worker extracted synthetic phone; blank-page skip, region review and no remote data requests passed",
-  );
+  console.log("QOS_BROWSER_OCR: automatic local extraction, untouched blank form, review and transfer passed");
   }
 } finally {
   await browser?.close().catch(() => undefined);
