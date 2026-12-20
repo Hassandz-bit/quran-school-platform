@@ -143,7 +143,9 @@ export function agreement(readings: Reading[]): Reading {
     groups.set(reading.text, scores);
   }
   const [winner, runnerUp] = [...groups].sort((a, b) => b[1].length - a[1].length);
-  if (!winner || winner[1].length < 2 || runnerUp?.[1].length === winner[1].length) return unreadable;
+  // A second spelling independently reproduced by two passes is ambiguous,
+  // even when the other spelling has a narrow 3-to-2 lead.
+  if (!winner || winner[1].length < 2 || (runnerUp?.[1].length ?? 0) >= 2) return unreadable;
   const [text, scores] = winner;
   const confidence = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
   return confidence >= 78 ? { text, confidence } : unreadable;

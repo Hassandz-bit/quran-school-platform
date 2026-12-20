@@ -194,6 +194,19 @@ describe("automatic handwriting and review", () => {
    expect(uploadDocument).not.toHaveBeenCalled();
    expect(inviteGuardian).not.toHaveBeenCalled();
  });
+ test("highlights a less certain spelling and removes the warning on correction",async()=>{
+   const result=scan("عفيق");
+   result.candidates[0].confidence=93;
+   readPage.mockResolvedValueOnce(result);
+   render(<SmartPaperRegistration/>);
+   upload();
+   await screen.findByDisplayValue("عفيق");
+   expect(screen.getByText("راجع التهجئة")).toBeInTheDocument();
+   fireEvent.change(screen.getByLabelText("الاسم"),{target:{value:"عفيف"}});
+   expect(screen.queryByText("راجع التهجئة")).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole("checkbox",{name:/أؤكد أن الصفحة/}));
+   expect(wizard).toHaveBeenCalledWith(expect.objectContaining({firstName:"عفيف"}));
+ });
  test("a stopped retry only keeps visible corrections and rejects a late OCR result",async()=>{
    let finish!:(result:unknown)=>void;
    readPage.mockResolvedValueOnce(scan("نوح")).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));

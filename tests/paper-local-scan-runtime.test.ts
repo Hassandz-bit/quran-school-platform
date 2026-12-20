@@ -98,6 +98,8 @@ describe("Arabic registration reader", () => {
     expect(agreement([good, { text: "سلمى", confidence: 99 }]).text).toBe("");
     expect(agreement([good, low, low]).text).toBe("");
     expect(agreement([good, good]).text).toBe("ليلى");
+    const other = { text: "ليلا", confidence: 96 };
+    expect(agreement([good, other, other, good, good]).text).toBe("");
   });
   test("removes shadows, rules and dust while retaining detached dots", () => {
     const w = 280, h = 70;

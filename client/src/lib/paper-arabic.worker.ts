@@ -69,10 +69,10 @@ self.onmessage = async (event: MessageEvent<{ line: InkLine; mode: ReadingMode }
       const result = agreement(readings);
       const strong = (result.confidence ?? 0) >= 91;
       const consistent = readings.every(r => !r.text || r.text === result.text);
-      const both = readings.slice(2, 4).some(r => r.text === result.text) &&
+      const resolved = readings.length === 5 && readings.slice(2, 4).some(r => r.text === result.text) &&
         readings.slice(0, 2).some(r => r.text === result.text) &&
         readings.filter(r => r.text === result.text).length >= 3;
-      if (result.text && (!handwritten || (strong && (consistent || both)))) {
+      if (result.text && (!handwritten || (strong && (consistent || resolved)))) {
         self.postMessage(result);
         return;
       }

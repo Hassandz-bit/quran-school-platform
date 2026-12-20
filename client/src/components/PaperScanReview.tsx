@@ -178,7 +178,13 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
   const withInk = (Object.keys(labels) as PaperField[]).filter(field =>
     fields.get(field)?.hasInk || (!busy && values[field] !== undefined));
   const filled = withInk.filter(field => formValue(field, values[field] ?? "")).length;
-  const missing = withInk.length - filled;
+  // Highlight less certain spellings without adding another approval step.
+  const checkSpelling = new Set(withInk.filter(field => {
+    const item = fields.get(field);
+    return !!item && !isContact(field) && item.confidence !== null && item.confidence < 96 &&
+      !!values[field] && suggestedValue(item) === values[field];
+  }));
+  const needsReview = withInk.length - filled + checkSpelling.size;
 
   return <section aria-label={t("قراءة الاستمارة", "Form reader")} aria-busy={busy}
     className="space-y-4 rounded-xl border bg-white p-3 sm:p-4">
@@ -198,7 +204,7 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
     {result && <div role="status" className="space-y-1 text-sm">
       <p>{!withInk.length ? t("لم تظهر كتابة مضافة في خانات البيانات.", "No added writing detected in the fields.") :
         t("الحقول المعبّأة", "Filled fields") + " " + filled + " / " + withInk.length}
-        {missing > 0 && <span className="text-amber-900"> · {t("بحاجة إلى مراجعة", "Needs review")} {missing}</span>}
+        {needsReview > 0 && <span className="text-amber-900"> · {t("بحاجة إلى مراجعة", "Needs review")} {needsReview}</span>}
       </p>
       <p className="text-slate-600">{t("قارن كل نتيجة بخط اليد وصحّحها هنا. ستُنقل القيم إلى التسجيل دفعة واحدة.",
         "Compare each result with the writing and correct it here. The values transfer together.")}</p>
@@ -215,9 +221,11 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
         const options = field === "guardianRelation" ? relations : field === "educationLevel" ? levels : null;
         const inputStyle = "min-w-0 w-full rounded-lg border bg-white p-2 text-base";
         return <article key={field} data-read-field={field} className={"min-w-0 space-y-2 rounded-xl border p-3 " +
-          (valid ? "border-slate-200" : "border-amber-300 bg-amber-50/60")}>
+          (valid && !checkSpelling.has(field) ? "border-slate-200" : "border-amber-300 bg-amber-50/60")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-sm font-bold" htmlFor={"read-" + field}>{label}</label>
+            {checkSpelling.has(field) && <span className="text-xs text-amber-900">
+              {t("راجع التهجئة", "Check the spelling")}</span>}
             {!valid && <span className="text-xs text-amber-900">
               {raw ? t("راجع الصيغة", "Check format") : t("غير واضح", "Unclear")}</span>}
           </div>
