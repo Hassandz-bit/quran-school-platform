@@ -185,3 +185,109 @@ describe("Arabic registration reader", () => {
       .rejects.toThrow();
   });
 });
+
+import { findRegistrationLayout } from "@/lib/registration-layout";
+import { extractWriting } from "@/lib/registration-ink";
+import { enrollmentValues, suggestedValue } from "@/lib/registration-values";
+
+describe("automatic registration layout and ink isolation", () => {
+  // Coordinates in the two actual print layouts. The test supplies no field
+  // boxes to the reader and never mounts a blank HTML template.
+  function form(compact: boolean, rtl = true, skew = 0, handwriting = false) {
+    const w = 1000, h = 1414, pixels = new Uint8ClampedArray(4 * w * h).fill(255);
+    const draw = (x: number, y: number, width: number, height: number, rgb: number[]) => {
+      for (let i = x; i < x + width; i++) for (let j = y; j < y + height; j++) {
+        const row = Math.round(j + (i - w / 2) * skew);
+        pixels.set(rgb, 4 * (row * w + (rtl ? i : w - 1 - i)));
+      }
+    };
+    const rule = (x: number, y: number, width: number) => {
+      draw(x, y, width, 2, [120, 130, 150]);
+      draw(x + width - 58, y - (compact ? 40 : 53), 50, 10, [23, 59, 45]);
+    };
+    if (compact) {
+      for (const y of [271, 319, 598, 645, 694]) {
+        rule(48, y, 443);
+        rule(512, y, 443);
+      }
+      rule(512, 366, 443);
+      rule(512, 482, 443);
+      rule(48, 805, 290);
+    } else {
+      for (const y of [274, 399]) {
+        rule(258, y, 327);
+        rule(604, y, 327);
+      }
+      rule(604, 336, 327);
+      rule(258, 461, 673);
+      for (const y of [588, 650]) {
+        rule(72, y, 419);
+        rule(510, y, 421);
+      }
+      rule(72, 712, 859);
+      rule(510, 916, 421);
+    }
+    if (handwriting) {
+      const y = compact ? 259 : 257;
+      draw(722, y, 80, 4, [30, 35, 110]);
+      draw(774, y - 9, 4, 4, [30, 35, 110]);
+      draw(799, y - 6, 3, 13, [30, 35, 110]);
+    }
+    return { pixels, w, h, layout: findRegistrationLayout(pixels, w, h) };
+  }
+  test.each([true, false])("finds both directions and excludes labels and underlines, compact=%s", compact => {
+    for (const rtl of [true, false]) {
+      const { pixels, w, h, layout } = form(compact, rtl);
+      expect(layout?.kind).toBe(compact ? "compact" : "smart");
+      expect(layout?.rtl).toBe(rtl);
+      for (const box of Object.values(layout!.boxes)) expect(extractWriting(pixels, w, h, box)).toBeNull();
+      expect(layout!.boxes.guardianEmail!.region.width > .7).toBe(!compact);
+      expect(!!layout!.photo).toBe(!compact);
+    }
+  });
+  test.each([-.08, .055])("reads the added ink in the correct name column with slope %s", skew => {
+    for (const compact of [true, false]) {
+      const { pixels, w, h, layout } = form(compact, true, skew, true);
+      const first = extractWriting(pixels, w, h, layout!.boxes.firstName!);
+      expect(first?.height).toBeGreaterThan(10);
+      expect(first?.width).toBeGreaterThan(75);
+      expect(extractWriting(pixels, w, h, layout!.boxes.lastName!)).toBeNull();
+    }
+  });
+  test("ignores the boundary between a shadow and the masked title", () => {
+    const { pixels, w, h, layout } = form(false);
+    const box = layout!.boxes.lastName!;
+    for (let x = box.rule.left; x <= box.rule.right; x++) {
+      const brightness = .58 + .39 * (x - box.rule.left) / (box.rule.right - box.rule.left);
+      for (let y = 205; y < 292; y++) {
+        const start = (y * w + x) * 4;
+        for (let channel = 0; channel < 3; channel++) pixels[start + channel] *= brightness;
+      }
+    }
+    expect(extractWriting(pixels, w, h, box)).toBeNull();
+  });
+  test("does not assign arbitrary writing or malformed scans to names", () => {
+    const { pixels, w, h } = form(false);
+    pixels.fill(255, w * 4 * 495);
+    expect(findRegistrationLayout(pixels, w, h)).toBeNull();
+    expect(findRegistrationLayout(pixels, w, w - 1)).toBeNull();
+    expect(findRegistrationLayout(new Uint8ClampedArray(2), w, h)).toBeNull();
+  });
+  test("rejects printed labels, bad formats and uncertain readings before prefill", () => {
+    const sample = { field: "firstName" as const, region: {x:0,y:0,width:.2,height:.04}, text:"نوح", confidence:97, hasInk:true };
+    expect(suggestedValue(sample)).toBe("نوح");
+    for (const patch of [{ hasInk:false }, { text:"اللقب" }, { text:"الاسم" }, { confidence:50 }, { unavailable:true }]) {
+      expect(suggestedValue({ ...sample, ...patch })).toBe("");
+    }
+    expect(suggestedValue({ ...sample, field:"guardianPhone", text:"05512" })).toBe("");
+    expect(suggestedValue({ ...sample, field:"guardianRelation", text:"الأب" })).toBe("father");
+    expect(suggestedValue({ ...sample, field:"guardianRelation", text:"غير معروف" })).toBe("");
+    expect(suggestedValue({ ...sample, field:"educationYear", text:"٣" })).toBe("3");
+    expect(enrollmentValues({educationYear:"٣", guardianRelation:"العم"}))
+      .toEqual({educationYear:"3", guardianRelation:"uncle"});
+    expect(enrollmentValues({birthDate:"٠٢/٠٣/٢٠١٢", lastName:"علي", guardianPhone:"٠٥٥١٢٣٤٥٦٧",
+      educationLevel:"ابتدائي", educationYear:"9", guardianRelation:"mother", guardianEmail:"bad@"}))
+      .toEqual({birthDate:"2012-03-02", lastName:"علي", guardianPhone:"0551234567",
+        educationLevel:"primary", educationYear:"", guardianRelation:"mother", guardianEmail:""});
+  });
+});

@@ -136,12 +136,15 @@ export function decodeArabic(probs: Float32Array, vocabulary: string[]): Reading
 
 export function agreement(readings: Reading[]): Reading {
   const valid = readings.filter((r) => r.text && (r.confidence ?? 0) >= 68);
-  for (const a of valid) {
-    const same = valid.filter((r) => r.text === a.text);
-    if (same.length >= 2) {
-      const score = Math.round(same.reduce((s, r) => s + (r.confidence ?? 0), 0) / same.length);
-      if (score >= 78) return { text: a.text, confidence: score };
-    }
+  const groups = new Map<string, number[]>();
+  for (const reading of valid) {
+    const scores = groups.get(reading.text) ?? [];
+    scores.push(reading.confidence!);
+    groups.set(reading.text, scores);
   }
-  return unreadable;
+  const [winner, runnerUp] = [...groups].sort((a, b) => b[1].length - a[1].length);
+  if (!winner || winner[1].length < 2 || runnerUp?.[1].length === winner[1].length) return unreadable;
+  const [text, scores] = winner;
+  const confidence = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  return confidence >= 78 ? { text, confidence } : unreadable;
 }

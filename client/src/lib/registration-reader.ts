@@ -1,5 +1,6 @@
 import {
   checkedRegion,
+  MAX_PAGE_PIXELS,
   cropPaperImage,
   type PaperCandidate,
   type PaperField,
@@ -10,9 +11,13 @@ import {
 import { extractInk, type InkLine, type Reading, type ReadingMode, unreadable } from "./paper-ink";
 import { isPaperWebAvailable } from "./paper-web-only";
 
-export type FieldRequest = { region: PaperRegion; field: PaperField };
+import { findRegistrationLayout } from "./registration-layout";
+import { extractWriting, hasPhoto } from "./registration-ink";
+
+export type FieldRequest = { region: PaperRegion; field: PaperField; ink?: InkLine | null };
 export const isContact = (field: PaperField) =>
-  field === "guardianPhone" || field === "birthDate" || field === "guardianEmail";
+  field === "guardianPhone" || field === "birthDate" || field === "guardianEmail" ||
+  field === "educationYear" || field === "startDate";
 export async function readInk(image: Blob, region: PaperRegion) {
   const crop = await prepareOcrCrop(await cropPaperImage(image, region));
   const b = await createImageBitmap(crop);
@@ -70,7 +75,8 @@ export async function readRegistrationFields(
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal,
 ): Promise<PaperCandidate[]> {
-  if (!isPaperWebAvailable() || !requests.length || requests.length > 8) {
+  if (!isPaperWebAvailable() || !requests.length || requests.length > 12 ||
+      new Set(requests.map(r => r.field)).size !== requests.length) {
     throw Error("invalid_registration_read");
   }
   let arabic: Worker | undefined;
@@ -122,7 +128,7 @@ export async function readRegistrationFields(
     }
     const c = paddedLine(line);
     try {
-      const digits = field === "birthDate" || field === "guardianPhone";
+      const digits = isContact(field) && field !== "guardianEmail";
       await deadline(
         latin.setParameters({
           tessedit_pageseg_mode: PSM.SINGLE_LINE,
@@ -144,11 +150,11 @@ export async function readRegistrationFields(
     }
   }
   try {
-    for (const { field, region } of requests) {
+    for (const { field, region, ink } of requests) {
       signal?.throwIfAborted();
       const r = checkedRegion(region);
       // A tiny field from a low-resolution scan must not discard the rest.
-      const line = await readInk(image, r).catch((error) => {
+      const line = ink !== undefined ? ink : await readInk(image, r).catch((error) => {
         if (error instanceof Error && error.message === "crop_too_small") return null;
         throw error;
       });
@@ -167,12 +173,12 @@ export async function readRegistrationFields(
             await latin?.terminate();
             latin = undefined;
           }
-          results.push({ field, region: r, ...unreadable, unavailable: true });
+          results.push({ field, region: r, ...unreadable, hasInk: true, unavailable: true });
           onProgress?.(results.length, requests.length);
           continue;
         }
       }
-      results.push({ field, ...result, region: r });
+      results.push({ field, ...result, region: r, hasInk: !!line });
       onProgress?.(results.length, requests.length);
     }
     return results;
@@ -181,4 +187,59 @@ export async function readRegistrationFields(
     arabic?.terminate();
     await latin?.terminate();
   }
+}
+
+export type PageReading = {
+  candidates: PaperCandidate[];
+  photo: Blob | null;
+  mode: ReadingMode;
+  kind: "smart" | "compact";
+};
+
+// Decode the page once. No title or signature is ever sent to a line model,
+// and an absent line never incurs a network request for the OCR weights.
+export async function readRegistrationPage(
+  image: Blob,
+  mode: ReadingMode | undefined,
+  onProgress: (done: number, total: number) => void,
+  signal: AbortSignal,
+): Promise<PageReading> {
+  if (!isPaperWebAvailable()) throw Error("web_only");
+  signal.throwIfAborted();
+  const bitmap = await createImageBitmap(image);
+  const canvas = document.createElement("canvas");
+  const requests: FieldRequest[] = [];
+  let photoRegion: PaperRegion | undefined;
+  let kind: PageReading["kind"];
+  let style: ReadingMode;
+  try {
+    signal.throwIfAborted();
+    const { width, height } = bitmap;
+    if (width * height > MAX_PAGE_PIXELS + 6000) throw Error("invalid_page");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw Error("invalid_canvas");
+    ctx.drawImage(bitmap, 0, 0);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const layout = findRegistrationLayout(pixels, width, height);
+    if (!layout) throw Error("registration_layout_unknown");
+    kind = layout.kind;
+    style = mode ?? (layout.rtl ? "handwriting" : "latin");
+    for (const [key, box] of Object.entries(layout.boxes)) {
+      const ink = extractWriting(pixels, width, height, box);
+      requests.push({ field: key as PaperField, region: box.region, ink });
+    }
+    if (layout.photo && hasPhoto(pixels, width, height, layout.photo)) photoRegion = layout.photo;
+  } finally {
+    bitmap.close();
+    canvas.width = canvas.height = 0;
+  }
+  signal.throwIfAborted();
+  onProgress(0, requests.length);
+  const candidates = await readRegistrationFields(image, requests, style, onProgress, signal);
+  signal.throwIfAborted();
+  const photo = photoRegion ? await cropPaperImage(image, photoRegion).catch(() => null) : null;
+  signal.throwIfAborted();
+  return { candidates, photo, mode: style, kind };
 }

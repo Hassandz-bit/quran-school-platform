@@ -1,5 +1,5 @@
 import { useWorkState, usePageWork } from "@/contexts/WebWork";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -70,7 +70,7 @@ type AddStudentFormProps = {
   onSaved?: (studentId: string, values: StudentFormValues) => void;
   embedded?: boolean;
   paperDraftId?:string;
-  initialPaperValues?: Partial<Pick<FormData,"firstName"|"lastName"|"birthDate"|"previousSchool"|"guardianName"|"guardianPhone"|"guardianEmail"|"guardianJob">>;
+  initialPaperValues?: import("@/lib/registration-values").EnrollmentValues;
   initialPaperPhoto?: File | null;
   onSavingChange?: (saving:boolean)=>void;
 };
@@ -122,6 +122,23 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
     previousCertificate: false,
     ...(initialPaperValues??{}),
   }, keep);
+
+  // A corrected reading can remount an existing encrypted draft. Reconcile
+  // only fields that changed in the review, keeping unrelated wizard edits.
+  useLayoutEffect(() => {
+    if (!paperDraftId || !initialPaperValues) return;
+    const key = prefix + "reviewed";
+    const previous = workPage.get<typeof initialPaperValues>(key);
+    workPage.put(key, initialPaperValues);
+    if (!previous) return;
+    const changed = Object.keys({ ...previous, ...initialPaperValues })
+      .filter(field => previous[field as keyof typeof previous] !== initialPaperValues[field as keyof typeof previous]);
+    if (!changed.length) return;
+    const patch = Object.fromEntries(changed.map(field =>
+      [field, initialPaperValues[field as keyof typeof previous] ?? ""]));
+    setFormData(current => ({ ...current, ...patch }));
+    setCurrentStep(1);
+  }, [paperDraftId]);
 
   const photoPreview = useMemo(
     () => (photoFile ? URL.createObjectURL(photoFile) : null),
@@ -398,10 +415,12 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
         return { ...prev, branchId: value as string, classId: "" };
       }
       if (field === "educationLevel") {
+        const level = value as EducationLevel | "";
+        const year = !prev.educationLevel ? initialPaperValues?.educationYear : undefined;
         return {
           ...prev,
-          educationLevel: value as EducationLevel | "",
-          educationYear: "",
+          educationLevel: level,
+          educationYear: year && getEducationYearOptions(level).includes(Number(year)) ? year : "",
         };
       }
       return { ...prev, [field]: value };
