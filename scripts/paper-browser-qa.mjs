@@ -252,7 +252,7 @@ try {
   // licensed, public test word, never a student document or a production login.
   const word = process.env.QOS_QA_PUBLIC_WORD_PNG
     ? readFileSync(process.env.QOS_QA_PUBLIC_WORD_PNG).toString("base64") : null;
-  const {jpeg, png} = await page.evaluate(async ({bytes, word}) => {
+  const {jpeg, png, webp} = await page.evaluate(async ({bytes, word}) => {
     const batch = await window.__qaScan(new File([new Uint8Array(bytes)],"blank.pdf",{type:"application/pdf"}));
     const blank = await batch.render(1);
     await batch.close();
@@ -262,6 +262,7 @@ try {
     const paper = await createImageBitmap(blank.image);
     ctx.drawImage(paper, 0, 0); paper.close();
     const png = canvas.toDataURL("image/png").split(",")[1];
+    const webp = canvas.toDataURL("image/webp", .96).split(",")[1];
     if (word) {
       const image = new Image();
       image.src = "data:image/png;base64," + word;
@@ -272,7 +273,7 @@ try {
       ctx.fillStyle="#121212";ctx.font="bold 36px sans-serif";
       ctx.fillText("0551234567",blank.width*.60,blank.height*.452);
     }
-    return {jpeg:canvas.toDataURL("image/jpeg", .97).split(",")[1], png};
+    return {jpeg:canvas.toDataURL("image/jpeg", .97).split(",")[1], png, webp};
   }, {bytes:Array.from(print),word});
   await upload("camera.jpg", Buffer.from(jpeg,"base64"), "image/jpeg");
   if (word) {
@@ -281,6 +282,10 @@ try {
   } else {
     assert.equal(await review.locator("#read-guardianPhone").inputValue(),"0551234567");
   }
+  assert.match(await select.getAttribute("accept"), /image\/webp/);
+  await upload("blank.webp", Buffer.from(webp, "base64"), "image/webp");
+  assert.equal(await review.getByText(/لم تظهر كتابة مضافة/).count(), 1);
+  assert.equal(await review.locator("[data-read-field]").count(), 0);
   await upload("blank.png", Buffer.from(png, "base64"), "image/png");
   assert.equal(await review.locator("[data-read-field]").count(), 0);
   await review.getByText("عرض الصفحة وإعدادات القراءة").click();

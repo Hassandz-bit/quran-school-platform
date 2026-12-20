@@ -2,22 +2,22 @@ import * as ort from "onnxruntime-web/wasm";
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import hand from "./paper-handwriting-characters.json";
 import printed from "./paper-arabic-characters.json";
-import { agreement, decodeArabic, type InkLine, type ReadingMode, unreadable } from "./paper-ink";
+import { agreement, decodeArabic, type InkLine, type Reading, type ReadingMode, unreadable } from "./paper-ink";
 
 const base = new URL("/paper-ocr-assets/", self.location.origin);
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
 ort.env.wasm.wasmPaths = { wasm: new URL(wasmUrl, self.location.origin).href };
 ort.env.logLevel = "error";
-let session: ort.InferenceSession | undefined;
+const sessions = new Map<string, ort.InferenceSession>();
 
 // White padding is part of the line model's input. Limit both the tensor and
 // the number of passes even if the selection covered the entire page.
-function prepare(line: InkLine, handwritten: boolean, margin: number) {
+function prepare(line: InkLine, handwritten: boolean, margin: number, aspect = 1) {
   const { width: w, height: h } = line;
   const height = handwritten ? 96 : 48;
   const scale = height / (h * (1 + 2 * margin));
-  const width = Math.min(handwritten ? 1472 : 1504, Math.ceil(w * scale + 2 * margin * h * scale));
+  const width = Math.min(handwritten ? 1472 : 1504, Math.ceil((w + 2 * margin * h) * scale * aspect));
   const stride = handwritten ? Math.max(128, width + 64) : Math.max(320, width);
   const data = new Float32Array((handwritten ? 1 : 3) * height * stride);
   if (handwritten) data.fill(1);
@@ -40,28 +40,51 @@ function prepare(line: InkLine, handwritten: boolean, margin: number) {
   return new ort.Tensor("float32", data, [1, handwritten ? 1 : 3, height, stride]);
 }
 
-self.onmessage = async (event: MessageEvent<{ line: InkLine; mode: ReadingMode }>) => {
+// On short handwritten labels, a second rendering helps recover thin strokes
+// lost when the paper rule was removed. Do not change the review image.
+function strengthen(line: InkLine) {
+  const { gray, width } = line;
+  const pixels = gray.slice();
+  for (let i = 0; i < gray.length; i++) {
+    const neighbor = Math.min(gray[i - width] ?? 255, gray[i + width] ?? 255,
+      i % width ? gray[i - 1] : 255, (i+1) % width ? gray[i + 1] : 255);
+    pixels[i] = Math.min(gray[i], Math.round(neighbor * .8 + 51));
+  }
+  return pixels;
+}
+
+type Job = { line: InkLine; mode: ReadingMode; numeric?: boolean; relation?: boolean; checkName?: boolean };
+self.onmessage = async (event: MessageEvent<Job>) => {
   try {
-    const { line, mode } = event.data;
-    const handwritten = mode === "handwriting";
+    const { line, mode, numeric = false, relation = false, checkName = false } = event.data;
+    const handwritten = !numeric && !relation && mode === "handwriting";
     const vocab = handwritten ? hand : printed;
     const model = handwritten ? "khatt-v2.onnx" : "arabic-pp-ocrv5.onnx";
-    session ??= await ort.InferenceSession.create(new URL(model, base).href, {
+    const session = sessions.get(model) ?? await ort.InferenceSession.create(new URL(model, base).href, {
       executionProviders: ["wasm"],
       logSeverityLevel: 3,
     });
-    const readings = [];
+    sessions.set(model, session);
+    const readings: Reading[] = [];
     // Try local contrast as well as a hard threshold. Thin strokes and
     // disconnected dots can disappear from the binary image.
-    for (const margin of handwritten ? [.18, .29, .18, .29, .11] : [.09, .19, .04]) {
+    const margins = handwritten ? [.18, .29, .18, .29, .11] :
+      relation ? [.24, .12, .24, .12] : numeric ? [.12, .24, .18] : [.09, .19, .04];
+    for (const margin of margins) {
       const gray = handwritten && (readings.length === 2 || readings.length === 3);
-      const input = prepare(gray ? { ...line, binary: line.gray } : line, handwritten, margin);
+      const variant = relation ? { ...line, gray: !readings.length ? line.binary :
+        readings.length === 3 ? line.gray : strengthen(line) } : gray ? { ...line, binary: line.gray } : line;
+      // A name crossing a rule must retain its spelling at a second aspect
+      // ratio, not merely at different padding around the same damaged glyph.
+      const alternate = checkName && handwritten && readings.length % 2 === 1;
+      const input = prepare(variant, handwritten, margin, alternate ? .8 : 1);
       const output = (await session.run({ [session.inputNames[0]]: input }))[session.outputNames[0]];
       try {
         if (output.type !== "float32" || output.dims[output.dims.length - 1] !== vocab.length) {
           throw Error("ocr_contract");
         }
-        readings.push(decodeArabic(output.data as Float32Array, vocab));
+        const reading = decodeArabic(output.data as Float32Array, vocab, numeric);
+        readings.push(relation ? { ...reading, text: reading.text.replace(/[\u064b-\u065f\u0670]/g, "") } : reading);
       } finally {
         input.dispose();
         output.dispose();
@@ -72,11 +95,13 @@ self.onmessage = async (event: MessageEvent<{ line: InkLine; mode: ReadingMode }
       const resolved = readings.length === 5 && readings.slice(2, 4).some(r => r.text === result.text) &&
         readings.slice(0, 2).some(r => r.text === result.text) &&
         readings.filter(r => r.text === result.text).length >= 3;
-      if (result.text && (!handwritten || (strong && (consistent || resolved)))) {
+      const stableName = !checkName || !handwritten || [0,1].every(view =>
+        readings.some((r,i) => i % 2 === view && r.text === result.text && (r.confidence ?? 0) >= 85));
+      if (result.text && stableName && (!handwritten || (strong && (consistent || resolved)))) {
         self.postMessage(result);
         return;
       }
-      if (!handwritten && readings.length === 2 && !readings.some((r) => r.text)) break;
+      if (!handwritten && !relation && readings.length === 2 && !readings.some((r) => r.text)) break;
     }
     self.postMessage(unreadable);
   } catch {

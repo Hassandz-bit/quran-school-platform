@@ -5,7 +5,7 @@ import type { PaperCandidate, PaperField, ScannedPaperPage } from "@/lib/paper-l
 import { cropPaperImage } from "@/lib/paper-local-scan";
 import { alignPaper, type Corner } from "@/lib/registration-align";
 import { isContact, readRegistrationPage, type PageReading } from "@/lib/registration-reader";
-import { formValue, levels, relations, suggestedValue, type PaperValues } from "@/lib/registration-values";
+import { formValue, levels, registrationDraft, relations, suggestedValue, type PaperValues } from "@/lib/registration-values";
 import type { ReadingMode } from "@/lib/paper-ink";
 
 export type PaperReviewedFields = PaperValues;
@@ -63,6 +63,7 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
   const image = aligned ?? page.image;
   const url = useBlobUrl(image);
   const [result, setResult] = useState<PageReading | null>(null);
+  const [partial, setPartial] = useState<PaperCandidate[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [progress, setProgress] = useState<[number, number] | null>(null);
@@ -100,22 +101,26 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
   const read = async (source: Blob, mode?: ReadingMode, newGeometry = false) => {
     const signal = start();
     setResult(null);
+    setPartial([]);
     onFields({ ...edits.current });
     try {
-      const analysis = await readRegistrationPage(source, mode, (done, total) => {
-        if (!signal.aborted) setProgress([done, total]);
+      const analysis = await readRegistrationPage(source, mode, (done, total, candidates) => {
+        if (signal.aborted) return;
+        setProgress([done, total]);
+        if (candidates) {
+          setPartial(candidates);
+          onFields({ ...registrationDraft(candidates), ...edits.current });
+        }
       }, signal);
       if (signal.aborted) return;
-      const draft: PaperValues = {};
-      for (const item of analysis.candidates) {
-        const value = suggestedValue(item);
-        if (value) draft[item.field] = value;
-      }
+      const draft = registrationDraft(analysis.candidates);
       onFields({ ...draft, ...edits.current });
       setResult(analysis);
       if (newGeometry || (!acceptedPhoto && !photo)) changePhoto(analysis.photo);
     } catch (e) {
       if (!signal.aborted) {
+        setPartial([]);
+        onFields({ ...edits.current });
         setError(e instanceof Error && e.message === "registration_layout_unknown"
           ? t("لم أتعرّف على ترتيب السطور. استخدم إحدى استمارتي المنصة، أو دوّر الصفحة أو قوّمها ثم أعد القراءة.",
               "Layout not recognized. Use a school form, rotate the page or straighten it and retry.")
@@ -136,6 +141,10 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
 
   const stop = () => {
     active.current?.abort();
+    if (!result) {
+      setPartial([]);
+      onFields({ ...edits.current });
+    }
     finish();
     setError(t("أوقفت القراءة. يمكنك إعادة المحاولة أو المتابعة يدويًا.", "Reading stopped. Retry or continue manually."));
   };
@@ -174,7 +183,7 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
   const mode = override ?? result?.mode ?? (ar ? "handwriting" : "latin");
   // A cancelled retry or a missing line must not make a correction invisible
   // while leaving it available to the registration wizard.
-  const fields = new Map(result?.candidates.map(item => [item.field, item]));
+  const fields = new Map((result?.candidates ?? partial).map(item => [item.field, item]));
   const withInk = (Object.keys(labels) as PaperField[]).filter(field =>
     fields.get(field)?.hasInk || (!busy && values[field] !== undefined));
   const filled = withInk.filter(field => formValue(field, values[field] ?? "")).length;

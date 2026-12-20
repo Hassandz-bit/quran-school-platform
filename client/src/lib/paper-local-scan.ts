@@ -211,11 +211,16 @@ export function reviewedCandidateValue(field:PaperField,text:string):string{
  // Do not silently fix email or names. Dates are accepted only in unambiguous
  // ISO or day/month/year form and with a valid calendar date.
  if(field==="guardianEmail")return /^[\x21-\x7e]+@[\x21-\x7e]+\.[\x21-\x7e]+$/.test(raw)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)?raw:"";
- if(field==="guardianPhone")return /^\+?[\d ()-]{5,30}$/.test(value)&&value.replace(/\D/g,"").length>=5?value:"";
+ if(field==="guardianPhone"){
+  const phone=value.replace(/(?<=\d)\.(?=\d)/g,"");
+  return /^\+?[\d ()-]{5,30}$/.test(phone)&&phone.replace(/\D/g,"").length>=5?phone:"";
+ }
  if(field==="educationYear")return /^(?:[1-9]|10)$/.test(value)?value:"";
  if(field==="birthDate"||field==="startDate"){
   const m=value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
-  const iso=m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):value;
+  const yearFirst=value.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/);
+  const iso=m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):
+    yearFirst?yearFirst[1]+"-"+yearFirst[2].padStart(2,"0")+"-"+yearFirst[3].padStart(2,"0"):value;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return "";
   const date=new Date(iso+"T00:00:00Z");
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso||(field==="birthDate"&&date>new Date()))return "";

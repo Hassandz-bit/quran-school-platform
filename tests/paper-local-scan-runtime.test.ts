@@ -45,6 +45,10 @@ describe("web-only paper scan constraints", () => {
   test("OCR results require valid dates, numbers and emails; no silent name guessing", () => {
     expect(reviewedCandidateValue("birthDate", "٠٣/٠٢/٢٠١٤")).toBe("2014-02-03");
     expect(reviewedCandidateValue("birthDate", "31/02/2014")).toBe("");
+    expect(reviewedCandidateValue("birthDate", "2011/04/18")).toBe("2011-04-18");
+    expect(reviewedCandidateValue("startDate", "٢٠٢٦/٢/٣٠")).toBe("");
+    expect(reviewedCandidateValue("guardianPhone", "0550.00.00.00")).toBe("0550000000");
+    expect(reviewedCandidateValue("guardianPhone", "0550..00.00.00")).toBe("");
     expect(reviewedCandidateValue("guardianEmail", "wrong@")).toBe("");
     expect(reviewedCandidateValue("guardianEmail", "Name@example.org")).toBe("Name@example.org");
     expect(reviewedCandidateValue("guardianPhone", "٠٥٥١٢٣٤٥٦٧")).toBe("0551234567");
@@ -92,6 +96,12 @@ describe("Arabic registration reader", () => {
     for (const text of ["¯ # 99", "مohamed", "yajao ا", "\u202eمحمد", "ـــ", "د", "مللللل", "م ح 1"]) {
       expect(arabicText(text)).toBe("");
     }
+  });
+  test("numeric line decoding preserves visual order and rejects unexpected letters", () => {
+    const chars = ["", "1", "2", "/", "a"];
+    const data = (ids: number[]) => Float32Array.from(ids.flatMap(id => chars.map((_,i) => i === id ? .98 : .005)));
+    expect(decodeArabic(data([1,1,0,1,3,2]), chars, true).text).toBe("11/2");
+    expect(decodeArabic(data([1,4,3,2]), chars, true).text).toBe("");
   });
   test("withholds low-scoring or disagreeing suggestions", () => {
     const good = { text: "ليلى", confidence: 98 }, low = { ...good, confidence: 46 };
@@ -169,6 +179,31 @@ describe("Arabic registration reader", () => {
     expect(photoDimensions(jpeg, "image/jpeg")).toEqual({ width: 1024, height: 768 });
     expect(() => photoDimensions(jpeg.slice(0, 6), "image/jpeg")).toThrow();
   });
+  test("validates still WebP frames with or without a profile, rejecting animation and malformed sizes", () => {
+    const tag = (s:string) => Array.from(s, ch=>ch.charCodeAt(0));
+    const word = (n:number) => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24];
+    const chunk = (id:string, data:number[]) => [...tag(id), ...word(data.length), ...data, ...(data.length%2?[0]:[])];
+    const webp = (...chunks:number[][]) => {
+      const body = chunks.flat();
+      return new Uint8Array([...tag("RIFF"), ...word(4+body.length), ...tag("WEBP"), ...body]);
+    };
+    const frame = chunk("VP8 ",[0,0,0,157,1,42,0,4,0,3]);
+    const ext = chunk("VP8X",[32,0,0,0,255,3,0,255,2,0]);
+    const lossless = chunk("VP8L",[47,...word(1023 | (767 << 14))]);
+    const profile = chunk("ICCP",[1,2,3]);
+    const read = (bytes:Uint8Array) => photoDimensions(bytes,"image/webp");
+    for (const file of [webp(frame),webp(lossless),webp(ext,profile,frame)]) {
+      expect(read(file)).toEqual({width:1024,height:768});
+      expect(()=>read(file.slice(0,-1))).toThrow();
+      expect(()=>photoDimensions(file,"image/png")).toThrow();
+    }
+    const wrong=webp(ext,frame); wrong[24]=1;
+    const animation=webp(ext,frame); animation[20]|=2;
+    const oversize=webp(chunk("VP8L",[47,...word(5999 | (4999 << 14))]));
+    for(const file of [animation,wrong,oversize,webp(ext),webp(frame,frame),webp(ext,chunk("ANMF",[]),frame)]) {
+      expect(()=>read(file)).toThrow("invalid_registration_photo");
+    }
+  });
   test("guards native apps, cancelled work and excessive numbers of fields", async () => {
     const single = { field: "firstName" as const, region: { x: .1, y: .1, width: .4, height: .2 } };
     platform.mockReturnValue("android");
@@ -190,7 +225,7 @@ describe("Arabic registration reader", () => {
 
 import { findRegistrationLayout } from "@/lib/registration-layout";
 import { extractWriting } from "@/lib/registration-ink";
-import { enrollmentValues, suggestedValue } from "@/lib/registration-values";
+import { enrollmentValues, suggestedValue, registrationDraft } from "@/lib/registration-values";
 
 describe("automatic registration layout and ink isolation", () => {
   // Coordinates in the two actual print layouts. The test supplies no field
@@ -255,6 +290,28 @@ describe("automatic registration layout and ink isolation", () => {
       expect(first?.width).toBeGreaterThan(75);
       expect(extractWriting(pixels, w, h, layout!.boxes.lastName!)).toBeNull();
     }
+  });
+  test("keeps blue strokes crossing a grey rule and dots below it without reading the rule as ink", () => {
+    const {pixels,w,h,layout}=form(false);
+    const box=layout!.boxes.firstName!;
+    for(let x=673;x<779;x++) for(let y=256;y<=292;y++){
+      if ((y>=272 && y<=276) || (x<680 && y<284) || (x>748 && x<756 && y>287))
+        pixels.set([25,27,56,255],4*(y*w+x));
+    }
+    const ink = extractWriting(pixels,w,h,box)!;
+    expect(ink.onRule).toBe(true);
+    expect(ink.height).toBeGreaterThan(32);
+    expect(ink.width).toBeLessThan(125);
+    expect(ink.width).toBeGreaterThan(97);
+    expect(ink.binary.some((v,i)=>v===0 && i%ink.width===58)).toBe(true);
+  });
+  test("accepts a complete written grade and rejects ambiguous or invalid combinations",()=>{
+    const year={field:"educationYear" as const,region:{x:.2,y:.1,width:.3,height:.04},confidence:96,hasInk:true,text:"السنة الرابعة ابتدائي"};
+    expect(registrationDraft([year])).toEqual({educationLevel:"primary",educationYear:"4"});
+    expect(registrationDraft([{...year,text:"ثانية متوسط"}])).toEqual({educationLevel:"middle",educationYear:"2"});
+    expect(registrationDraft([{...year,text:"سادسة ابتدائي"}])).toEqual({});
+    expect(registrationDraft([{...year,text:"ثانوية النور"}])).toEqual({});
+    expect(registrationDraft([{...year,confidence:40}])).toEqual({});
   });
   test("ignores the boundary between a shadow and the masked title", () => {
     const { pixels, w, h, layout } = form(false);
