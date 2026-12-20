@@ -169,13 +169,10 @@ function NotificationsPageFallback() {
   return <ModuleFallback labelKey="fallback.notifications" />;
 }
 
-function RememberPage(){
+// Remember only pages whose individual guard has granted access.
+function StaffPage({ children }: { children: ReactNode }) {
   useRememberPage();
-  return null;
-}
-
-function Shell({ children }: { children: ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+  return <>{children}</>;
 }
 
 captureTeacherInviteSession();
@@ -183,7 +180,7 @@ captureGuardianInviteSession();
 
 function Router() {
   const { locale } = useLocale();
-  const { user, school, loading, authorizationLoading, isSchoolAdmin, activeRoleCodes } = useAuth();
+  const { user, school, loading } = useAuth();
   const offlineSession =
     typeof navigator !== "undefined" &&
     !navigator.onLine &&
@@ -271,267 +268,292 @@ function Router() {
             </ParentShell>
           </ParentRoute>
         </Route>
-        <Route path="/subscription">
-          <ProtectedRoute>
-            <Shell><SchoolSubscriptionPage /></Shell>
-          </ProtectedRoute>
-        </Route>
-        <Route path="/dashboard">
-          <ProtectedRoute><Shell><Dashboard /></Shell></ProtectedRoute>
-        </Route>
-        <Route path="/students/import">
-          <StudentsRoute requireManage>
-            <Shell>
-              <Suspense fallback={<Student360PageFallback />}>
-                <StudentBulkImport />
-              </Suspense>
-            </Shell>
-          </StudentsRoute>
-        </Route>
         <Route path="/students/smart-registration">
-          {isPaperWebAvailable() ? <StudentsRoute requireManage><RememberPage /><SmartPaperRegistration key={(user?.id??"anonymous")+":"+(school?.id??"no-school")} /></StudentsRoute> : <Redirect to="/students" />}
+          {isPaperWebAvailable() ? <StudentsRoute requireManage><StaffPage><SmartPaperRegistration key={(user?.id??"anonymous")+":"+(school?.id??"no-school")} /></StaffPage></StudentsRoute> : <Redirect to="/students" />}
         </Route>
         <Route path="/students/registration-form">
           <StudentsRoute requireManage>
             <Suspense fallback={<Student360PageFallback />}>
-              <RememberPage /><PrintableStudentRegistrationForm />
+              <StaffPage><PrintableStudentRegistrationForm /></StaffPage>
             </Suspense>
           </StudentsRoute>
         </Route>
+        <Route path="/">
+          {loading ? <FinancePageFallback /> : <Redirect to={offlineSession ? "/offline" : "/post-login"} />}
+        </Route>
+        <Route component={StaffWorkspace} />
+      </Switch>
+    </Suspense>
+  );
+}
+
+// Keep the navigation outside both page permission checks and lazy imports.
+// Standalone forms, public pages and the guardian portal are routed above.
+function StaffWorkspace() {
+  const { user, school, isSchoolAdmin, activeRoleCodes } = useAuth();
+  return (
+    <StaffRoute>
+      <AppShell key={JSON.stringify([user?.id, school?.id, isSchoolAdmin, [...activeRoleCodes].sort()])}>
+        <StaffPages />
+      </AppShell>
+    </StaffRoute>
+  );
+}
+
+function StaffPages() {
+  const { user, school, loading, authorizationLoading, isSchoolAdmin, activeRoleCodes } = useAuth();
+  const { locale } = useLocale();
+  return (
+    <Suspense fallback={<div className="p-6 text-center" role="status">{locale === "ar" ? "جارٍ التحميل…" : "Loading…"}</div>}>
+      <Switch>
+        <Route path="/subscription">
+          <ProtectedRoute>
+            <StaffPage><SchoolSubscriptionPage /></StaffPage>
+          </ProtectedRoute>
+        </Route>
+        <Route path="/dashboard">
+          <ProtectedRoute><StaffPage><Dashboard /></StaffPage></ProtectedRoute>
+        </Route>
+        <Route path="/students/import">
+          <StudentsRoute requireManage>
+            <StaffPage>
+              <Suspense fallback={<Student360PageFallback />}>
+                <StudentBulkImport />
+              </Suspense>
+            </StaffPage>
+          </StudentsRoute>
+        </Route>
         <Route path="/students/new">
-          <StudentsRoute requireManage><Shell><AddStudentForm /></Shell></StudentsRoute>
+          <StudentsRoute requireManage><StaffPage><AddStudentForm /></StaffPage></StudentsRoute>
         </Route>
         <Route path="/students/:studentId/edit">
-          <StudentsRoute requireManage><Shell><EditStudentForm /></Shell></StudentsRoute>
+          <StudentsRoute requireManage><StaffPage><EditStudentForm /></StaffPage></StudentsRoute>
         </Route>
         <Route path="/students/:studentId">
           <StudentsRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<Student360PageFallback />}>
                 <Student360 />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </StudentsRoute>
         </Route>
         <Route path="/students">
           <StudentsRoute>
-            <Shell>
+            <StaffPage>
               <StudentsList />
               <Suspense fallback={null}>
                 <RosterAssignmentLauncher mode="student-class" />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </StudentsRoute>
         </Route>
         <Route path="/classes">
           <ProtectedRoute>
-            <Shell>
+            <StaffPage>
               <ClassesList />
               <Suspense fallback={null}>
                 <RosterAssignmentLauncher mode="class-teacher" />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </ProtectedRoute>
         </Route>
         <Route path="/classes/new">
-          <ProtectedRoute><Shell><AddClassForm /></Shell></ProtectedRoute>
+          <ProtectedRoute><StaffPage><AddClassForm /></StaffPage></ProtectedRoute>
         </Route>
         <Route path="/classes/:classId">
-          <ProtectedRoute><Shell><ClassDetails /></Shell></ProtectedRoute>
+          <ProtectedRoute><StaffPage><ClassDetails /></StaffPage></ProtectedRoute>
         </Route>
         <Route path="/teachers">
-          <ProtectedRoute><Shell><TeachersList /></Shell></ProtectedRoute>
+          <ProtectedRoute><StaffPage><TeachersList /></StaffPage></ProtectedRoute>
         </Route>
         <Route path="/teachers/new">
-          <ProtectedRoute><Shell><AddTeacherForm /></Shell></ProtectedRoute>
+          <ProtectedRoute><StaffPage><AddTeacherForm /></StaffPage></ProtectedRoute>
         </Route>
         <Route path="/teachers/:teacherId/edit">
-          <ProtectedRoute><Shell><EditTeacherForm /></Shell></ProtectedRoute>
+          <ProtectedRoute><StaffPage><EditTeacherForm /></StaffPage></ProtectedRoute>
         </Route>
         <Route path="/teachers/:teacherId">
-          <ProtectedRoute><Shell><TeacherDetails /></Shell></ProtectedRoute>
+          <ProtectedRoute><StaffPage><TeacherDetails /></StaffPage></ProtectedRoute>
         </Route>
         <Route path="/registrations">
           <RegistrationRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<RegistrationPageFallback />}>
                 <Registrations />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </RegistrationRoute>
         </Route>
         <Route path="/documents">
           <DocumentsRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<DocumentsPageFallback />}>
                 <Documents />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </DocumentsRoute>
         </Route>
         <Route path="/guardians/import">
           <StaffRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<ParentPageFallback />}>
                 <GuardianBulkImport />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </StaffRoute>
         </Route>
         <Route path="/guardians">
           <StaffRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<ParentPageFallback />}>
                 <Guardians />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </StaffRoute>
         </Route>
         <Route path="/notifications">
           <StaffRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<NotificationsPageFallback />}>
                 <Notifications />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </StaffRoute>
         </Route>
         <Route path="/receipts">
           <StaffRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<FinancePageFallback />}>
                 <Receipts />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </StaffRoute>
         </Route>
         <Route path="/finance">
-          <FinanceRoute><Shell><FinanceDashboard /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><FinanceDashboard /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/fee-plans">
-          <FinanceRoute><Shell><FeePlans /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><FeePlans /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/charges">
-          <FinanceRoute><Shell><StudentCharges /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><StudentCharges /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/payments">
-          <FinanceRoute><Shell><Payments /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><Payments /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/staff/attendance">
-          <FinanceRoute><Shell><StaffAttendance /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><StaffAttendance /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/staff/schedules">
-          <FinanceRoute><Shell><StaffSchedules /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><StaffSchedules /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/staff/payroll/history">
-          <FinanceRoute><Shell><PayrollHistory /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><PayrollHistory /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/staff/payroll">
-          <FinanceRoute><Shell><Payroll /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><Payroll /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/staff">
-          <FinanceRoute><Shell><Employees /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><Employees /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/payroll/history"><Redirect to="/staff/payroll/history" /></Route>
         <Route path="/finance/payroll"><Redirect to="/staff/payroll" /></Route>
         <Route path="/finance/treasury/reconciliation">
-          <FinanceRoute><Shell><TreasuryReconciliation /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><TreasuryReconciliation /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/treasury">
-          <FinanceRoute><Shell><Treasury /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><Treasury /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/expenses">
-          <FinanceRoute><Shell><Expenses /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><Expenses /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/period-close">
-          <FinanceRoute><Shell><FinancialPeriodClose /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><FinancialPeriodClose /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/statements">
-          <FinanceRoute><Shell><FinancialStatements /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><FinancialStatements /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/finance/reports">
-          <FinanceRoute><Shell><FinancialReports /></Shell></FinanceRoute>
+          <FinanceRoute><StaffPage><FinancialReports /></StaffPage></FinanceRoute>
         </Route>
         <Route path="/academic-substitutions">
-          <AttendanceRoute>{isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.some(r=>["teacher","branch_manager","academic_supervisor"].includes(r))) ? <Shell><Suspense fallback={<AttendancePageFallback />}><AcademicSubstitutions key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell> : <Redirect to="/dashboard" />}</AttendanceRoute>
+          <AttendanceRoute>{isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.some(r=>["teacher","branch_manager","academic_supervisor"].includes(r))) ? <StaffPage><Suspense fallback={<AttendancePageFallback />}><AcademicSubstitutions key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></StaffPage> : <Redirect to="/dashboard" />}</AttendanceRoute>
         </Route>
         <Route path="/paper-followup">
-          {loading || authorizationLoading ? <AttendancePageFallback /> : isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
+          {loading || authorizationLoading ? <AttendancePageFallback /> : isPaperWebAvailable() && isSchoolAdmin ? <ProtectedRoute><StaffPage><Suspense fallback={<AttendancePageFallback />}><SmartPaperFollowup key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></StaffPage></ProtectedRoute> : <Redirect to="/dashboard" />}
         </Route>
         <Route path="/excellence">
-          {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.includes("teacher")) ? <ProtectedRoute><Shell><Suspense fallback={<AttendancePageFallback />}><ExcellenceRaces key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></Shell></ProtectedRoute> : <Redirect to="/dashboard" />}
+          {isPaperWebAvailable() && (isSchoolAdmin || activeRoleCodes.includes("teacher")) ? <ProtectedRoute><StaffPage><Suspense fallback={<AttendancePageFallback />}><ExcellenceRaces key={(user?.id??"")+":"+(school?.id??"")} /></Suspense></StaffPage></ProtectedRoute> : <Redirect to="/dashboard" />}
         </Route>
         <Route path="/attendance/session">
-          <AttendanceRoute><Shell><TeacherSession /></Shell></AttendanceRoute>
+          <AttendanceRoute><StaffPage><TeacherSession /></StaffPage></AttendanceRoute>
         </Route>
         <Route path="/attendance">
           <AttendanceRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<AttendancePageFallback />}>
                 <Attendance />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </AttendanceRoute>
         </Route>
         <Route path="/school-track">
           <SchoolTrackRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<ModuleFallback labelKey="fallback.schoolTrack" />}>
                 <SchoolTrack />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </SchoolTrackRoute>
         </Route>
         <Route path="/academic-reports">
           <AcademicReportsRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<AcademicReportsPageFallback />}>
                 <AcademicReports />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </AcademicReportsRoute>
         </Route>
         <Route path="/memorization/hifz">
-          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="hifz" section="hifz" /></Suspense></Shell></MemorizationRoute>
+          <MemorizationRoute><StaffPage><Suspense fallback={<MemorizationPageFallback />}><Memorization key="hifz" section="hifz" /></Suspense></StaffPage></MemorizationRoute>
         </Route>
         <Route path="/memorization/recitation">
-          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="recitation" section="recitation" /></Suspense></Shell></MemorizationRoute>
+          <MemorizationRoute><StaffPage><Suspense fallback={<MemorizationPageFallback />}><Memorization key="recitation" section="recitation" /></Suspense></StaffPage></MemorizationRoute>
         </Route>
         <Route path="/memorization/revision">
-          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="revision" section="revision" /></Suspense></Shell></MemorizationRoute>
+          <MemorizationRoute><StaffPage><Suspense fallback={<MemorizationPageFallback />}><Memorization key="revision" section="revision" /></Suspense></StaffPage></MemorizationRoute>
         </Route>
         <Route path="/memorization/assessment">
-          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="assessment" section="assessment" /></Suspense></Shell></MemorizationRoute>
+          <MemorizationRoute><StaffPage><Suspense fallback={<MemorizationPageFallback />}><Memorization key="assessment" section="assessment" /></Suspense></StaffPage></MemorizationRoute>
         </Route>
         <Route path="/memorization/student-card">
-          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="student-card" section="student-card" /></Suspense></Shell></MemorizationRoute>
+          <MemorizationRoute><StaffPage><Suspense fallback={<MemorizationPageFallback />}><Memorization key="student-card" section="student-card" /></Suspense></StaffPage></MemorizationRoute>
         </Route>
         <Route path="/memorization/group">
-          <MemorizationRoute><Shell><Suspense fallback={<MemorizationPageFallback />}><Memorization key="group" section="group" /></Suspense></Shell></MemorizationRoute>
+          <MemorizationRoute><StaffPage><Suspense fallback={<MemorizationPageFallback />}><Memorization key="group" section="group" /></Suspense></StaffPage></MemorizationRoute>
         </Route>
         <Route path="/memorization">
           <MemorizationRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<MemorizationPageFallback />}>
                 <Memorization />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </MemorizationRoute>
         </Route>
         <Route path="/members">
           <MembersRoute>
-            <Shell>
+            <StaffPage>
               <Suspense fallback={<MembersPageFallback />}>
                 <Members />
               </Suspense>
-            </Shell>
+            </StaffPage>
           </MembersRoute>
         </Route>
         <Route path="/backups">
-          <ProtectedRoute><Shell><SchoolBackups /></Shell></ProtectedRoute>
-        </Route>
-        <Route path="/">
-          {loading ? <FinancePageFallback /> : <Redirect to={offlineSession ? "/offline" : "/post-login"} />}
+          <ProtectedRoute><StaffPage><SchoolBackups /></StaffPage></ProtectedRoute>
         </Route>
         <Route component={NotFound} />
       </Switch>

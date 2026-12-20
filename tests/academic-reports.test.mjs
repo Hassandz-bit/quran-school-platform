@@ -16,7 +16,7 @@ const [app, route, shell, navigation, locale, helper, page, packageJson] = await
 
 test("registers Academic Reports inside the permission-aware AppShell", () => {
   assert.match(app, /path="\/academic-reports"/);
-  assert.match(app, /<AcademicReportsRoute>[\s\S]*?<Shell>[\s\S]*?<AcademicReports \/>/);
+  assert.match(app, /<AcademicReportsRoute>[\s\S]*?<StaffPage>[\s\S]*?<AcademicReports \/>/);
   assert.doesNotMatch(
     app,
     /path="\/academic-reports"[\s\S]{0,200}<ProtectedRoute>/

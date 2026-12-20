@@ -63,7 +63,7 @@ const BACKUP_TABLE_NAMES = [
 
 test("registers an admin-only backup route and navigation item", () => {
   assert.match(appSource, /path="\/backups"/);
-  assert.match(appSource, /<ProtectedRoute><Shell><SchoolBackups \/><\/Shell><\/ProtectedRoute>/);
+  assert.match(appSource, /<ProtectedRoute><StaffPage><SchoolBackups \/><\/StaffPage><\/ProtectedRoute>/);
   assert.match(navigationSource, /id: "backups" as const/);
   assert.match(navigationSource, /path: "\/backups"/);
   assert.match(navigationSource, /\.\.\.\(canManageSchool[\s\S]*?id: "backups" as const/);
