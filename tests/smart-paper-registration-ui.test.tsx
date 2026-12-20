@@ -207,6 +207,22 @@ describe("automatic handwriting and review", () => {
    fireEvent.click(screen.getByRole("checkbox",{name:/أؤكد أن الصفحة/}));
    expect(wizard).toHaveBeenCalledWith(expect.objectContaining({firstName:"عفيف"}));
  });
+ test("shows readings progressively and clears a cancelled page before manual review",async()=>{
+   let finish!:(result:unknown)=>void;
+   readPage.mockImplementationOnce((_image,_mode,progress)=>new Promise(resolve=>{
+     progress(1,12,scan("أنس").candidates.slice(0,1));
+     finish=resolve;
+   }));
+   render(<SmartPaperRegistration/>);
+   upload();
+   expect(await screen.findByDisplayValue("أنس")).toBeDisabled();
+   expect(screen.getByRole("checkbox",{name:/أؤكد أن الصفحة/})).toBeDisabled();
+   fireEvent.click(screen.getByRole("button",{name:"إيقاف القراءة"}));
+   await act(async()=>finish(scan("أنس")));
+   expect(screen.queryByDisplayValue("أنس")).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole("checkbox",{name:/أؤكد أن الصفحة/}));
+   expect(wizard).toHaveBeenCalledWith({});
+ });
  test("a stopped retry only keeps visible corrections and rejects a late OCR result",async()=>{
    let finish!:(result:unknown)=>void;
    readPage.mockResolvedValueOnce(scan("نوح")).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));

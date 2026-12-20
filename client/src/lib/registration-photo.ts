@@ -2,6 +2,42 @@ import { MAX_PAGE_PIXELS, MAX_PAPER_EDGE, type OpenPaperBatch } from "./paper-lo
 import { SMART_PAPER_MAX_BYTES } from "./smart-paper-registration";
 import { isPaperWebAvailable } from "./paper-web-only";
 
+// Read still WebP dimensions before allocating a bitmap. Extended containers
+// may carry a colour profile before the actual VP8 or VP8L image. Check both
+// sizes so that a small declared canvas cannot hide a larger encoded frame.
+function webpSize(data: Uint8Array) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const tag = (i: number) => String.fromCharCode(data[i], data[i+1], data[i+2], data[i+3]);
+  const u32 = (i: number) => view.getUint32(i, true);
+  const invalid = (): never => { throw Error("invalid_registration_photo"); };
+  if (data.length < 20 || tag(0) !== "RIFF" || tag(8) !== "WEBP" || u32(4) !== data.length - 8) invalid();
+  let width = 0, height = 0, canvasWidth = 0, canvasHeight = 0;
+  for (let i = 12; i < data.length;) {
+    if (i + 8 > data.length) invalid();
+    const name = tag(i), length = u32(i + 4), start = i + 8;
+    i = start + length + length % 2;
+    if (i > data.length || name === "ANIM" || name === "ANMF") invalid();
+    if (name === "VP8X") {
+      if (start !== 20 || length !== 10 || (data[start] & 2)) invalid();
+      canvasWidth = 1 + (u32(start + 4) & 0xffffff);
+      canvasHeight = 1 + (u32(start + 6) >>> 8);
+    } else if (name === "VP8 ") {
+      if (width || length < 10 || (data[start] & 1) ||
+          data[start + 3] !== 0x9d || data[start + 4] !== 1 || data[start + 5] !== 0x2a) invalid();
+      width = view.getUint16(start + 6, true) & 0x3fff;
+      height = view.getUint16(start + 8, true) & 0x3fff;
+      if (!width || !height) invalid();
+    } else if (name === "VP8L") {
+      if (width || length < 5 || data[start] !== 0x2f || data[start + 4] & 0xe0) invalid();
+      const sizes = u32(start + 1);
+      width = 1 + (sizes & 0x3fff);
+      height = 1 + ((sizes >>> 14) & 0x3fff);
+    }
+  }
+  if (!width || (canvasWidth && (canvasWidth !== width || canvasHeight !== height))) invalid();
+  return { width, height };
+}
+
 export function photoDimensions(data: Uint8Array, type: string) {
   const u16 = (i: number) => data[i] * 256 + data[i + 1];
   let width = 0, height = 0;
@@ -11,6 +47,8 @@ export function photoDimensions(data: Uint8Array, type: string) {
   ) {
     width = u16(16) * 65536 + u16(18);
     height = u16(20) * 65536 + u16(22);
+  } else if (type === "image/webp") {
+    ({ width, height } = webpSize(data));
   } else if (type === "image/jpeg" && u16(0) === 0xffd8) {
     for (let i = 2; i < data.length - 9;) {
       if (data[i++] !== 255) break;
@@ -82,12 +120,15 @@ export async function openRegistrationPhoto(file: File): Promise<OpenPaperBatch>
           if (v < 200) dark++;
         }
         const blank = max - min < 35 || dark < Math.max(12, width * height / 17000);
-        const image = await new Promise<Blob>((ok, fail) =>
+        const archive = await new Promise<Blob>((ok, fail) =>
           c.toBlob((b) => b ? ok(b) : fail(Error("render_failed")), "image/jpeg", .95)
         );
+        // Avoid a second lossy encode of a small phone scan before recognition.
+        // The archived PDF still contains only the sanitized raster.
+        const image = turns === 0 && scale === 1 ? file : archive;
         const { PDFDocument } = await import("pdf-lib");
         const safe = await PDFDocument.create({ updateMetadata: false });
-        const jpg = await safe.embedJpg(await image.arrayBuffer());
+        const jpg = await safe.embedJpg(await archive.arrayBuffer());
         const ratio = 842 / Math.max(width, height);
         const target = safe.addPage([width * ratio, height * ratio]);
         target.drawImage(jpg, { x: 0, y: 0, ...target.getSize() });

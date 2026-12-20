@@ -140,7 +140,7 @@ export const EXACT_UI_ENGLISH: Record<string, string> = {
   "قراءة الحضور والدرجات": "Read attendance and grades",
   "اكتب رقمًا واحدًا في وسط كل خانة بالقلم الداكن. 5 ممتاز، 4 جيد، 3 حسن، 2 متوسط، 1 يعيد. ضع × لعدم الاستظهار أو المراجعة، وشرطة (–) لغير المقيّم.": "Write one digit per cell in dark ink. 5 excellent, 4 good, 3 fair, 2 average, 1 repeat. Use × for not recited or revised and a dash for not assessed.",
   "ظلّل مربعًا واحدًا للحضور. ح حاضر، غ غائب، ت متأخر، ع غياب بعذر. ضع شرطة في خانات تقييم الغائب. اترك العلامات السوداء ظاهرة عند التصوير.": "Fill one attendance box. Use a dash for absent students’ assessments. Keep all four alignment markers visible.",
-  "تعذّرت قراءة الملف. استخدم صورة JPG أو PNG حتى 24 ميغابكسل أو ملف PDF غير مشفر حتى 30 صفحة.": "Use a JPG or PNG photo up to 24 MP or an unencrypted PDF up to 30 pages.",
+  "تعذّرت قراءة الملف. استخدم صورة JPG أو PNG أو WebP حتى 24 ميغابكسل أو ملف PDF غير مشفر حتى 30 صفحة.": "Use a JPG, PNG or WebP photo up to 24 MP or an unencrypted PDF up to 30 pages.",
   "مراجعة التسجيل": "Review registration",
   "العودة لتصحيح القراءة": "Return to correct the reading",
   "الطور الدراسي": "Education level",

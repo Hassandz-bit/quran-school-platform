@@ -1,4 +1,4 @@
-export type InkLine = { width: number; height: number; gray: Uint8Array; binary: Uint8Array };
+export type InkLine = { width: number; height: number; gray: Uint8Array; binary: Uint8Array; onRule?: boolean };
 export type ReadingMode = "handwriting" | "print" | "latin";
 export type Reading = { text: string; confidence: number | null };
 export const unreadable: Reading = { text: "", confidence: null };
@@ -111,7 +111,7 @@ export function arabicText(input: string): string {
 
 // CTC models predict visual order. Collapse repeated labels before reversing
 // the code points. Do not reverse the string again when rendering RTL inputs.
-export function decodeArabic(probs: Float32Array, vocabulary: string[]): Reading {
+export function decodeArabic(probs: Float32Array, vocabulary: string[], numeric = false): Reading {
   const count = vocabulary.length;
   if (!count || !probs.length || probs.length % count) return unreadable;
   let last = 0, sum = 0, letters = 0;
@@ -130,7 +130,8 @@ export function decodeArabic(probs: Float32Array, vocabulary: string[]): Reading
     }
     last = best;
   }
-  const text = arabicText(visual.reverse().join(""));
+  const text = numeric ? visual.join("").trim() : arabicText(visual.reverse().join(""));
+  if (numeric && !/^[+0-9٠-٩۰-۹ ()./-]+$/u.test(text)) return unreadable;
   return text && letters ? { text, confidence: Math.round(100 * sum / letters) } : unreadable;
 }
 

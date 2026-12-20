@@ -72,7 +72,7 @@ export async function readRegistrationFields(
   image: Blob,
   requests: FieldRequest[],
   mode: ReadingMode,
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (done: number, total: number, candidates?: PaperCandidate[]) => void,
   signal?: AbortSignal,
 ): Promise<PaperCandidate[]> {
   if (!isPaperWebAvailable() || !requests.length || requests.length > 12 ||
@@ -82,18 +82,29 @@ export async function readRegistrationFields(
   let arabic: Worker | undefined;
   let latin: import("tesseract.js").Worker | undefined;
   let disposed = false;
-  let arabicFailed = false;
+  const failures = new Set<string>();
   const results: PaperCandidate[] = [];
+  const modelFor = (line: InkLine, field: PaperField) => {
+    if (mode === "latin" || field === "guardianEmail") return "latin";
+    if (line.onRule && field === "guardianRelation") return "relation";
+    if (!isContact(field)) return mode;
+    if (!line.onRule) return "latin";
+    if (field === "educationYear" && line.width > 2 * line.height) return mode;
+    return "numeric";
+  };
   async function recognize(line: InkLine, field: PaperField): Promise<Reading> {
-    if (!isContact(field) && mode !== "latin") {
-      if (arabicFailed) throw Error("reader_unavailable");
+    const model = modelFor(line, field);
+    if (model !== "latin") {
+      if (failures.has(model)) throw Error("reader_unavailable");
       arabic ??= new Worker(new URL("./paper-arabic.worker.ts", import.meta.url), { type: "module" });
       const worker = arabic;
       return deadline(
         new Promise<Reading>((resolve, reject) => {
           worker.onmessage = ({ data }) => data.error ? reject(Error("reader_unavailable")) : resolve(data);
           worker.onerror = () => reject(Error("reader_unavailable"));
-          worker.postMessage({ line, mode }, [line.gray.buffer, line.binary.buffer]);
+          const checkName = line.onRule && ["firstName", "lastName", "guardianName"].includes(field);
+          worker.postMessage({ line, mode, numeric: model === "numeric", relation: model === "relation", checkName },
+            [line.gray.buffer, line.binary.buffer]);
         }),
         60000,
         signal,
@@ -165,21 +176,21 @@ export async function readRegistrationFields(
           result = await recognize(line, field);
         } catch {
           signal?.throwIfAborted();
-          if (!isContact(field) && mode !== "latin") {
+          if (modelFor(line, field) !== "latin") {
             arabic?.terminate();
             arabic = undefined;
-            arabicFailed = true;
+            failures.add(modelFor(line, field));
           } else {
             await latin?.terminate();
             latin = undefined;
           }
           results.push({ field, region: r, ...unreadable, hasInk: true, unavailable: true });
-          onProgress?.(results.length, requests.length);
+          onProgress?.(results.length, requests.length, results.slice());
           continue;
         }
       }
       results.push({ field, ...result, region: r, hasInk: !!line });
-      onProgress?.(results.length, requests.length);
+      onProgress?.(results.length, requests.length, results.slice());
     }
     return results;
   } finally {
@@ -201,7 +212,7 @@ export type PageReading = {
 export async function readRegistrationPage(
   image: Blob,
   mode: ReadingMode | undefined,
-  onProgress: (done: number, total: number) => void,
+  onProgress: (done: number, total: number, candidates?: PaperCandidate[]) => void,
   signal: AbortSignal,
 ): Promise<PageReading> {
   if (!isPaperWebAvailable()) throw Error("web_only");
@@ -220,6 +231,8 @@ export async function readRegistrationPage(
     canvas.height = height;
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw Error("invalid_canvas");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, width, height);
     ctx.drawImage(bitmap, 0, 0);
     const pixels = ctx.getImageData(0, 0, width, height).data;
     const layout = findRegistrationLayout(pixels, width, height);
@@ -228,7 +241,12 @@ export async function readRegistrationPage(
     style = mode ?? (layout.rtl ? "handwriting" : "latin");
     for (const [key, box] of Object.entries(layout.boxes)) {
       const ink = extractWriting(pixels, width, height, box);
-      requests.push({ field: key as PaperField, region: box.region, ink });
+      const region = { ...box.region };
+      if (ink?.onRule) {
+        const bottom = box.rule.y + Math.max(box.rule.left * box.rule.slope, box.rule.right * box.rule.slope);
+        region.height = Math.min(1, (bottom + box.above * .64) / height) - region.y;
+      }
+      requests.push({ field: key as PaperField, region, ink });
     }
     if (layout.photo && hasPhoto(pixels, width, height, layout.photo)) photoRegion = layout.photo;
   } finally {

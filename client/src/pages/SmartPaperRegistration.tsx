@@ -40,7 +40,7 @@ export default function SmartPaperRegistration() {
  const [finishedPages,setFinishedPages]=useState<Record<number,string>>({});
  const [existingPages,setExistingPages]=useState<Record<number,string>>({});
  const [sourceName,setSourceName]=useState("");
- const scanErrorText=locale==="ar"?"تعذّرت قراءة الملف. استخدم صورة JPG أو PNG حتى 24 ميغابكسل أو ملف PDF غير مشفر حتى 30 صفحة.":"Use a JPG or PNG photo up to 24 MP or an unencrypted PDF up to 30 pages.";
+ const scanErrorText=locale==="ar"?"تعذّرت قراءة الملف. استخدم صورة JPG أو PNG أو WebP حتى 24 ميغابكسل أو ملف PDF غير مشفر حتى 30 صفحة.":"Use a JPG, PNG or WebP photo up to 24 MP or an unencrypted PDF up to 30 pages.";
  const [url, setUrl] = useState("");
  const [error, setError] = useState(false);
  const [registeredId, setRegisteredId] = useState<string | null>(null);
@@ -110,7 +110,12 @@ export default function SmartPaperRegistration() {
   setScanLoading(true);
   let batch:OpenPaperBatch|null=null;
   try{
-   if(next.type==="image/jpeg"||next.type==="image/png"){
+   // Some Android pickers omit the MIME type. The decoder still validates
+   // the RIFF container and frame dimensions before opening the image.
+   if((!next.type||next.type==="application/octet-stream")&&/\.webp$/i.test(next.name)){
+    next=new File([next],next.name,{type:"image/webp",lastModified:next.lastModified});
+   }
+   if(next.type==="image/jpeg"||next.type==="image/png"||next.type==="image/webp"){
     const {openRegistrationPhoto}=await import("@/lib/registration-photo");
     batch=await openRegistrationPhoto(next);
    }else{
@@ -272,7 +277,7 @@ export default function SmartPaperRegistration() {
    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">{copy.pending}</p>
    <section className="rounded-xl border bg-white p-4 space-y-3">
     <h2 className="flex items-center gap-2 font-bold"><ScanLine size={19}/>{copy.intake}</h2>
-    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={saving || scanLoading || (!registeredId&&singleStudentConfirmed) || Boolean(registeredId&&archiveStatus!=="archived") || inviteStatus==="sending"} type="file" accept=".pdf,application/pdf,image/jpeg,image/png" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
+    <label className="block text-sm font-semibold">{copy.select}<input ref={input} disabled={saving || scanLoading || (!registeredId&&singleStudentConfirmed) || Boolean(registeredId&&archiveStatus!=="archived") || inviteStatus==="sending"} type="file" accept=".pdf,application/pdf,image/jpeg,image/png,.webp,image/webp" className="mt-2 block w-full min-w-0 rounded-lg border p-2" onChange={event => void selectFile(event.target.files?.[0] ?? null)}/></label>
     <p className="text-xs text-slate-600">{copy.local}</p>
     {scanLoading && <p role="status" className="text-sm text-slate-700">{locale==="ar"?"جارٍ تجهيز الصفحة على جهازك...":"Preparing page locally..."}</p>}
     {error && <p role="alert" className="text-sm text-red-700">{copy.invalid}</p>}

@@ -1,6 +1,63 @@
 import { extractInk, type InkLine } from "./paper-ink.ts";
 import type { WritingBox } from "./registration-layout";
 
+// A pen may sit directly on the printed line. For blue writing on a neutral
+// form, the nearby blue channel distinguishes a real stroke from a grey rule,
+// even when a phone has compressed the colour at a lower resolution.
+function blueWriting(pixels: Uint8ClampedArray, w: number, h: number, box: WritingBox) {
+  const { rule, above } = box;
+  const width = rule.right - rule.left + 1;
+  const baseline = Math.ceil(above * 1.17);
+  const height = baseline + Math.ceil(above * .64);
+  const band = Math.ceil(above * .08);
+  if (width * height > 650_000) return null;
+  const gray = new Uint8Array(width * height).fill(255);
+  const blue = new Uint8Array(width * height);
+  let tinted = 0, dark = 0, crossing = 0;
+  for (let x = 0; x < width; x++) {
+    const sx = rule.left + x, top = Math.round(rule.y + rule.slope * sx) - baseline;
+    for (let y = 0; y < height; y++) {
+      if (top + y < 0 || top + y >= h) continue;
+      const i = 4 * ((top + y) * w + sx), j = y * width + x;
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      gray[j] = g;
+      blue[j] = Math.max(0, Math.min(b - g, b - r, b - g + r - g));
+      if (g >= 165 || y < baseline - above * .86) continue;
+      if (y < baseline - band) {
+        dark++;
+        if (blue[j] >= 10) tinted++;
+      } else if (blue[j] >= 9) crossing++;
+    }
+  }
+  if (crossing < 4 || tinted < Math.max(14, .18 * dark)) return null;
+  const strip = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 0; y < height; y++) {
+    const nearRule = Math.abs(y - baseline) <= band;
+    // Estimate each row separately. Only suppress the lightness of the rule,
+    // retaining strokes darker than the paper underneath them.
+    const level = nearRule ? gray.slice(y * width, (y + 1) * width).sort()[Math.floor(width * .45)] : 255;
+    for (let x = 0; x < width; x++) {
+      const j = y * width + x;
+      let strength = 0;
+      if (y >= baseline - above * .94 && y < baseline - band && x > above * .6 && x < width - above * .15) {
+        strength = 12;
+      } else {
+        for (let row = Math.max(0,y-2); row <= Math.min(height-1,y+2); row++)
+          for (let col = Math.max(0,x-3); col <= Math.min(width-1,x+3); col++)
+            strength = Math.max(strength, blue[row * width + col]);
+      }
+      let contrast = Math.max(0, level - gray[j]);
+      if (nearRule && strength > 6) contrast = Math.max(contrast, 255 - gray[j] - (255 - level) * .42);
+      if (y > baseline + above * .25 || y < baseline - above * .94 || x < above * .58) strength -= 5;
+      contrast *= Math.min(1, Math.max(0, (strength - 3) / 4));
+      if (nearRule && strength >= 7 && gray[j] < level - 28) contrast = 255 - gray[j];
+      strip.fill(255 - Math.floor(contrast), j * 4, j * 4 + 3);
+    }
+  }
+  const line = extractInk(strip, width, height);
+  return line ? { ...line, onRule: true } : null;
+}
+
 // Sample the strip relative to its own detected baseline, not the position
 // of an empty form on screen. Keep the page unchanged for review and archiving.
 export function extractWriting(pixels: Uint8ClampedArray, w: number, h: number, box: WritingBox): InkLine | null {
@@ -9,6 +66,8 @@ export function extractWriting(pixels: Uint8ClampedArray, w: number, h: number, 
   const extra = Math.round(above * .55);
   const height = extra + above + below, baseline = extra + above;
   if (width < 8 || height < 8 || width * height > 650_000 || pixels.length !== w * h * 4) return null;
+  const tinted = blueWriting(pixels, w, h, box);
+  if (tinted) return tinted;
   const strip = new Uint8ClampedArray(width * height * 4).fill(255);
   const band = Math.max(2, Math.round(above * .065));
   const body = new Uint8Array(width);

@@ -27,6 +27,21 @@ function exactOption<K extends string>(options: Record<K, [string, string]>, tex
   return (Object.keys(options) as K[]).find(k => k === value || options[k].some(v => key(v) === value));
 }
 
+// Written years may include the stage in the same box. Only parse whole,
+// known phrases, never a partial match inside a class or school name.
+function studyPhrase(raw: string) {
+  const words = key(raw).replace(/^سنة\s+/, "").split(" ");
+  const end = words[words.length - 1] ?? "";
+  const level = exactOption(levels, end);
+  if (level) words.pop();
+  if (words.length !== 1) return {};
+  const order = ["اولى", "ثانية", "ثالثة", "رابعة", "خامسة", "سادسة", "سابعة", "ثامنة", "تاسعة", "عاشرة"];
+  const index = order.indexOf(key(words[0])) + 1;
+  const year = index ? String(index) : reviewedCandidateValue("educationYear", words[0]);
+  if (!year || (level && !getEducationYearOptions(level).includes(Number(year)))) return {};
+  return { level, year };
+}
+
 const printed = new Set([
   "الاسم", "اللقب", "الاسم الأول", "اسم العائلة", "بيانات التلميذ", "بيانات الطالب",
   "اسم ولقب ولي الأمر", "اسم ولي الأمر", "الاسم الكامل لولي الأمر", "بيانات ولي الأمر",
@@ -43,7 +58,8 @@ export function formValue(field: PaperField, text: string) {
     if (["عمة", "خالة"].includes(v)) return "aunt";
     return exactOption(relations, text) ?? "";
   }
-  if (field === "educationLevel") return exactOption(levels, text) ?? "";
+  if (field === "educationLevel") return exactOption(levels, text) ?? studyPhrase(text).level ?? "";
+  if (field === "educationYear") return studyPhrase(text).year ?? "";
   return reviewedCandidateValue(field, text);
 }
 
@@ -53,6 +69,23 @@ export function suggestedValue(item: PaperCandidate) {
   const value = formValue(item.field, item.text);
   if (item.field === "guardianPhone" && value.replace(/\D/g, "").length < 8) return "";
   return value;
+}
+
+export function registrationDraft(candidates: PaperCandidate[]): PaperValues {
+  const draft: PaperValues = {};
+  for (const item of candidates) {
+    const value = suggestedValue(item);
+    if (value) draft[item.field] = value;
+  }
+  for (const item of candidates) {
+    if ((item.field !== "educationYear" && item.field !== "educationLevel") || !draft[item.field]) continue;
+    const { year, level } = studyPhrase(item.text);
+    if (!year || !level || (draft.educationLevel && draft.educationLevel !== level) ||
+        (draft.educationYear && draft.educationYear !== year)) continue;
+    draft.educationLevel = level;
+    draft.educationYear = year;
+  }
+  return draft;
 }
 
 export function enrollmentValues(raw: PaperValues): EnrollmentValues {
