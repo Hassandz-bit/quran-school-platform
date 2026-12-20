@@ -1,4 +1,4 @@
-import { useRememberPage } from "@/contexts/WebWork";
+import { useSidebarScroll } from "@/hooks/useSidebarScroll";
 import { useOverlayHistory } from "@/hooks/useNavigationHistory";
 import { isPaperWebAvailable } from "@/lib/paper-web-only";
 import { useAcademicLifecycleAvailability } from "@/hooks/useAcademicLifecycleAvailability";
@@ -16,9 +16,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -56,23 +54,6 @@ function isActive(path: string, itemPath: string) {
 }
 
 const SIDEBAR_SCROLL_KEY = "quranos:app-sidebar-scroll";
-
-function readStoredScroll(key: string): number {
-  try {
-    const value = Number(window.sessionStorage.getItem(key));
-    return Number.isFinite(value) ? value : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function storeScroll(key: string, value: number) {
-  try {
-    window.sessionStorage.setItem(key, String(value));
-  } catch {
-    // Keep navigation usable when session storage is unavailable.
-  }
-}
 
 function Brand({
   schoolName,
@@ -118,7 +99,7 @@ function NavigationList({
   ariaLabel,
 }: {
   items: readonly AppNavigationItem[];
-  currentPath: string;
+  currentPath?: string;
   onNavigate: (path: string) => void;
   compact?: boolean;
   groupLabels: Record<"school" | "learning" | "management", string>;
@@ -141,7 +122,7 @@ function NavigationList({
             )}
             <div className="space-y-1">
               {groupItems.map(item => {
-                const active = isActive(currentPath, item.path);
+                const active = currentPath === item.path;
                 const Icon = item.icon;
                 return (
                   <button
@@ -172,7 +153,6 @@ function NavigationList({
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  useRememberPage();
   const academicLifecycleAvailable = useAcademicLifecycleAvailability();
   const [location, setLocation] = useLocation();
   const {
@@ -192,7 +172,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [canViewSchoolTrack, setCanViewSchoolTrack] = useState(false);
   const [canViewRegistrations, setCanViewRegistrations] = useState(false);
   const [canViewDocuments, setCanViewDocuments] = useState(false);
-  const sidebarScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -348,6 +327,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
     () => getBottomNavigation(navigation),
     [navigation]
   );
+  // A dedicated child tab (e.g. /attendance/session) wins over its parent.
+  const activePath = navigation.find(item => item.path === location)?.path
+    ?? navigation.find(item => isActive(location, item.path))?.path;
   const currentHeading = getStaffPortalHeading(location,navigation,activeRoleCodes,isSchoolAdmin,locale);
   const alerts=usePortalNotifications(user?.id,school?.id,staffNotificationContext(activeRoleCodes,isSchoolAdmin),location);
   const groupLabels = useMemo(
@@ -364,25 +346,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const ExpandIcon = direction === "rtl" ? PanelRightOpen : PanelLeftOpen;
   const DrawerChevron = direction === "rtl" ? ChevronLeft : ChevronRight;
 
-  useLayoutEffect(() => {
-    const container = sidebarScrollRef.current;
-    if (!container) return;
-
-    container.scrollTop = readStoredScroll(SIDEBAR_SCROLL_KEY);
-    const frame = window.requestAnimationFrame(() => {
-      const activeItem = container.querySelector<HTMLElement>('[aria-current="page"]');
-      if (!activeItem) return;
-
-      const containerRect = container.getBoundingClientRect();
-      const itemRect = activeItem.getBoundingClientRect();
-      if (itemRect.top < containerRect.top || itemRect.bottom > containerRect.bottom) {
-        activeItem.scrollIntoView({ block: "nearest", inline: "nearest" });
-        storeScroll(SIDEBAR_SCROLL_KEY, container.scrollTop);
-      }
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, [location, navigation.length, sidebarExpanded]);
+  const sidebarScrollRef = useSidebarScroll(SIDEBAR_SCROLL_KEY, activePath);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -395,7 +359,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [drawerOpen]);
 
   const navigate = (path: string) => {
-    setLocation(path);
+    if (path !== location || window.location.search || window.location.hash) setLocation(path);
     setDrawerOpen(false);
   };
 
@@ -444,12 +408,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
         <div
           ref={sidebarScrollRef}
-          onScroll={event => storeScroll(SIDEBAR_SCROLL_KEY, event.currentTarget.scrollTop)}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
         >
           <NavigationList
             items={navigation}
-            currentPath={location}
+            currentPath={activePath}
             onNavigate={navigate}
             compact={!sidebarExpanded}
             groupLabels={groupLabels}
@@ -479,8 +442,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             : sidebarExpanded ? "md:ml-64" : "md:ml-20"
         )}
       >
-        <header className="sticky top-0 z-20 flex min-h-16 py-1.5 items-center justify-between gap-1 border-b border-[#E2E9E3] bg-[#FDFEFA]/95 px-2 backdrop-blur md:px-7">
-          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
+        <header className="sticky top-0 z-20 grid min-h-20 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-0.5 border-b py-1.5 md:grid-cols-[minmax(0,1fr)_auto] lg:flex lg:min-h-18 lg:justify-between border-[#E2E9E3] bg-[#FDFEFA]/95 px-2 backdrop-blur md:px-7">
+          <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:gap-3">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -489,11 +452,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
             >
               <Menu size={21} aria-hidden="true" />
             </button>
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5 md:flex-row md:items-center md:gap-2">
-              <SchoolIdentity name={school?.name ?? fallbackSchoolName} logoUrl={schoolLogoUrl} size="sm" className="w-full gap-1.5 md:w-auto md:max-w-[28vw]" />
-              <div className="min-w-0 max-w-full flex-1">
+            <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:gap-2">
+              <SchoolIdentity name={school?.name ?? fallbackSchoolName} logoUrl={schoolLogoUrl} size="sm" className="w-full gap-1.5 lg:w-auto lg:max-w-[40%]" />
+              <div className="col-span-full row-start-2 flex min-w-0 items-center justify-between gap-2 px-1 lg:block lg:flex-1 lg:px-0">
                 <PortalHeading portal={currentHeading.portal} windowLabel={currentHeading.window}/>
-                <p className="hidden truncate text-[11px] text-[#718377] md:block">
+                <p className="hidden max-w-[32%] truncate text-[11px] text-[#718377] md:block lg:max-w-full">
                   {profile?.full_name?.trim() || user?.email || t("shell.account")}
                 </p>
               </div>
@@ -503,7 +466,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {navigation.some(item=>item.id==="notifications")&&<PortalNotificationControls count={alerts.unreadCount} onOpen={()=>navigate("/notifications")} soundEnabled={alerts.soundEnabled} toggleSound={alerts.toggleSound} soundAvailable={alerts.soundAvailable}/>}
             <PrepareTeacherOffline />
             <PreferencesDialog />
-            <span className="hidden rounded-full bg-[#F3E8C6] px-3 py-1 text-xs font-extrabold text-[#0F5132] sm:inline" dir="ltr">
+            <span className="hidden rounded-full bg-[#F3E8C6] px-3 py-1 text-xs font-extrabold text-[#0F5132] xl:inline" dir="ltr">
               Quran<span className="text-[#B28820]">OS</span>
             </span>
           </div>
@@ -520,7 +483,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       >
         <div className="mx-auto flex max-w-lg items-end justify-around gap-1">
           {bottomNavigation.map(item => {
-            const active = isActive(location, item.path);
+            const active = activePath === item.path;
             const Icon = item.icon;
             return (
               <button
@@ -589,7 +552,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     </h2>
                     <div className="grid gap-1">
                       {items.map(item => {
-                        const active = isActive(location, item.path);
+                        const active = activePath === item.path;
                         const Icon = item.icon;
                         return (
                           <button

@@ -30,6 +30,11 @@
     --font-heading: "Noto Kufi Arabic", sans-serif;
   }
 
+  /* Long pages and short loading states must share the same viewport width. */
+  html:has(.qos-themed-shell) {
+    scrollbar-gutter: stable;
+  }
+
   html {
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;

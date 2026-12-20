@@ -14,7 +14,7 @@ const [app, students, profile, page] = await Promise.all([
 test("registers Student 360 inside the existing protected app shell", () => {
   assert.match(app, /const Student360 = lazy/);
   assert.match(app, /path="\/students\/:studentId"/);
-  assert.match(app, /<ProtectedRoute>[\s\S]*?<Shell>[\s\S]*?<Student360 \/>/);
+  assert.match(app, /path="\/students\/:studentId">\s*<StudentsRoute>\s*<StaffPage>[\s\S]*?<Student360 \/>/);
 });
 
 test("uses the requested student id and school tenant boundary", () => {

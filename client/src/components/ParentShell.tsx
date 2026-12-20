@@ -1,3 +1,4 @@
+import { useSidebarScroll } from "@/hooks/useSidebarScroll";
 import { useRememberPage } from "@/contexts/WebWork";
 import { type ReactNode, useEffect, useState } from "react";
 import { Award, Bell, BookOpen, BookOpenCheck, Brain, ClipboardList, CalendarCheck2, Mic, Repeat, Star, CircleDollarSign, GraduationCap, Home, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
@@ -64,6 +65,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   const currentWindowLabel = getParentWindowLabel(location,section,locale);
   const sectionLabel = (id:ParentSection) => parentSectionLabels[id][locale==="ar"?0:1];
   const selectedStudentId = currentStudentId || (linkedStudents.some(item => item.studentId === lastStudentId) ? lastStudentId : linkedStudents.length === 1 ? linkedStudents[0].studentId : "");
+  const sidebarScrollRef = useSidebarScroll("quranos:parent-sidebar-scroll", currentStudentId ? section : location);
   const selectedStudent = linkedStudents.find(item => item.studentId === selectedStudentId);
   const visibleSchool = selectedStudent ?? (linkedStudents.length && linkedStudents.every(item => item.schoolId === linkedStudents[0].schoolId) ? linkedStudents[0] : null);
   const schoolName = visibleSchool?.schoolName;
@@ -117,11 +119,12 @@ export default function ParentShell({ children }: { children: ReactNode }) {
   };
   const navigate = (path: string) => {
     setDrawerOpen(false);
-    setLocation(path);
+    if (path !== location || window.location.search || window.location.hash) setLocation(path);
   };
   const openSection = (next: ParentSection) => {
     setDrawerOpen(false);
-    window.scrollTo({ top: 0, behavior: "auto" });
+    if (currentStudentId && section === next) return;
+    window.scrollTo({ top: 0, behavior: "instant" });
     if (selectedStudentId && currentStudentId !== selectedStudentId) {
       setLocation(navigationTabPath(`/parent/students/${encodeURIComponent(selectedStudentId)}`,"",next));
     } else setSection(next);
@@ -140,7 +143,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
       className={`relative flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-start text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${compact ? "justify-center" : ""} ${active ? "bg-white/15 text-white ring-1 ring-inset ring-white/15 before:absolute before:inset-y-2 before:start-0 before:w-1 before:rounded-full before:bg-[#E3B854]" : "text-white/80 hover:bg-white/10 hover:text-white"}`}>
       <Icon size={19} className="shrink-0" aria-hidden="true" />
       {!compact && <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{label}</span>}
-      {Boolean(badge) && <span className="flex min-w-5 items-center justify-center rounded-full bg-[#E3B854] px-1 text-[10px] font-bold leading-5 text-[#173B2D]">{(badge ?? 0) > 99 ? "99+" : badge}</span>}
+      {Boolean(badge) && <span className={`flex min-w-5 items-center justify-center rounded-full bg-[#E3B854] px-1 text-[10px] font-bold leading-5 text-[#173B2D] ${compact ? "absolute end-0 top-0" : ""}`}>{(badge ?? 0) > 99 ? "99+" : badge}</span>}
     </button>
   );
   const navigation = (compact: boolean) => <nav aria-label="أقسام بوابة ولي الأمر" className="space-y-1">
@@ -179,7 +182,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <aside id="parent-desktop-nav" className={`fixed bottom-0 top-20 z-30 hidden flex-col border-t border-white/5 bg-[#0B4738] px-2.5 py-5 transition-[width] duration-200 motion-reduce:transition-none md:flex ${direction === "rtl" ? "right-0" : "left-0"} ${expanded ? "w-64" : "w-20"}`}>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{navigation(!expanded)}</div>
+        <div ref={sidebarScrollRef} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">{navigation(!expanded)}</div>
         <div className="border-t border-white/15 pt-3">
           <button type="button" onClick={() => void handleSignOut()} disabled={isSigningOut} aria-label={t("shell.signOut")} title={!expanded ? t("shell.signOut") : undefined} className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-white/80 hover:bg-red-400/15 hover:text-white ${!expanded ? "justify-center" : ""}`}>
             <LogOut size={19} aria-hidden="true" />{expanded && <span>{t("shell.signOut")}</span>}

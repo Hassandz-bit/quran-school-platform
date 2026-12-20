@@ -59,7 +59,7 @@ export default function PrepareTeacherOffline() {
         title="تحميل الحلقات والطلاب وسجلات الحفظ والحضور لهذا الجهاز"
       >
         {busy ? <Loader2 size={15} className="animate-spin" /> : !isOnline ? <WifiOff size={15} /> : <Download size={15} />}
-        <span className="hidden sm:inline">{busy && progress ? `تجهيز ${progress.completed}/${progress.total}` : "تجهيز دون إنترنت"}</span>
+        <span className="hidden xl:inline">{busy && progress ? `تجهيز ${progress.completed}/${progress.total}` : "تجهيز دون إنترنت"}</span>
         <span className="sr-only">{busy ? "جارٍ التجهيز" : "دون إنترنت"}</span>
       </Button>
     </div>
