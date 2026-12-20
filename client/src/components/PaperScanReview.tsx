@@ -17,6 +17,10 @@ type Props = {
   onPhoto: (file: File | null) => void;
   onBusy: (busy: boolean) => void;
 };
+const paperCorners = {
+  ar: ["أعلى اليسار", "أعلى اليمين", "أسفل اليمين", "أسفل اليسار"],
+  en: ["top left", "top right", "bottom right", "bottom left"],
+};
 const labels: Record<PaperField, [string, string]> = {
   firstName: ["الاسم", "First name"], lastName: ["اللقب", "Last name"],
   birthDate: ["تاريخ الميلاد", "Birth date"], previousSchool: ["المؤسسة السابقة", "Previous school"],
@@ -54,6 +58,7 @@ function WritingPreview({ item, url, label, width, height }: {
 export default function PaperScanReview({ page, locked, values, onFields, onPhoto, onBusy }: Props) {
   const { locale } = useLocale();
   const ar = locale === "ar", t = (a: string, b: string) => ar ? a : b;
+  const corners = ar ? paperCorners.ar : paperCorners.en;
   const [aligned, setAligned] = useState<Blob | null>(null);
   const image = aligned ?? page.image;
   const url = useBlobUrl(image);
@@ -174,8 +179,6 @@ export default function PaperScanReview({ page, locked, values, onFields, onPhot
     fields.get(field)?.hasInk || (!busy && values[field] !== undefined));
   const filled = withInk.filter(field => formValue(field, values[field] ?? "")).length;
   const missing = withInk.length - filled;
-  const corners = ar ? ["أعلى اليسار", "أعلى اليمين", "أسفل اليمين", "أسفل اليسار"] :
-    ["top left", "top right", "bottom right", "bottom left"];
 
   return <section aria-label={t("قراءة الاستمارة", "Form reader")} aria-busy={busy}
     className="space-y-4 rounded-xl border bg-white p-3 sm:p-4">
