@@ -2,6 +2,23 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "سجل الشهر المحدد": "Selected month records",
+  "الحصص المستخلفة": "Substitute sessions",
+  "حلقات الاستخلاف": "Substitute classes",
+  "تسجيل حضور أو غياب فردي": "Record individual attendance",
+  "تُحفظ الحالات المحددة فقط. راجع الوحدات قبل الاعتماد.": "Only selected statuses are saved. Review units before confirming.",
+  "حفظ السجلات المحددة": "Save selected records",
+  "مسجل مسبقًا": "Already recorded",
+  "اسم الحصة": "Session name",
+  "تحديد غير المسجلين حاضرين": "Mark unselected as present",
+  "تعذر تحميل سجلات اليوم. حدّث البيانات قبل الحفظ.": "Could not load the day's records. Refresh before saving.",
+  "كشف حضور الموظفين حسب الوظيفة": "Staff attendance by job",
+  "صلاحية الاستخلاف غير نشطة حاليًا.": "Substitution access is not active right now.",
+  "فتح الحصة المستخلفة": "Open substitute session",
+  "الحلقة المستخلفة": "Substitute class",
+  "تعذر تحميل حلقات الاستخلاف. حدّث الصفحة.": "Substitute classes could not be loaded. Refresh the page.",
+  "اختر الغياب والحلقة والمستخلف. يُحدد النظام مدة الصلاحية من الجدول تلقائيًا.": "Select the confirmed absence, class and substitute. Access duration is set from the timetable automatically.",
+  "استخلاف بسبب غياب مثبت": "Substitution due to confirmed absence",
   "أنشطة الحلقة": "Class activities",
   "حدّد السورة والآيات مرة واحدة، ثم اختر التلاميذ المشاركين وقيّم كل تلميذ على حدة.": "Set the surah and verses once, then choose participating students and assess each separately.",
   "هذه الحلقة فردية. اختر الحفظ أو التسميع أو المراجعة من بوابة المعلم.": "All activities are individual. Select memorization, recitation or revision in the teacher portal.",
