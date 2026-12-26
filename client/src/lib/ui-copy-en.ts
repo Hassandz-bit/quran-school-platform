@@ -2,6 +2,7 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "هذا النوع من الوحدات يُسجل فرديًا لتجنب تكرار المستحقات.": "Record this unit individually to avoid duplicate payroll.",
   "سجل الشهر المحدد": "Selected month records",
   "الحصص المستخلفة": "Substitute sessions",
   "حلقات الاستخلاف": "Substitute classes",
