@@ -29,3 +29,10 @@ test("inactive grant is visible but never opens the substitute session",async()=
  expect(await screen.findByText("صلاحية الاستخلاف غير نشطة حاليًا.")).toBeInTheDocument();
  expect(screen.queryByRole("link",{name:"فتح الحصة المستخلفة"})).not.toBeInTheDocument();
 });
+
+test("a teacher with no classes today can select a date with a substitute assignment",async()=>{
+ mocks.scope.mockResolvedValue({classes:[],branches:[]});mocks.grants.mockResolvedValue([{...grant,sessionDate:"2026-12-27"}]);
+ render(<TeacherSession/>);await screen.findByText("لا توجد حلقات متاحة للتسجيل ضمن النطاق المحمّل.");
+ fireEvent.change(screen.getByLabelText("التاريخ"),{target:{value:"2026-12-27"}});
+ expect(await screen.findByRole("link",{name:"فتح الحصة المستخلفة"})).toHaveAttribute("href","/academic-substitutions?grantId=g");
+});

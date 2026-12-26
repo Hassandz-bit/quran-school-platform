@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildStaffBatchRows,hasStaffBatchRecord,staffBatchUnits} from "../client/src/lib/staff-attendance-batch.ts";
+import {buildStaffBatchRows,canSaveStaffBatchRow,hasStaffBatchRecord,staffBatchUnits} from "../client/src/lib/staff-attendance-batch.ts";
 const day="2026-12-26";
 const employee={payeeKind:"employee",employeeId:"e",teacherId:null,branchId:"b",fullName:"Employee",jobLabel:"Guard",payUnit:"day",expectedUnitsPerWeek:5};
 const teacher={payeeKind:"teacher",teacherId:"t",employeeId:null,branchId:"b",fullName:"Teacher",jobLabel:"Teacher",payUnit:"session",expectedUnitsPerWeek:4};
@@ -26,5 +26,11 @@ test("validate explicit statuses, missing labels and payable units",()=>{
  assert.equal(staffBatchUnits({...row,status:"present",sessionLabel:"A",units:"1.5"}),1.5);
  const [hour]=buildStaffBatchRows([{...employee,payUnit:"hour"}],[],[],day);
  assert.equal(hour.units,"");assert.equal(staffBatchUnits({...hour,status:"present"}),null);
- assert.equal(staffBatchUnits({...hour,status:"present",units:"5"}),5);
+ assert.equal(staffBatchUnits({...hour,status:"present",units:"5"}),null);
+ assert.equal(canSaveStaffBatchRow(hour),false);
+});
+
+test("only database-unique attendance keys are eligible for batch save",()=>{
+ const rows=buildStaffBatchRows([employee,teacher,{...teacher,teacherId:"td",payUnit:"day"},{...employee,employeeId:"eh",payUnit:"hour"},{...employee,employeeId:"et",payUnit:"task"},{...employee,employeeId:"es",payUnit:"session"}],[schedule("A")],[],day);
+ assert.deepEqual(rows.map(canSaveStaffBatchRow),[true,true,false,false,false,false]);
 });

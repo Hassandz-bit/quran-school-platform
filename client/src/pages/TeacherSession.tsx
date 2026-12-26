@@ -155,12 +155,14 @@ function SessionContent({userId, schoolId}: {userId: string; schoolId: string}) 
         <h2 className="font-bold">نطاق الحصة</h2>
         <button type="button" disabled={busy} onClick={()=>setRevision(n=>n+1)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm"><RefreshCw size={16}/>تحديث</button>
       </div>
-      {busy ? <p className="py-5 text-sm" role="status">جارٍ تحميل الحلقات...</p> : allChoices.length === 0 ? <p className="py-5 text-sm">لا توجد حلقات متاحة للتسجيل ضمن النطاق المحمّل.</p> :
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <label className="space-y-1 text-sm font-semibold"><span>التاريخ</span><input type="date" value={date} onChange={e=>setDate(e.target.value)} className="h-11 w-full rounded-lg border px-2"/></label>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <label className="space-y-1 text-sm font-semibold"><span>التاريخ</span><input type="date" value={date} onChange={e=>setDate(e.target.value)} className="h-11 w-full rounded-lg border px-2"/></label>
+        {!busy && allChoices.length>0 && <>
           <label className="space-y-1 text-sm font-semibold"><span>الفرع</span><select value={branchId} onChange={e=>{const b=e.target.value;choose(b,allChoices.find(c=>c.branchId===b)?.id??"");}} className="h-11 w-full rounded-lg border px-2"><option value="">اختر الفرع</option>{allBranches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-          {branchId && <HierarchyClassPicker classes={allChoices.filter(c=>c.branchId===branchId)} value={classId} onChange={id=>choose(branchId,id)}/>}
-        </div>}
+          {branchId && allBranches.some(b=>b.id===branchId) && <HierarchyClassPicker classes={allChoices.filter(c=>c.branchId===branchId)} value={classId} onChange={id=>choose(branchId,id)}/>}
+        </>}
+      </div>
+      {busy ? <p className="py-5 text-sm" role="status">جارٍ تحميل الحلقات...</p> : allChoices.length === 0 ? <p className="py-5 text-sm">لا توجد حلقات متاحة للتسجيل ضمن النطاق المحمّل.</p> : null}
     </section>
     {selectedGrant ? <section className="space-y-3 rounded-xl border bg-white p-4">
       <h2 className="font-bold">{tr("الحلقة المستخلفة", "Substitute class")} — {selectedGrant.className}</h2>

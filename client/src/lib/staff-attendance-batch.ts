@@ -40,8 +40,15 @@ export function buildStaffBatchRows(candidates: readonly StaffAttendanceCandidat
   });
 }
 
+// Only these keys are protected by deployed unique indexes. Hour/task and other
+// units can legitimately have multiple rows per day, so a retry could duplicate pay.
+export function canSaveStaffBatchRow(row: BatchAttendanceRow): boolean {
+  return (row.candidate.payeeKind === "employee" && Boolean(row.candidate.employeeId) && row.unitKind === "day")
+    || (row.candidate.payeeKind === "teacher" && Boolean(row.candidate.teacherId) && row.unitKind === "session");
+}
+
 export function staffBatchUnits(row: BatchAttendanceRow): number | null {
-  if (!row.status || row.saved) return null;
+  if (!row.status || row.saved || !canSaveStaffBatchRow(row)) return null;
   if (row.candidate.payeeKind === "teacher" && row.unitKind === "session" && !row.sessionLabel.trim()) return null;
   if (row.sessionLabel.trim().length > 120 || row.note.trim().length > 500) return null;
   if (row.status === "absent" || row.status === "leave") return 0;

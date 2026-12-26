@@ -37,3 +37,12 @@ test("partial error rechecks exact day before allowing retry and does not repeat
  mocks.save.mockResolvedValue("record2");await user.click(screen.getByRole("button",{name:/حفظ السجلات المحددة/}));await waitFor(()=>expect(mocks.save).toHaveBeenCalledTimes(3));
  expect(mocks.save.mock.calls[2][0].candidate.employeeId).toBe("e2");
 });
+
+test("all jobs remain visible but non-unique pay units are excluded from bulk save",async()=>{
+ const user=userEvent.setup();mocks.candidates.mockResolvedValue([...candidates,{...candidates[0],employeeId:"e3",fullName:"عامل بالساعات",payUnit:"hour"}]);mount();
+ await screen.findByText("عامل بالساعات");expect(screen.getByText(/هذا النوع من الوحدات يُسجل فرديًا/)).toBeInTheDocument();
+ await user.click(screen.getByRole("button",{name:"تحديد غير المسجلين حاضرين"}));
+ await user.click(screen.getByRole("button",{name:/حفظ السجلات المحددة/}));
+ await waitFor(()=>expect(mocks.save).toHaveBeenCalledTimes(2));
+ expect(mocks.save.mock.calls.map(c=>c[0].candidate.employeeId)).toEqual(["e1","e2"]);
+});
