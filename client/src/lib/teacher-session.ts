@@ -17,3 +17,19 @@ export function selectSessionClass<T extends SessionClass>(classes: readonly T[]
 export function sessionHref(path: "/attendance/session" | "/attendance" | "/memorization" | "/memorization/hifz" | "/memorization/recitation" | "/memorization/revision" | "/memorization/assessment" | "/memorization/group" | "/memorization/student-card", branchId: string, classId: string, date: string): string {
   return path + "?" + new URLSearchParams({ session: "1", branchId, classId, date }).toString();
 }
+
+// Substitute choices have a separate identity and never acquire ordinary class permissions.
+export type SessionGrant = {
+  id: string; classId: string; className: string; branchId: string; sessionDate: string;
+  allowAttendance: boolean; allowMemorization: boolean; active: boolean;
+};
+export function substituteChoicesForDate<T extends SessionGrant>(grants: readonly T[], date: string) {
+  return grants.filter(grant => grant.sessionDate === date && (grant.allowAttendance || grant.allowMemorization))
+    .map(grant => ({ id: `substitution:${grant.id}`, grant }));
+}
+export function substituteSessionHref(grantId: string) {
+  return "/academic-substitutions?" + new URLSearchParams({ grantId }).toString();
+}
+export function substituteGrantIdFromSearch(search: string) {
+  return new URLSearchParams(search).get("grantId") || null;
+}
