@@ -19,3 +19,12 @@ test("rejects invalid calendar dates and preserves valid leap day",()=>{
   assert.equal(sessionDateFromSearch("?date=2024-02-29","fallback"),"2024-02-29");
   assert.equal(sessionDateFromSearch("?date=tomorrow","fallback"),"fallback");
 });
+
+test("substitution choices are date-scoped, distinct even for an ordinary class, and deep-link by exact grant", async()=>{
+  const {substituteChoicesForDate,substituteSessionHref,substituteGrantIdFromSearch}=await import("../client/src/lib/teacher-session.ts");
+  const g={id:"grant-1",classId:"a",className:"A",branchId:"b",sessionDate:"2026-12-26",allowAttendance:true,allowMemorization:false,active:false};
+  const results=substituteChoicesForDate([g,{...g,id:"other",sessionDate:"2026-12-27"},{...g,id:"empty",allowAttendance:false}],"2026-12-26");
+  assert.equal(results.length,1);assert.equal(results[0].id,"substitution:grant-1");assert.notEqual(results[0].id,g.classId);
+  assert.equal(substituteGrantIdFromSearch(substituteSessionHref(g.id).split("?")[1]),g.id);
+  assert.equal(substituteGrantIdFromSearch(""),null);
+});

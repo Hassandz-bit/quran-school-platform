@@ -2,6 +2,7 @@ import { useWorkState } from "@/contexts/WebWork";
 import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarCheck, ClipboardList, RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
+import StaffAttendanceBatch from "@/components/StaffAttendanceBatch";
 import StaffPayrollNavigation from "@/components/StaffPayrollNavigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,7 +27,11 @@ const today = () => {
   const date = new Date();
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 };
-const monthStart = () => today().slice(0, 7) + "-01";
+const monthStart = (date: string) => date.slice(0, 7) + "-01";
+const monthEnd = (date: string) => {
+  const [year,month] = date.split("-").map(Number);
+  return new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+};
 const statusLabels: Record<AttendanceStatus, string> = {
   present: "حاضر",
   late: "متأخر",
@@ -61,6 +66,8 @@ export default function StaffAttendance() {
   const [note, setNote] = useWorkState("note", "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [bulkSaving,setBulkSaving]=useState(false);
+  const loadVersion=useRef(0);
 
   const selectedScope = useMemo(
     () => scopes.find(scope => (scope.branchId ?? "school") === scopeKey) ?? null,
@@ -79,14 +86,16 @@ export default function StaffAttendance() {
   }, [date, selectedCandidate, teacherSchedules]);
 
   const load = useCallback(async () => {
-    if (!school?.id || !selectedScope) return;
+    if (!school?.id || !selectedScope || !date) return;
+    const version=++loadVersion.current;
     setLoading(true);
     try {
       const [nextCandidates, nextRecords, scheduleResult] = await Promise.all([
         fetchStaffAttendanceCandidates(school.id, selectedScope.branchId),
-        fetchStaffAttendanceRecords(school.id, selectedScope.branchId, monthStart(), today()),
+        fetchStaffAttendanceRecords(school.id, selectedScope.branchId, monthStart(date), monthEnd(date)),
         getSupabaseClient().rpc("list_staff_work_schedules", { target_school_id: school.id, target_branch_id: selectedScope.branchId }),
       ]);
+      if (version!==loadVersion.current) return;
       if (scheduleResult.error) throw scheduleResult.error;
       setCandidates(nextCandidates);
       setRecords(nextRecords);
@@ -98,25 +107,27 @@ export default function StaffAttendance() {
         ? `${nextCandidates[0].payeeKind}:${nextCandidates[0].teacherId ?? nextCandidates[0].employeeId}`
         : ""));
     } catch (error) {
+      if(version!==loadVersion.current) return;
       console.error(error);
+      setCandidates([]);setRecords([]);setTeacherSchedules([]);
       toast.error("تعذر تحميل سجلات الحضور الوظيفي.");
     } finally {
-      setLoading(false);
+      if(version===loadVersion.current)setLoading(false);
     }
-  }, [school?.id, selectedScope]);
+  }, [school?.id, selectedScope, date]);
 
   useEffect(() => {
     if (!school?.id) return;
     void fetchPayrollScopes(school.id).then(next => {
       setScopes(next);
-      setScopeKey(current => current || (next[0]?.branchId ?? "school"));
+      setScopeKey(current => next.some(scope=>(scope.branchId??"school")===current)?current:(next[0]?.branchId??"school"));
     }).catch(() => toast.error("تعذر تحميل نطاقات الإدارة."));
   }, [school?.id]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return ()=>{loadVersion.current++;}; }, [load]);
 
   useEffect(() => {
-    if (!selectedCandidate) return;
+    if (!selectedCandidate || editingRecordId) return;
     if(firstCandidate.current){
       const match=firstCandidate.current===candidateKey;
       firstCandidate.current="";
@@ -138,7 +149,7 @@ export default function StaffAttendance() {
   }, [date, editingRecordId, selectedCandidate, selectedTeacherSessions, sessionLabel, unitKind]);
 
   const submit = async () => {
-    if (!school?.id || !selectedScope || !selectedScope.canManage || !selectedCandidate) return;
+    if (bulkSaving || loading || !school?.id || !selectedScope || !selectedScope.canManage || !selectedCandidate) return;
     const count = status === "absent" || status === "leave" ? 0 : Number(units);
     if (!date || !Number.isFinite(count) || count < 0 || count > 100
       || (["present", "late", "partial"].includes(status) && count <= 0)) {
@@ -214,18 +225,20 @@ export default function StaffAttendance() {
 
       <Card className="grid gap-3 p-4 md:grid-cols-2">
         <label className="text-xs font-bold">الفرع / النطاق
-          <select value={scopeKey} onChange={event => setScopeKey(event.target.value)} className="mt-1 h-10 w-full rounded-lg border bg-white px-3 text-sm">
+          <select value={scopeKey} disabled={bulkSaving||saving||Boolean(editingRecordId)} onChange={event => setScopeKey(event.target.value)} className="mt-1 h-10 w-full rounded-lg border bg-white px-3 text-sm">
             {scopes.map(scope => <option key={scope.branchId ?? "school"} value={scope.branchId ?? "school"}>{scope.label}</option>)}
           </select>
         </label>
         <label className="text-xs font-bold">تاريخ التسجيل
-          <Input type="date" value={date} onChange={event => setDate(event.target.value)} disabled={Boolean(editingRecordId)} className="mt-1" />
+          <Input type="date" value={date} onChange={event => setDate(event.target.value)} disabled={Boolean(editingRecordId)||bulkSaving||saving} className="mt-1" />
         </label>
       </Card>
 
+      {school?.id && selectedScope?.canManage && !editingRecordId && date && <StaffAttendanceBatch key={JSON.stringify([school.id,selectedScope.branchId,date])} schoolId={school.id} branchId={selectedScope.branchId} date={date} parentBusy={saving} onSaved={load} onBusyChange={setBulkSaving} />}
+
       {selectedScope?.canManage ? (
         <Card className="p-4">
-          <h2 className="mb-3 flex items-center gap-2 font-bold text-[#173B2D]"><CalendarCheck className="size-5" />تسجيل حضور أو غياب</h2>
+          <h2 className="mb-3 flex items-center gap-2 font-bold text-[#173B2D]"><CalendarCheck className="size-5" />تسجيل حضور أو غياب فردي</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-xs font-bold">المعلم أو الموظف
               <select value={candidateKey} onChange={event => setCandidateKey(event.target.value)} disabled={Boolean(editingRecordId)} className="mt-1 h-10 w-full rounded-lg border bg-white px-3 text-sm">
@@ -263,7 +276,7 @@ export default function StaffAttendance() {
             <label className="text-xs font-bold">ملاحظة
               <Input value={note} onChange={event => setNote(event.target.value)} maxLength={500} className="mt-1" placeholder="سبب الغياب أو تفاصيل إضافية" />
             </label>
-            <div className="flex items-end gap-2"><Button type="button" onClick={() => void submit()} disabled={saving || !selectedCandidate} className="gap-2"><Save className="size-4" />{editingRecordId ? "حفظ التصحيح" : "حفظ السجل"}</Button>{editingRecordId ? <Button type="button" variant="outline" onClick={cancelEdit}>إلغاء التعديل</Button> : null}</div>
+            <div className="flex items-end gap-2"><Button type="button" onClick={() => void submit()} disabled={saving || bulkSaving || loading || !selectedCandidate} className="gap-2"><Save className="size-4" />{editingRecordId ? "حفظ التصحيح" : "حفظ السجل"}</Button>{editingRecordId ? <Button type="button" variant="outline" onClick={cancelEdit}>إلغاء التعديل</Button> : null}</div>
           </div>
           {selectedCandidate ? <p className="mt-3 text-xs text-[#718377]">الدوام المتوقع أسبوعيًا: {selectedCandidate.expectedUnitsPerWeek || "غير محدد"} {unitLabels[unitKind]}</p> : null}
           <p className="mt-2 text-xs text-[#718377]">يُسجل الغياب والإجازة بصفر وحدة مستحقة. أما الغياب المبرر فيمكن للإدارة تحديد الوحدات المستحقة له يدويًا.</p>
@@ -274,7 +287,7 @@ export default function StaffAttendance() {
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b p-4">
-          <h2 className="flex items-center gap-2 font-bold text-[#173B2D]"><ClipboardList className="size-5" />سجل الشهر الحالي</h2>
+          <h2 className="flex items-center gap-2 font-bold text-[#173B2D]"><ClipboardList className="size-5" />سجل الشهر المحدد</h2>
           <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}><RefreshCw className={`me-1 size-4 ${loading ? "animate-spin" : ""}`} />تحديث</Button>
         </div>
         {loading ? <div className="p-8 text-center text-sm text-gray-500">جارٍ تحميل السجل...</div>
@@ -287,7 +300,7 @@ export default function StaffAttendance() {
               <td className="p-3">{unitLabels[record.unitKind]}</td>
               <td className="p-3">{statusLabels[record.status]}</td>
               <td className="p-3 tabular-nums">{record.units}</td>
-              <td className="p-3 text-xs text-gray-500">{[record.sessionLabel, record.note].filter(Boolean).join(" · ") || "—"}</td><td className="p-3"><Button type="button" size="sm" variant="outline" onClick={() => beginEdit(record)}>تصحيح</Button></td>
+              <td className="p-3 text-xs text-gray-500">{[record.sessionLabel, record.note].filter(Boolean).join(" · ") || "—"}</td><td className="p-3"><Button type="button" size="sm" variant="outline" disabled={bulkSaving||saving||!selectedScope?.canManage} onClick={() => beginEdit(record)}>تصحيح</Button></td>
             </tr>)}</tbody>
           </table></div>}
       </Card>
