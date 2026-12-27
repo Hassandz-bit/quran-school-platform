@@ -1,3 +1,4 @@
+import { scopeBranches, requestedBranch, branchUrl } from "@/lib/branch-workspace";
 import React, {
   useCallback,
   useEffect,
@@ -204,24 +205,16 @@ const AddTeacherForm: React.FC = () => {
     setBranchLoadError(false);
 
     try {
-      const branchRows = await fetchTeacherBranches(school.id, {
+      const allBranchRows = await fetchTeacherBranches(school.id, {
         activeOnly: true,
       });
+      const permitted = await scopeBranches(school.id, allBranchRows, "teachers", true);
+      const target = requestedBranch();
+      const branchRows = target ? permitted.filter(branch => branch.id === target) : permitted;
       setBranches(branchRows);
       setFormData(current => {
-        if (current.branchId) {
-          const savedBranchIsActive = branchRows.some(
-            branch => branch.id === current.branchId
-          );
-          return savedBranchIsActive ? current : { ...current, branchId: "" };
-        }
-
-        if (branchRows.length === 0) return current;
-        const mainBranch = branchRows.find(branch => branch.is_main);
-        return {
-          ...current,
-          branchId: mainBranch?.id ?? "",
-        };
+        if (branchRows.some(b => b.id === current.branchId)) return current;
+        return {...current, branchId:(branchRows.find(b=>b.is_main)??branchRows[0])?.id??""};
       });
     } catch {
       setBranchLoadError(true);
@@ -264,7 +257,7 @@ const AddTeacherForm: React.FC = () => {
     const lastName = formData.lastName.trim();
     const email = formData.email.trim();
 
-    if (!formData.branchId.trim()) nextErrors.branchId = t.requiredBranch;
+    if (!branches.some(b => b.id === formData.branchId)) nextErrors.branchId = t.requiredBranch;
 
     if (!firstName) {
       nextErrors.firstName = t.requiredFirstName;
@@ -304,7 +297,7 @@ const AddTeacherForm: React.FC = () => {
       workPage.clear();clearTeacherDraft(fallbackScope);
       clearTeacherDraft(school.id);
       toast.success(t.success);
-      setLocation("/teachers");
+      setLocation(branchUrl("/teachers", requestedBranch() ?? ""));
     } catch (error) {
       toast.error(getTeacherSaveErrorMessage(error, language));
     } finally {
@@ -316,7 +309,7 @@ const AddTeacherForm: React.FC = () => {
     skipDraftSaveRef.current = true;
     workPage.clear();clearTeacherDraft(fallbackScope);
     if (school?.id) clearTeacherDraft(school.id);
-    setLocation("/teachers");
+    setLocation(branchUrl("/teachers", requestedBranch() ?? ""));
   };
 
   const optionalLabel = (
@@ -333,7 +326,7 @@ const AddTeacherForm: React.FC = () => {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => setLocation("/teachers")}
+              onClick={() => setLocation(branchUrl("/teachers", requestedBranch() ?? ""))}
               className="p-2 hover:bg-gray-200 rounded-lg transition-colors"
               aria-label={language === "ar" ? "العودة" : "Back"}
             >

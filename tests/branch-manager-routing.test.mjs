@@ -9,7 +9,7 @@ test("branch manager gets a usable scoped default route", () => {
       isSchoolAdmin: false,
       activeRoleCodes: ["branch_manager"],
     }),
-    { path: "/attendance", label: "الحضور" }
+    { path: "/branches", label: "إدارة الفروع" }
   );
 });
 
@@ -24,6 +24,7 @@ test("branch manager sees scoped modules and exact-access CRM without admin-only
   const ids = navigation.map(item => item.id);
 
   assert.deepEqual(ids, [
+    "branches",
     "attendance",
     "memorization",
     "academic-reports",

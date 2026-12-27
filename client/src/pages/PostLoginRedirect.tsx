@@ -22,6 +22,7 @@ function LoadingState({ message }: { message: string }) {
 
 const PORTAL_ICONS = {
   "/dashboard": ShieldAlert,
+  "/branches": Users,
   "/attendance": GraduationCap,
   "/memorization": BookOpen,
   "/finance": Wallet,

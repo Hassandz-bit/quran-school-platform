@@ -1,5 +1,5 @@
 export type AuthenticatedRoute = {
-  path: "/dashboard" | "/attendance" | "/memorization" | "/finance" | "/members";
+  path: "/branches" | "/dashboard" | "/attendance" | "/memorization" | "/finance" | "/members";
   label: string;
 };
 
@@ -10,6 +10,7 @@ type DefaultRouteInput = {
 
 const ROUTES = {
   dashboard: { path: "/dashboard", label: "لوحة الإدارة" },
+  branches: { path: "/branches", label: "إدارة الفروع" },
   attendance: { path: "/attendance", label: "الحضور" },
   memorization: { path: "/memorization", label: "متابعة الحفظ" },
   finance: { path: "/finance", label: "البوابة المالية" },
@@ -40,6 +41,7 @@ export function getAvailableAuthenticatedRoutes({
   const routes: AuthenticatedRoute[] = [];
 
   if (isSchoolAdmin) routes.push(ROUTES.dashboard);
+  if (roleCodes.has("branch_manager")) routes.push(ROUTES.branches);
   if (hasAnyRole(roleCodes, ATTENDANCE_ROLE_CODES)) routes.push(ROUTES.attendance);
   if (hasAnyRole(roleCodes, FINANCE_ROLE_CODES)) routes.push(ROUTES.finance);
   if (hasAnyRole(roleCodes, MEMBERS_ROLE_CODES)) routes.push(ROUTES.members);

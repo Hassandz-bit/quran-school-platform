@@ -165,6 +165,23 @@ describe("dedicated teacher sections", () => {
     expect(await screen.findByRole("heading",{name:"برنامج المراجعة المتباعدة"})).toBeInTheDocument();
     expect(screen.queryByRole("heading",{name:"البطاقة القرآنية للطالب"})).not.toBeInTheDocument();
   });
+  test("legacy near and distant revision each support a fixed group or individual form", async () => {
+    mocks.records.mockResolvedValue([]);
+    render(<Memorization section="revision" />);
+    await screen.findByRole("combobox", {name:"نوع المراجعة"});
+    fireEvent.click(screen.getByRole("button",{name:"جماعي",exact:true}));
+    expect(await screen.findByRole("heading",{name:"مراجعة قريبة · جماعي"})).toBeInTheDocument();
+    expect(screen.queryByLabelText("نوع متابعة المجموعة")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox",{name:"نوع المراجعة"}),{target:{value:"distant_revision"}});
+    expect(screen.getByRole("combobox",{name:"نوع المراجعة"})).toHaveValue("distant_revision");
+    expect(await screen.findByRole("heading",{name:"تسجيل المراجعة"})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"جماعي",exact:true}));
+    expect(await screen.findByRole("heading",{name:"مراجعة بعيدة · جماعي"})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"فردي",exact:true}));
+    expect(await screen.findByRole("heading",{name:"تسجيل المراجعة"})).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox",{name:"نوع المراجعة"}),{target:{value:"near_revision"}});
+    expect(await screen.findByRole("heading",{name:"مراجعة قريبة · جماعي"})).toBeInTheDocument();
+  });
   test.each([["hifz","تسجيل الحفظ الجديد","سجل الحفظ الجديد"],["recitation","تسجيل التسميع الجديد","سجل التسميع الجديد"],["assessment","تسجيل التقييم","سجل التقييمات"]] as const)("isolates %s content", async (section,form,history) => {
     render(<Memorization section={section}/>);
     expect(await screen.findByRole("heading",{name:form})).toBeInTheDocument();

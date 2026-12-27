@@ -1,3 +1,4 @@
+import { scopeBranches, requestedBranch, branchUrl } from "@/lib/branch-workspace";
 import { useWorkState, usePageWork } from "@/contexts/WebWork";
 import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -345,17 +346,16 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
     setBranchLoadError(false);
 
     try {
-      const branchRows = await fetchBranches(school.id);
+      const allBranchRows = await fetchBranches(school.id);
+      const permitted = await scopeBranches(school.id, allBranchRows, "students", true);
+      const target = requestedBranch();
+      const branchRows = target ? permitted.filter(branch => branch.id === target) : permitted;
       setBranches(branchRows);
 
-      const mainBranch = branchRows.find(branch => branch.is_main);
-      if (mainBranch) {
-        setFormData(previous =>
-          previous.branchId
-            ? previous
-            : { ...previous, branchId: mainBranch.id, classId: "" }
-        );
-      }
+      setFormData(previous => {
+        if (branchRows.some(b => b.id === previous.branchId)) return previous;
+        return { ...previous, branchId: (branchRows.find(b => b.is_main) ?? branchRows[0])?.id ?? "", classId: "" };
+      });
     } catch {
       setBranchLoadError(true);
     } finally {
@@ -467,7 +467,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
       if (!formData.guardianPhone.trim())
         newErrors.guardianPhone = t.required;
     } else if (step === 4) {
-      if (!formData.branchId) newErrors.branchId = t.required;
+      if (!branches.some(b => b.id === formData.branchId)) newErrors.branchId = t.required;
       if (!formData.startDate) newErrors.startDate = t.required;
     }
     setErrors(newErrors);
@@ -555,7 +555,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
     if (isDirty) {
       setShowLeaveWarning(true);
     } else {
-      setLocation("/students");
+      setLocation(branchUrl("/students", requestedBranch() ?? ""));
     }
   };
 
@@ -1047,7 +1047,7 @@ const AddStudentForm: React.FC<AddStudentFormProps> = ({ beforeCreate, createStu
                 onClick={() => {
                   setShowLeaveWarning(false);
                   if (!embedded) workPage.clear();
-                  setLocation("/students");
+                  setLocation(branchUrl("/students", requestedBranch() ?? ""));
                 }}
                 variant="outline"
                 className="flex-1 border-red-300 text-red-600 hover:bg-red-50"

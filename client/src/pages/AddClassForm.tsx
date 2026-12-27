@@ -1,3 +1,4 @@
+import { scopeBranches, requestedBranch, branchUrl } from "@/lib/branch-workspace";
 import { StudyModeEditor } from "@/components/ClassStudyModes";
 import { uniformModes } from "@/lib/class-study-modes";
 import { useWorkState, usePageWork } from "@/contexts/WebWork";
@@ -130,17 +131,16 @@ const AddClassForm: React.FC = () => {
     setBranchLoadError(false);
 
     try {
-      const branchRows = await fetchSchoolBranches(school.id, {
+      const allBranchRows = await fetchSchoolBranches(school.id, {
         activeOnly: true,
       });
+      const permitted = await scopeBranches(school.id, allBranchRows, "classes", true);
+      const target = requestedBranch();
+      const branchRows = target ? permitted.filter(branch => branch.id === target) : permitted;
       setBranches(branchRows);
       setFormData(current => {
-        if (current.branchId || branchRows.length === 0) return current;
-        const defaultBranch = branchRows.find(branch => branch.is_main);
-        return {
-          ...current,
-          branchId: (defaultBranch ?? branchRows[0]).id,
-        };
+        if (branchRows.some(b => b.id === current.branchId)) return current;
+        return {...current, branchId:(branchRows.find(b=>b.is_main)??branchRows[0])?.id??"", duwamId:""};
       });
     } catch {
       setBranchLoadError(true);
@@ -179,7 +179,7 @@ const AddClassForm: React.FC = () => {
     const name = formData.name.trim();
     const code = normalizeClassCode(formData.code);
 
-    if (!formData.branchId.trim()) nextErrors.branchId = t.requiredBranch;
+    if (!branches.some(b => b.id === formData.branchId)) nextErrors.branchId = t.requiredBranch;
     if (!name) {
       nextErrors.name = t.requiredName;
     } else if (name.length < 2 || name.length > 150) {
@@ -213,7 +213,7 @@ const AddClassForm: React.FC = () => {
       await addClass(school.id, formData);
       toast.success(t.success);
       workPage.clear();
-      setLocation("/classes");
+      setLocation(branchUrl("/classes", requestedBranch() ?? ""));
     } catch (error) {
       toast.error(getClassSaveErrorMessage(error, language));
     } finally {
@@ -231,7 +231,7 @@ const AddClassForm: React.FC = () => {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => {workPage.clear();setLocation("/classes");}}
+              onClick={() => {workPage.clear();setLocation(branchUrl("/classes", requestedBranch() ?? ""));}}
               className="p-2 hover:bg-gray-200 rounded-lg transition-colors"
               aria-label={language === "ar" ? "العودة" : "Back"}
             >
@@ -371,7 +371,7 @@ const AddClassForm: React.FC = () => {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {workPage.clear();setLocation("/classes");}}
+                onClick={() => {workPage.clear();setLocation(branchUrl("/classes", requestedBranch() ?? ""));}}
                 disabled={isSubmitting}
               >
                 {t.cancel}

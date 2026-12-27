@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { Printer, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -158,26 +159,8 @@ export default function OfficialReceiptDialog({
     branding?.websiteUrl,
   ].filter((value): value is string => Boolean(value)).join(" · ");
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[95vh] max-w-3xl overflow-y-auto bg-white p-0" dir={direction}>
-        <DialogHeader className="print:hidden px-6 pt-6">
-          <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>
-            {copy.number}: {receipt.receiptNumber}
-          </DialogDescription>
-        </DialogHeader>
-
-        <style>{`@media print {
-          body * { visibility: hidden !important; }
-          #official-receipt-document, #official-receipt-document * { visibility: visible !important; }
-          #official-receipt-document { position: absolute !important; inset: 0 !important; width: 100% !important; padding: 18mm !important; background: white !important; }
-          .receipt-no-print { display: none !important; }
-          @page { size: A4; margin: 0; }
-        }`}</style>
-
+  const receiptDocument = (
         <article
-          id="official-receipt-document"
           className="m-6 rounded-2xl border-2 border-[#0B4738] bg-white p-6 text-[#20352E] print:m-0 print:rounded-none"
           dir={direction}
         >
@@ -232,6 +215,17 @@ export default function OfficialReceiptDialog({
             <div className="text-gray-500 sm:text-end">{copy.original}</div>
           </footer>
         </article>
+  );
+  return (
+    <>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[95vh] max-w-3xl overflow-y-auto bg-white p-0" dir={direction}>
+        <DialogHeader className="print:hidden px-6 pt-6">
+          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogDescription>{copy.number}: {receipt.receiptNumber}</DialogDescription>
+        </DialogHeader>
+        {receiptDocument}
+
 
         <div className="receipt-no-print flex justify-end gap-3 border-t bg-gray-50 px-6 py-4">
           <Button type="button" onClick={() => window.print()} className="gap-2 bg-[#0B4738] text-white hover:bg-[#08382d]">
@@ -241,5 +235,23 @@ export default function OfficialReceiptDialog({
         </div>
       </DialogContent>
     </Dialog>
+    {open && typeof document !== "undefined" && createPortal(
+      <div id="official-receipt-print-root" aria-hidden="true" dir={direction}>
+        <style>{`
+          #official-receipt-print-root { display: none; }
+          @media print {
+            @page { size: A4; margin: 12mm; }
+            html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; background: white !important; }
+            body > *:not(#official-receipt-print-root) { display: none !important; }
+            body > #official-receipt-print-root { display: block !important; position: static !important; width: 100% !important; height: auto !important; overflow: visible !important; visibility: visible !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+            #official-receipt-print-root article { width: 100% !important; margin: 0 !important; padding: 8mm !important; height: auto !important; max-height: none !important; overflow: visible !important; box-sizing: border-box; }
+            #official-receipt-print-root dl, #official-receipt-print-root footer { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            #official-receipt-print-root dl > div, #official-receipt-print-root footer > div, #official-receipt-print-root header { break-inside: avoid; overflow-wrap: anywhere; }
+          }
+        `}</style>
+        {receiptDocument}
+      </div>, document.body
+    )}
+    </>
   );
 }

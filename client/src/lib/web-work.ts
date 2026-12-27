@@ -1,6 +1,6 @@
 // Only internal destinations. Session parameters are validated again against
 // the freshly fetched class list by attendance and memorization.
-const routes = /^\/(?:dashboard|subscription|students(?:\/(?:import|smart-registration|registration-form|new|[\da-f-]{36}(?:\/edit)?))?|classes(?:\/(?:new|[\da-f-]{36}))?|teachers(?:\/(?:new|[\da-f-]{36}(?:\/edit)?))?|registrations|documents|guardians(?:\/import)?|notifications|receipts|finance(?:\/(?:fee-plans|charges|payments|treasury(?:\/reconciliation)?|expenses|period-close|statements|reports))?|staff(?:\/(?:attendance|schedules|payroll(?:\/history)?))?|academic-substitutions|paper-followup|excellence|attendance(?:\/session)?|school-track|academic-reports|memorization(?:\/(?:hifz|recitation|revision|assessment|student-card|group))?|members|backups|parent(?:\/(?:notifications|excellence-certificates|students\/[\da-f-]{36}))?|platform-owner|school-registration)$/;
+const routes = /^\/(?:dashboard|branches|subscription|students(?:\/(?:import|smart-registration|registration-form|new|[\da-f-]{36}(?:\/edit)?))?|classes(?:\/(?:new|[\da-f-]{36}))?|teachers(?:\/(?:new|[\da-f-]{36}(?:\/edit)?))?|registrations|documents|guardians(?:\/import)?|notifications|receipts|finance(?:\/(?:fee-plans|charges|payments|treasury(?:\/reconciliation)?|expenses|period-close|statements|reports))?|staff(?:\/(?:attendance|schedules|payroll(?:\/history)?))?|academic-substitutions|paper-followup|excellence|attendance(?:\/session)?|school-track|academic-reports|memorization(?:\/(?:hifz|recitation|revision|assessment|student-card|group))?|members|backups|parent(?:\/(?:notifications|excellence-certificates|students\/[\da-f-]{36}))?|platform-owner|school-registration)$/;
 export function safePage(path: string, query = "") {
   if (!routes.test(path)) return "";
   const allowed = new URLSearchParams();
@@ -17,6 +17,7 @@ export function pageForPortal(last: string, portal: string): string {
   if(portal==="/parent") return path.startsWith("/parent") ? last : portal;
   if(path.startsWith("/parent") || path==="/platform-owner" || path==="/school-registration") return portal;
   if(portal==="/dashboard") return last;
+  if(portal==="/branches" && /^\/(branches|students|teachers|classes|attendance|memorization|finance|staff|receipts|notifications|academic-reports|school-track|members|registrations|documents)(\/|$)/.test(path)) return last;
   if(portal==="/finance" && /^\/(finance|staff|receipts|notifications)(\/|$)/.test(path)) return last;
   if(portal==="/members" && /^\/(members|registrations|students|guardians|documents|notifications)(\/|$)/.test(path)) return last;
   if((portal==="/attendance" || portal==="/memorization") &&

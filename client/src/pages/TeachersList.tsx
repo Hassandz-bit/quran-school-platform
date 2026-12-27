@@ -1,3 +1,4 @@
+import { scopeBranches, requestedBranch, branchUrl, chooseBranch } from "@/lib/branch-workspace";
 import { useWorkState } from "@/contexts/WebWork";
 import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -46,7 +47,7 @@ const TeachersList: React.FC = () => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const { locale: language, direction } = useLocale();
   const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
-  const [filterBranch, setFilterBranch] = useWorkState("filterBranch", "all");
+  const [filterBranch, setFilterBranch] = useWorkState("filterBranch", () => requestedBranch() ?? "all");
   const [filterStatus, setFilterStatus] = useWorkState("filterStatus", "all");
   const [teachers, setTeachers] = useState<TeacherRow[]>([]);
   const [branches, setBranches] = useState<TeacherBranch[]>([]);
@@ -135,12 +136,17 @@ const TeachersList: React.FC = () => {
     setHasLoadError(false);
 
     try {
-      const [teacherRows, branchRows] = await Promise.all([
+      const [teacherRows, allBranchRows] = await Promise.all([
         fetchSchoolTeachers(school.id),
         fetchTeacherBranches(school.id),
       ]);
+      const branchRows = await scopeBranches(school.id, allBranchRows, "teachers");
+      const visibleIds = new Set(branchRows.map(branch => branch.id));
+      const scopedRows = teacherRows.filter(row => visibleIds.has(row.branch_id));
+      setFilterBranch(previous => chooseBranch(branchRows, requestedBranch(), previous, isSchoolAdmin || !activeRoleCodes.includes("branch_manager")));
+
       const manageable = await fetchTeacherManageableBranchIds(school.id, branchRows.map(branch => branch.id));
-      setTeachers(teacherRows);
+      setTeachers(scopedRows);
       setBranches(branchRows);
       setManageableBranches(manageable);
     } catch {
@@ -148,7 +154,7 @@ const TeachersList: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [school?.id]);
+  }, [school?.id, isSchoolAdmin, activeRoleCodes.includes("branch_manager")]);
 
   useEffect(() => {
     void loadTeachers();
@@ -329,7 +335,7 @@ const TeachersList: React.FC = () => {
               onChange={event => setFilterBranch(event.target.value)}
               className="h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white text-[#2C3E50]"
             >
-              <option value="all">{t.allBranches}</option>
+              {(isSchoolAdmin || !activeRoleCodes.includes("branch_manager")) && <option value="all">{t.allBranches}</option>}
               {branches.map(branch => (
                 <option key={branch.id} value={branch.id}>
                   {branch.name}
@@ -564,9 +570,9 @@ const TeachersList: React.FC = () => {
               <h1 className="text-2xl font-bold text-[#2C3E50]">{t.teachers}</h1>
               <p className="mt-1 text-sm text-gray-500">{school?.name ?? t.school}</p>
             </div>
-            {manageableBranches.size > 0 && <Button
+            {(filterBranch === "all" ? manageableBranches.size > 0 : manageableBranches.has(filterBranch)) && <Button
               type="button"
-              onClick={() => setLocation("/teachers/new")}
+              onClick={() => setLocation(branchUrl("/teachers/new", filterBranch))}
               className="flex items-center gap-2 text-white font-medium rounded-xl shadow-md hover:shadow-lg transition-all active:scale-[0.97]"
               style={{ backgroundColor: "#0B4738" }}
             >

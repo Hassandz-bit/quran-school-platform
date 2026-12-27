@@ -2,6 +2,19 @@
 // strings. Keeping the catalog separate makes coverage measurable and prevents
 // page components from accumulating one-off language conditionals.
 export const EXACT_UI_ENGLISH: Record<string, string> = {
+  "إدارة الفروع": "Branch management",
+  "الفرع الرئيسي": "Main branch",
+  "تعذر تحميل الفروع. أعد المحاولة.": "Could not load branches. Try again.",
+  "كل فرع له سجلاته وصلاحياته ضمن المدرسة نفسها.": "Each branch has its own records and permissions within the same school.",
+  "تعيين مدير الفرع": "Assign branch manager",
+  "اختر عضوًا نشطًا": "Choose an active member",
+  "تعيين المدير": "Assign manager",
+  "تم تعيين مدير الفرع.": "Branch manager assigned.",
+  "تعذر تعيين المدير. تحقق من الصلاحيات.": "Could not assign manager. Check permissions.",
+  "مديرو الفرع": "Branch managers",
+  "لا يوجد مدير معين لهذا الفرع": "No manager assigned to this branch",
+  "تعذر تحميل الإحصائيات": "Could not load statistics",
+  "عرض السجلات": "View records",
   "هذا النوع من الوحدات يُسجل فرديًا لتجنب تكرار المستحقات.": "Record this unit individually to avoid duplicate payroll.",
   "سجل الشهر المحدد": "Selected month records",
   "الحصص المستخلفة": "Substitute sessions",

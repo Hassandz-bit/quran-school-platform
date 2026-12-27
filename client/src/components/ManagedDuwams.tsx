@@ -17,7 +17,7 @@ const emptyForm = { name: "", categoryId: "", studyDays: ["sunday", "tuesday", "
 
 export default function ManagedDuwams({ schoolId, branches, classes, onBranchesChanged }: { schoolId: string; branches: ClassBranch[]; classes: ClassRow[]; onBranchesChanged?: () => void }) {
   const { locale } = useLocale();
-  const [branchId, setBranchId] = useState("");
+  const [branchId, setBranchId] = useState(() => branches.length === 1 ? branches[0].id : "");
   const [items, setItems] = useState<Duwam[]>([]);
   const [categories, setCategories] = useState<ClassCategory[]>([]);
   const [categoryUnavailable, setCategoryUnavailable] = useState(false);
