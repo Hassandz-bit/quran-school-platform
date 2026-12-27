@@ -262,13 +262,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
 
-  const branchManagerRoleIds = useMemo(
-    () =>
-      roles
-        .filter(role => role.code === "branch_manager")
-        .map(role => role.id),
-    [roles]
-  );
+  const managerRoleKey = roles.filter(role => role.code === "branch_manager").map(role => role.id).sort().join(",");
+  const branchManagerRoleIds = useMemo(() => managerRoleKey ? managerRoleKey.split(",") : [], [managerRoleKey]);
 
   const loadScope = useCallback(async () => {
     if (!school?.id || !membership?.id) return;
@@ -388,21 +383,28 @@ export default function Memorization({ section }: { section?: TeacherSection } =
   const [groupBusy,setGroupBusy]=useState(false);
   const modes=selectedClass?.studyModes;
   const configured=!!modes&&!cardOnly&&section!=="assessment";
+  // Dedicated teacher activities allow a session-level choice without changing the school's class plan.
+  const flexibleActivity = section === "revision" || section === "hifz" || section === "recitation";
+  const activityScoped = configured || flexibleActivity;
+  const [activityModes, setActivityModes] = useState<Record<string, "individual" | "group">>({});
+  const modeKey = (kind: MemorizationDraft["sessionType"]) => school?.id + ":" + classId + ":" + recordDate + ":" + kind;
+  const effectiveMode = (kind: MemorizationDraft["sessionType"]) =>
+    (flexibleActivity ? activityModes[modeKey(kind)] : undefined) ?? studyMode(modes, kind) ?? "individual";
   const activities:readonly MemorizationDraft["sessionType"][]=section==="group"&&modes
     ?studyActivities.filter(k=>modes[k]==="group"):allowedTypes;
   const activityKey="activity:"+classId+":"+recordDate;
   function initialActivity(){
-    if(!configured)return undefined;
+    if(!activityScoped)return undefined;
     const saved=workPage.get<MemorizationDraft["sessionType"]>(activityKey);
     return saved&&activities.includes(saved)?saved:!section?"new_hifz":activities[0];
   }
   const currentActivity=activities.includes(draft.sessionType)?draft.sessionType:activities[0];
-  const classGroup=configured&&currentActivity&&studyMode(modes,currentActivity)==="group";
+  const classGroup=activityScoped&&currentActivity&&effectiveMode(currentActivity)==="group";
   const editingOne=!!draft.recordId||!!draft.catchupSource||dirty;
   const showGroupEntry =
     canManageSelectedClass && Boolean(workspace && workspace.teachers.length > 0) &&
-    (configured ? Boolean(classGroup&&!editingOne) : entryMode === "group");
-  const activityDraftKey=(kind:MemorizationDraft["sessionType"])=>configured?draftKey+":"+kind:draftKey;
+    (activityScoped ? Boolean(classGroup&&!editingOne) : entryMode === "group");
+  const activityDraftKey=(kind:MemorizationDraft["sessionType"])=>activityScoped?draftKey+":"+kind:draftKey;
   const chooseActivity=(kind:MemorizationDraft["sessionType"])=>{
     if(saving||groupBusy||dirty||!activities.includes(kind))return;
     workPage.put(activityKey,kind);
@@ -607,7 +609,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
     if (saving) return;
     const defaultTeacherId =
       currentTeacherId ?? workspace?.teachers[0]?.id ?? "";
-    if (configured) setDraft(newDraft(recordDate, defaultTeacherId, currentActivity));
+    if (activityScoped) setDraft(newDraft(recordDate, defaultTeacherId, currentActivity));
     else setDraft(newDraft(recordDate, defaultTeacherId));
     setCurrentDraftId(`individual:${crypto.randomUUID()}`);
     skipRestoreRef.current = true;
@@ -760,7 +762,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
       }
       const stored = draftsInScope
         .filter(item =>
-          accepts(item.draft.sessionType) && individualSection && (!configured||item.draft.sessionType===currentActivity) &&
+          accepts(item.draft.sessionType) && individualSection && (!activityScoped||item.draft.sessionType===currentActivity) &&
           item.studentId === selectedStudentId &&
           !item.draftId.startsWith("group:")
         )
@@ -1061,7 +1063,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
               {activities.length>0?<div role="group" aria-label="أنشطة الحلقة" className="flex flex-wrap gap-2">
                 {activities.map(kind=>{
                   const selected=kind===currentActivity;
-                  const group=studyMode(modes,kind)==="group";
+                  const group=effectiveMode(kind)==="group";
                   return <button type="button" key={kind} disabled={groupBusy||saving||dirty} aria-pressed={selected}
                     onClick={()=>!selected&&chooseActivity(kind)}
                     className={`flex min-h-11 flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-75 ${selected?"border-[#0b4738] bg-[#0b4738] text-white":"border-[#dce8e0] bg-white text-[#173b2d]"}`}>
@@ -1075,6 +1077,24 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 <Link className="font-semibold text-emerald-800 underline" href={`/memorization?${new URLSearchParams({branchId,classId,date:recordDate})}`}>الحفظ والمراجعة</Link>
               </div>}
               {activities.length>1&&dirty&&<p className="text-xs text-amber-800">احفظ تعديلات التلميذ قبل تغيير النشاط.</p>}
+            </div>}
+            {!configured && section === "revision" && canManageSelectedClass && <label className="space-y-2">
+              <span className="text-sm font-semibold text-[#2C3E50]">نوع المراجعة</span>
+              <select value={currentActivity} disabled={dirty || saving || groupBusy} onChange={event => chooseActivity(event.target.value as MemorizationDraft["sessionType"])} className="h-11 w-full rounded-md border border-gray-200 bg-white px-3 text-sm">
+                {activities.map(kind => <option key={kind} value={kind}>{getMemorizationSessionLabel(kind)}</option>)}
+              </select>
+            </label>}
+            {flexibleActivity && currentActivity && canManageSelectedClass && <div className="sm:col-span-full">
+              <div role="group" aria-label="طريقة تسجيل متابعة الحفظ" className="flex flex-wrap gap-2">
+                {(["individual", "group"] as const).map(mode => <button key={mode} type="button"
+                  aria-pressed={effectiveMode(currentActivity) === mode}
+                  disabled={saving || groupBusy || editingOne || (mode === "group" && hasUnresolvedOfflineDrafts)}
+                  onClick={() => setActivityModes(previous => ({...previous, [modeKey(currentActivity)]: mode}))}
+                  className={`flex min-h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold disabled:opacity-50 ${effectiveMode(currentActivity) === mode ? "border-[#0B4738] bg-[#0B4738] text-white" : "border-gray-200 bg-white"}`}>
+                  {mode === "group" ? <Users size={17}/> : <UserRound size={17}/>}
+                  {mode === "group" ? "جماعي" : "فردي"}
+                </button>)}
+              </div>
             </div>}
             {section !== "group" && !showGroupEntry && <fieldset className="min-w-0 space-y-2">
               <legend className="flex items-center gap-2 text-sm font-semibold text-[#2C3E50]">
@@ -1094,7 +1114,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                       aria-pressed={selectedStudentId === student.id}
                       onClick={() => {
                         setSelectedStudentId(student.id);
-                        setDraft(newDraft(recordDate, currentTeacherId ?? workspace.teachers[0]?.id ?? "",configured?currentActivity:undefined));
+                        setDraft(newDraft(recordDate, currentTeacherId ?? workspace.teachers[0]?.id ?? "",activityScoped?currentActivity:undefined));
                         setCurrentDraftId(activityDraftKey(currentActivity??allowedTypes[0]));
                         setDirty(false);
                         setSaveSuccess(null);
@@ -1198,8 +1218,8 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 {showGroupEntry && <div>
                   {hasUnresolvedOfflineDrafts && <p role="status" className="mb-2 text-sm text-amber-800">أكمل مزامنة المسودات المحفوظة قبل بدء مجموعة جديدة.</p>}
                   <GroupMemorizationEntry
-                    key={`${school?.id}:${branchId}:${classId}:${recordDate}:${configured?currentActivity:"legacy"}`}
-                    fixedType={configured?currentActivity:undefined}
+                    key={`${school?.id}:${branchId}:${classId}:${recordDate}:${activityScoped?currentActivity:"legacy"}`}
+                    fixedType={activityScoped?currentActivity:undefined}
                     onBusyChange={setGroupBusy}
                     schoolId={school?.id ?? ""}
                     userId={user?.id ?? ""}
@@ -1243,12 +1263,12 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                 setSaveSuccess(null);
               }}
             />}
-            {showGroupEntry&&configured&&individualSection&&<label className="block text-sm font-semibold">عرض سجل تلميذ
+            {showGroupEntry&&activityScoped&&individualSection&&<label className="block text-sm font-semibold">عرض سجل تلميذ
              <select className="mt-1 h-11 w-full rounded-lg border px-3" value={selectedStudentId} disabled={groupBusy} onChange={e=>setSelectedStudentId(e.target.value)}>
                {workspace.students.map(s=><option key={s.id} value={s.id}>{s.fullName}</option>)}
              </select>
             </label>}
-            {(!showGroupEntry||configured) && section !== "group" && <div className="space-y-4">
+            {(!showGroupEntry||activityScoped) && section !== "group" && <div className="space-y-4">
             {individualSection && canManageSelectedClass && workspace.teachers.length > 0 && (
               !showGroupEntry &&
               <Card className="border border-gray-100 p-4 shadow-sm">
@@ -1319,7 +1339,7 @@ export default function Memorization({ section }: { section?: TeacherSection } =
                     )}
                   </label>
 
-                  {!configured && (!section || section === "revision") && <label className="space-y-2">
+                  {!activityScoped && !section && <label className="space-y-2">
                     <span className="text-sm font-semibold text-[#2C3E50]">
                       {section === "revision" ? "نوع المراجعة" : "نوع الجلسة"}
                     </span>

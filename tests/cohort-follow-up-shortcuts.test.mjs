@@ -11,7 +11,7 @@ const groupEntry = readFileSync("client/src/components/GroupMemorizationEntry.ts
 test("student list follow-up shortcuts carry the selected cohort scope", () => {
   assert.match(studentsList, /\/attendance\?branchId=\$\{encodeURIComponent\(selectedCohort\.branch_id\)\}&classId=\$\{encodeURIComponent\(selectedCohort\.id\)\}/);
   assert.match(studentsList, /\/memorization\?branchId=\$\{encodeURIComponent\(selectedCohort\.branch_id\)\}&classId=\$\{encodeURIComponent\(selectedCohort\.id\)\}&mode=group/);
-  assert.match(studentsList, /classes\.find\(classItem => classItem\.id === filterClass\)/);
+  assert.match(studentsList, /classes\.find\(classItem => classItem\.id === filterClass && \(filterBranch === "all" \|\| classItem\.branch_id === filterBranch\)\)/);
 });
 
 test("attendance and memorization only preselect a cohort present in their authorized scope", () => {

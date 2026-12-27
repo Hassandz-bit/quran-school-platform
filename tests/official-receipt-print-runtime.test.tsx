@@ -1,0 +1,32 @@
+import React from "react";
+import { render, fireEvent, screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { test, expect, vi } from "vitest";
+import OfficialReceiptDialog from "../client/src/components/OfficialReceiptDialog";
+import type { OfficialReceipt } from "../client/src/lib/receipts";
+vi.mock("@/contexts/LocaleContext",()=>({useLocale:()=>({locale:"ar",direction:"rtl"})}));
+const receipt: OfficialReceipt={receiptId:"r1",schoolId:"s",branchId:"b",studentId:"p",receiptType:"payment",sequenceNumber:1,receiptNumber:"QOS-00000001",paymentId:"payment",chargeId:null,enrollmentStartDate:null,schoolName:"مدرسة الاختبار",branchName:"فرع الاختبار",studentName:"طالب الاختبار",guardianName:"ولي الاختبار",issuerName:"مصدر الاختبار",chargeType:"fee",description:"رسوم الاختبار",amount:2500,currency:"DZD",paymentMethod:"cash",paymentDate:"2026-12-26",paymentReference:"REF-123",receiptStatus:"issued",issuedAt:"2026-12-26T10:00:00Z",reversedAt:null};
+test("a complete payment receipt is printed outside the clipped modal and removed when closed",()=>{
+  const print=vi.spyOn(window,"print").mockImplementation(()=>{});
+  const props={receipt,open:true,onOpenChange:vi.fn()};
+  const {rerender}=render(<OfficialReceiptDialog {...props}/>);
+  const root=document.querySelector("#official-receipt-print-root") as HTMLElement;
+  expect(root.parentElement).toBe(document.body);
+  expect(root.closest("[role=dialog]")).toBeNull();
+  expect(within(root).getByText("طالب الاختبار")).toBeInTheDocument();
+  expect(within(root).getByText("REF-123")).toBeInTheDocument();
+  expect(within(root).getByText("مصدر الاختبار")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"طباعة / حفظ PDF"}));
+  expect(print).toHaveBeenCalledOnce();
+  rerender(<OfficialReceiptDialog {...props} open={false}/>);
+  expect(document.querySelector("#official-receipt-print-root")).toBeNull();
+  print.mockRestore();
+});
+test("registration receipt is complete and does not expose payment values",()=>{
+  render(<OfficialReceiptDialog receipt={{...receipt,receiptType:"registration",enrollmentStartDate:"2026-12-26",amount:null}} open onOpenChange={()=>{}}/>);
+  const root=document.querySelector("#official-receipt-print-root") as HTMLElement;
+  expect(within(root).getByText("إثبات تسجيل — دون مبلغ مالي")).toBeInTheDocument();
+  expect(within(root).getByText("طالب الاختبار")).toBeInTheDocument();
+  expect(within(root).getByText("مصدر الاختبار")).toBeInTheDocument();
+  expect(within(root).queryByText("REF-123")).toBeNull();
+});

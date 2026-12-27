@@ -1,3 +1,4 @@
+import { scopeBranches, requestedBranch, branchUrl, chooseBranch } from "@/lib/branch-workspace";
 import { useWorkState } from "@/contexts/WebWork";
 import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -46,7 +47,7 @@ const statusOptions: StudentStatus[] = [
 const StudentsList: React.FC = () => {
   const { locale: language, direction } = useLocale();
   const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
-  const [filterBranch, setFilterBranch] = useWorkState("filterBranch", "all");
+  const [filterBranch, setFilterBranch] = useWorkState("filterBranch", () => requestedBranch() ?? "all");
   const [filterClass, setFilterClass] = useWorkState("filterClass", "all");
   const [filterStatus, setFilterStatus] = useWorkState("filterStatus", "all");
   const [students, setStudents] = useState<StudentRow[]>([]);
@@ -156,25 +157,31 @@ const StudentsList: React.FC = () => {
     setStudentPhotoUrls(new Map());
 
     try {
-      const [studentRows, branchRows, classRows] = await Promise.all([
+      const [studentRows, allBranchRows, classRows] = await Promise.all([
         fetchStudents(school.id),
         fetchBranches(school.id, { activeOnly: false }),
         fetchClasses(school.id, undefined, { activeOnly: false }),
       ]);
-      const manageable = await fetchStudentManageableBranchIds(school.id, branchRows.map(branch => branch.id));
-      const photoUrls = await createStudentPhotoUrlMap(studentRows);
+      const branchRows = await scopeBranches(school.id, allBranchRows, "students");
+      const visibleIds = new Set(branchRows.map(branch => branch.id));
+      const scopedRows = studentRows.filter(row => visibleIds.has(row.branch_id));
+      setFilterBranch(previous => chooseBranch(branchRows, requestedBranch(), previous, isSchoolAdmin || !activeRoleCodes.includes("branch_manager")));
 
-      setStudents(studentRows);
+      const manageable = await fetchStudentManageableBranchIds(school.id, branchRows.map(branch => branch.id));
+      const photoUrls = await createStudentPhotoUrlMap(scopedRows);
+
+      setStudents(scopedRows);
       setStudentPhotoUrls(photoUrls);
       setBranches(branchRows);
-      setClasses(classRows);
+      setClasses(classRows.filter(row => visibleIds.has(row.branch_id)));
+      if (requestedBranch()) setFilterClass("all");
       setManageableBranches(manageable);
     } catch {
       setHasLoadError(true);
     } finally {
       setIsLoading(false);
     }
-  }, [school?.id]);
+  }, [school?.id, isSchoolAdmin, activeRoleCodes.includes("branch_manager")]);
 
   useEffect(() => {
     void loadStudents();
@@ -189,8 +196,8 @@ const StudentsList: React.FC = () => {
     [classes]
   );
   const selectedCohort = useMemo(
-    () => classes.find(classItem => classItem.id === filterClass) ?? null,
-    [classes, filterClass]
+    () => classes.find(classItem => classItem.id === filterClass && (filterBranch === "all" || classItem.branch_id === filterBranch)) ?? null,
+    [classes, filterClass, filterBranch]
   );
 
   const filteredStudents = useMemo(() => {
@@ -263,10 +270,10 @@ const StudentsList: React.FC = () => {
             </div>
             <select
               value={filterBranch}
-              onChange={event => setFilterBranch(event.target.value)}
+              onChange={event => {setFilterBranch(event.target.value);setFilterClass("all");}}
               className="h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white text-[#2C3E50]"
             >
-              <option value="all">{t.allBranches}</option>
+              {(isSchoolAdmin || !activeRoleCodes.includes("branch_manager")) && <option value="all">{t.allBranches}</option>}
               {branches.map(branch => (
                 <option key={branch.id} value={branch.id}>
                   {branch.name}
@@ -279,7 +286,7 @@ const StudentsList: React.FC = () => {
               className="h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white text-[#2C3E50]"
             >
               <option value="all">{t.allClasses}</option>
-              {classes.map(classItem => (
+              {classes.filter(item=>filterBranch==="all"||item.branch_id===filterBranch).map(classItem => (
                 <option key={classItem.id} value={classItem.id}>
                   {classItem.name}
                 </option>
@@ -463,8 +470,8 @@ const StudentsList: React.FC = () => {
           <FileSpreadsheet size={18} />
           {t.importExcel}
         </Button>}
-        {manageableBranches.size > 0 && <Button
-          onClick={() => setLocation("/students/new")}
+        {(filterBranch === "all" ? manageableBranches.size > 0 : manageableBranches.has(filterBranch)) && <Button
+          onClick={() => setLocation(branchUrl("/students/new", filterBranch))}
           className="flex items-center gap-2 rounded-xl bg-[#0B4738] text-white shadow-md transition-all hover:bg-[#08382d] hover:shadow-lg active:scale-[0.97]"
         >
           <Plus size={18} />

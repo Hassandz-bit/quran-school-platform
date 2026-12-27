@@ -1,3 +1,4 @@
+import { scopeBranches, requestedBranch, branchUrl, chooseBranch } from "@/lib/branch-workspace";
 import { ModeSummary } from "@/components/ClassStudyModes";
 import { useWorkState } from "@/contexts/WebWork";
 import SafeEntityDeleteButton from "@/components/SafeEntityDeleteButton";
@@ -42,14 +43,15 @@ const ClassesList: React.FC = () => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const { locale: language, direction } = useLocale();
   const [searchQuery, setSearchQuery] = useWorkState("searchQuery", "");
-  const [filterBranch, setFilterBranch] = useWorkState("filterBranch", "all");
+  const [filterBranch, setFilterBranch] = useWorkState("filterBranch", () => requestedBranch() ?? "all");
   const [filterStatus, setFilterStatus] = useWorkState("filterStatus", "all");
   const [classes, setClasses] = useState<ClassRow[]>([]);
+  const [manageableBranches, setManageableBranches] = useState<Set<string>>(new Set());
   const [branches, setBranches] = useState<ClassBranch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
   const [, setLocation] = useLocation();
-  const { school, signOut, isSchoolAdmin } = useAuth();
+  const { school, signOut, isSchoolAdmin, activeRoleCodes } = useAuth();
 
   const content = {
     ar: {
@@ -122,18 +124,24 @@ const ClassesList: React.FC = () => {
     setHasLoadError(false);
 
     try {
-      const [classRows, branchRows] = await Promise.all([
+      const [classRows, allBranchRows] = await Promise.all([
         fetchSchoolClasses(school.id),
         fetchSchoolBranches(school.id),
       ]);
-      setClasses(classRows);
+      const branchRows = await scopeBranches(school.id, allBranchRows, "classes");
+      const visibleIds = new Set(branchRows.map(branch => branch.id));
+      const scopedRows = classRows.filter(row => visibleIds.has(row.branch_id));
+      setFilterBranch(previous => chooseBranch(branchRows, requestedBranch(), previous, isSchoolAdmin || !activeRoleCodes.includes("branch_manager")));
+
+      setClasses(scopedRows);
+      setManageableBranches(new Set((await scopeBranches(school.id, branchRows, "classes", true)).map(b => b.id)));
       setBranches(branchRows);
     } catch {
       setHasLoadError(true);
     } finally {
       setIsLoading(false);
     }
-  }, [school?.id]);
+  }, [school?.id, isSchoolAdmin, activeRoleCodes.includes("branch_manager")]);
 
   useEffect(() => {
     void loadClasses();
@@ -269,7 +277,7 @@ const ClassesList: React.FC = () => {
     if (classes.length === 0) {
       return (
         <>
-          {school?.id && <ManagedDuwams schoolId={school.id} branches={branches} classes={classes} onBranchesChanged={() => void loadClasses()} />}
+          {school?.id && <ManagedDuwams key={filterBranch} schoolId={school.id} branches={filterBranch === "all" ? branches : branches.filter(b => b.id === filterBranch)} classes={classes} onBranchesChanged={() => void loadClasses()} />}
           <Card className="p-10 text-center text-gray-500 border border-gray-100">
             {t.empty}
           </Card>
@@ -279,7 +287,7 @@ const ClassesList: React.FC = () => {
 
     return (
       <>
-        {school?.id && <ManagedDuwams schoolId={school.id} branches={branches} classes={classes} onBranchesChanged={() => void loadClasses()} />}
+        {school?.id && <ManagedDuwams key={filterBranch} schoolId={school.id} branches={filterBranch === "all" ? branches : branches.filter(b => b.id === filterBranch)} classes={classes} onBranchesChanged={() => void loadClasses()} />}
         <Card className="p-4 border border-gray-100">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div className="relative">
@@ -299,7 +307,7 @@ const ClassesList: React.FC = () => {
               onChange={event => setFilterBranch(event.target.value)}
               className="h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white text-[#2C3E50]"
             >
-              <option value="all">{t.allBranches}</option>
+              {(isSchoolAdmin || !activeRoleCodes.includes("branch_manager")) && <option value="all">{t.allBranches}</option>}
               {branches.map(branch => (
                 <option key={branch.id} value={branch.id}>
                   {branch.name}
@@ -379,7 +387,7 @@ const ClassesList: React.FC = () => {
                         >
                           {translateClassStatus(classItem.status, language)}
                         </span>
-                        {school?.id && isSchoolAdmin && <div className="mt-2"><SafeEntityDeleteButton schoolId={school.id} kind="class" entityId={classItem.id} name={classItem.name} onDeleted={()=>void loadClasses()} /></div>}
+                        {school?.id && manageableBranches.has(classItem.branch_id) && <div className="mt-2"><SafeEntityDeleteButton schoolId={school.id} kind="class" entityId={classItem.id} name={classItem.name} onDeleted={()=>void loadClasses()} /></div>}
                       </td>
                     </tr>
                   ))
@@ -430,7 +438,7 @@ const ClassesList: React.FC = () => {
                   <div><dt className="inline text-gray-400">{t.branch}: </dt><dd className="inline">{branchNames.get(classItem.branch_id) ?? t.unavailable}</dd></div>
                   <div><dt className="inline text-gray-400">{t.schedule}: </dt><dd className="inline">{classItem.schedule_label ?? t.noSchedule}</dd></div>
                 </dl>
-                {school?.id && isSchoolAdmin && <div className="mt-3"><SafeEntityDeleteButton schoolId={school.id} kind="class" entityId={classItem.id} name={classItem.name} onDeleted={()=>void loadClasses()} /></div>}
+                {school?.id && manageableBranches.has(classItem.branch_id) && <div className="mt-3"><SafeEntityDeleteButton schoolId={school.id} kind="class" entityId={classItem.id} name={classItem.name} onDeleted={()=>void loadClasses()} /></div>}
               </Card>
             ))
           ) : (
@@ -502,14 +510,14 @@ const ClassesList: React.FC = () => {
               <h1 className="text-2xl font-bold text-[#2C3E50]">{t.classes}</h1>
               <p className="mt-1 text-sm text-gray-500">{school?.name ?? t.school}</p>
             </div>
-            <Button
-              onClick={() => setLocation("/classes/new")}
+            {(filterBranch === "all" ? manageableBranches.size > 0 : manageableBranches.has(filterBranch)) && <Button
+              onClick={() => setLocation(branchUrl("/classes/new", filterBranch))}
               className="flex items-center gap-2 text-white font-medium rounded-xl shadow-md hover:shadow-lg transition-all active:scale-[0.97]"
               style={{ backgroundColor: "#0B4738" }}
             >
               <Plus size={18} />
               {t.addClass}
-            </Button>
+            </Button>}
           </div>
 
           {isLoading ? (

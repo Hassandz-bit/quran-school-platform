@@ -5,6 +5,7 @@ import {
   Bell,
   BriefcaseBusiness,
   BookOpen,
+  Building2,
   BookOpenCheck,
   Mic,
   Repeat,
@@ -39,6 +40,7 @@ export type AppNavigationInput = {
 export type AppNavigationItem = {
   id:
     | "dashboard"
+    | "branches"
     | "students"
     | "teachers"
     | "classes"
@@ -144,6 +146,7 @@ export function getAppNavigation({
           },
         ]
       : []),
+    ...(canManageSchool || roles.has("branch_manager") ? [{ id:"branches" as const, label:locale==="ar"?"إدارة الفروع":"Branch management", path:"/branches", group:"school" as const, icon:Building2 }] : []),
     ...(teacherOnly ? [{ id: "teacher-session" as const, label: locale === "ar" ? "مركز قيادة الحصة" : "Session command center", path: "/attendance/session", group: "learning" as const, icon: ClipboardList }] : []),
     ...(canUseLearning
       ? [
@@ -298,6 +301,7 @@ export function getBottomNavigation(
 ): AppNavigationItem[] {
   const priority = [
     "dashboard",
+    "branches",
     "teacher-session",
     "attendance",
     "students",

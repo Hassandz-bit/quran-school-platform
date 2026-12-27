@@ -8,6 +8,7 @@ export function verifiedPortalPath(portal:LoginPortal,routes:readonly Authentica
  if(portal==="teacher")return roles.includes("teacher")&&routes.some(r=>r.path==="/attendance")?"/attendance":null;
  // Administration also includes the existing finance, registrar and supervisory workspaces.
  return routes.find(r=>r.path==="/dashboard")?.path
+  ??routes.find(r=>r.path==="/branches")?.path
   ??routes.find(r=>r.path==="/finance"||r.path==="/members")?.path
   ??(roles.some(r=>r==="academic_supervisor"||r==="branch_manager")&&routes.some(r=>r.path==="/attendance")?"/attendance":null);
 }

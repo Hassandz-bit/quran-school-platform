@@ -7,6 +7,8 @@ import { WebWorkProvider, useRememberPage } from "./contexts/WebWork";
 import { isPaperWebAvailable } from "./lib/paper-web-only";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ProtectedRoute from "./components/ProtectedRoute";
+import BranchAcademicRoute from "./components/BranchAcademicRoute";
+import BranchWorkspace from "./pages/BranchWorkspace";
 import PlatformOwnerRoute from "./components/PlatformOwnerRoute";
 import StaffRoute from "./components/StaffRoute";
 import StudentsRoute from "./components/StudentsRoute";
@@ -348,33 +350,34 @@ function StaffPages() {
             </StaffPage>
           </StudentsRoute>
         </Route>
+        <Route path="/branches"><StaffPage><BranchWorkspace /></StaffPage></Route>
         <Route path="/classes">
-          <ProtectedRoute>
+          <BranchAcademicRoute module="classes">
             <StaffPage>
               <ClassesList />
               <Suspense fallback={null}>
                 <RosterAssignmentLauncher mode="class-teacher" />
               </Suspense>
             </StaffPage>
-          </ProtectedRoute>
+          </BranchAcademicRoute>
         </Route>
         <Route path="/classes/new">
-          <ProtectedRoute><StaffPage><AddClassForm /></StaffPage></ProtectedRoute>
+          <BranchAcademicRoute module="classes" requireManage><StaffPage><AddClassForm /></StaffPage></BranchAcademicRoute>
         </Route>
         <Route path="/classes/:classId">
-          <ProtectedRoute><StaffPage><ClassDetails /></StaffPage></ProtectedRoute>
+          <BranchAcademicRoute module="classes"><StaffPage><ClassDetails /></StaffPage></BranchAcademicRoute>
         </Route>
         <Route path="/teachers">
-          <ProtectedRoute><StaffPage><TeachersList /></StaffPage></ProtectedRoute>
+          <BranchAcademicRoute module="teachers"><StaffPage><TeachersList /></StaffPage></BranchAcademicRoute>
         </Route>
         <Route path="/teachers/new">
-          <ProtectedRoute><StaffPage><AddTeacherForm /></StaffPage></ProtectedRoute>
+          <BranchAcademicRoute module="teachers" requireManage><StaffPage><AddTeacherForm /></StaffPage></BranchAcademicRoute>
         </Route>
         <Route path="/teachers/:teacherId/edit">
-          <ProtectedRoute><StaffPage><EditTeacherForm /></StaffPage></ProtectedRoute>
+          <BranchAcademicRoute module="teachers" requireManage><StaffPage><EditTeacherForm /></StaffPage></BranchAcademicRoute>
         </Route>
         <Route path="/teachers/:teacherId">
-          <ProtectedRoute><StaffPage><TeacherDetails /></StaffPage></ProtectedRoute>
+          <BranchAcademicRoute module="teachers"><StaffPage><TeacherDetails /></StaffPage></BranchAcademicRoute>
         </Route>
         <Route path="/registrations">
           <RegistrationRoute>
