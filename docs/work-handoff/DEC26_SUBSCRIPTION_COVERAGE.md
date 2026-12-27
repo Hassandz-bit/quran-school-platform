@@ -10,7 +10,7 @@
 ## Proposed repair (not deployed)
 `subscription-post-foundation-guards.draft.sql` attaches the existing reviewed guard to the nine missing data relations, fails on unexpected schema or pre-existing trigger, retains role-scoped reads, adds operational-subscription checking to the existing payroll management permission helper, and filters both paths of the staff automatic-absence worker. It preserves cron scheduling, attendance replay ledger, renewal requests, reminders, all existing data, and Android. It deliberately ends in `rollback;` and contains metadata assertions to check the wiring. Do not convert it into a production migration until a synthetic end-to-end test passes.
 
-## Required acceptance on isolated PostgreSQL (not run yet)
+## Required acceptance on isolated PostgreSQL (partially completed; see update below)
 The two connected QuranOS test projects were INACTIVE and the current executor has neither PostgreSQL nor Docker. Do not resume paid resources, mutate production or create real school accounts merely to test.
 
 1. Replay the current schema (including `tests/academic-lifecycle/baseline-086.sql` where needed) in an isolated database. Apply the review draft in a transaction; adapt the rollback harness for behavior tests, never remove the rollback for a production run.
@@ -19,3 +19,16 @@ The two connected QuranOS test projects were INACTIVE and the current executor h
 4. Verify legitimate subscription reminders, new renewal requests, payment-backed annual renewal and trial extension remain functional; after renewal, staff and academic write access is restored. Do not attach the guard to the replay ledger; confirm committed attendance retries and unauthorized/new operations preserve exact existing guarantees.
 5. Verify subscription guard on direct authenticated school-track/term result writes, learning targets via RPC and alternative authorized APIs, including audit rollback. Inspect private-schema writers and scheduled learning alerts separately; this draft does not constitute a full audit of every private relation or service.
 6. Once review and all acceptance tests pass, create a migration with the Supabase CLI, reconcile source and production definitions, and review Security Advisor results before an explicitly authorized release. Re-check the current schema and main SHA first.
+
+
+## 2026-12-27 — isolated PostgreSQL 17.11 validation update
+A temporary local PostgreSQL 17.11 instance became available via a free embedded PostgreSQL package. The isolated schema was reconstructed using the file order and fixture/stub selection in `tests/academic-lifecycle/bootstrap.py`; there was no external cron delivery, production connection, or real student data. No dependency was added to the app or paid project activated.
+
+- PASS: draft's metadata assertions and all nine trigger attachments inside the transaction; rollback succeeded.
+- PASS: school-admin-authenticated staff schedule reads, staff attendance and closure writes and attendance audit count across legacy, active, trial and grace (allowed), expired-after-grace, suspended and cancelled (denied with 42501).
+- PASS: both employee and teacher automatic absence loops for active vs expired schools in the same worker execution; repeated invocation was idempotent.
+- PASS: 9 existing academic-substitution SQL suites including wall-clock expiry, authenticated role and offline replay; safe academic deletion and academic lifecycle release suites (11 total).
+
+The behavioral test source is preserved in `tests/academic-lifecycle/subscription-behavior.local.mjs`. It exports a function accepting a connected pg client and now additionally requires local-only opt-in and the exact seeded school fixtures. To reproduce, create a fresh disposable PostgreSQL 17 database named `quran_release`, replay the baseline, first run the draft as written to see the rollback, then **only in that disposable database** apply a temporary copy with the terminal rollback replaced with commit. Connect a local pg client as postgres with TCP loopback, set `QOS_LOCAL_SUBSCRIPTION_QA=1` and call the exported function. The test inserts synthetic records and changes synthetic subscription status; discard the database afterward. Never run this procedure against Supabase.
+
+Remaining: absent subscription/pending-payment, school track/learning target writes including alternative API and audit rollback, leave/holiday/preexisting-attendance worker cases, renewal path + replay ledger behavior, migration/source reconciliation and security review. These partial results do not approve the draft for production. Keep the SQL draft's terminal rollback and the PR draft status.
