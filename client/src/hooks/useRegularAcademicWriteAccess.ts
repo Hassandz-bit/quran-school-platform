@@ -33,9 +33,11 @@ export function useRegularAcademicWriteAccess({userId,schoolId,branchId,classId,
   };
   const trigger=()=>void refresh();
   const reconnect=()=>{setState(null);trigger();};
-  trigger();const timer=window.setInterval(trigger,15000);
+  const visibleRefresh=()=>{if(document.visibilityState==="visible")trigger();};
+  trigger();const timer=window.setInterval(visibleRefresh,15000);
+  document.addEventListener("visibilitychange",visibleRefresh);
   window.addEventListener("focus",trigger);window.addEventListener("online",reconnect);window.addEventListener("offline",trigger);
-  return()=>{live=false;request++;window.clearInterval(timer);window.removeEventListener("focus",trigger);window.removeEventListener("online",reconnect);window.removeEventListener("offline",trigger);};
+  return()=>{live=false;request++;window.clearInterval(timer);document.removeEventListener("visibilitychange",visibleRefresh);window.removeEventListener("focus",trigger);window.removeEventListener("online",reconnect);window.removeEventListener("offline",trigger);};
  },[key,userId,schoolId,branchId,classId,date,action,classCanManage,teacherOfflineEligible]);
  return classCanManage&&!!userId&&state?.key===key&&state.allowed;
 }

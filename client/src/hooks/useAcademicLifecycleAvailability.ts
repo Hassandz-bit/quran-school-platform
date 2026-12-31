@@ -15,6 +15,7 @@ export function useAcademicLifecycleAvailability() {
     let live = true;
     if (!user?.id || !school?.id || !isPaperWebAvailable()) return;
     const refresh = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
       let probe = probes.get(key);
       if (!probe || probe.until <= Date.now()) {
         const result = Promise.resolve().then(async () => {
@@ -30,8 +31,10 @@ export function useAcademicLifecycleAvailability() {
     };
     refresh();
     const timer = window.setInterval(refresh, 15_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
-    return () => { live = false; window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+    return () => { live = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); window.removeEventListener("online", refresh); window.removeEventListener("focus", refresh); };
   }, [key, user?.id, school?.id]);
   return state.key === key && state.enabled;
 }
