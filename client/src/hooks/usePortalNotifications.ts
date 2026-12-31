@@ -59,7 +59,13 @@ export function usePortalNotifications(userId:string|undefined,schoolId:string|u
     const count=await fetchUnreadNotificationCount(context);
     if(!live)return;
     setBadge({scope,count});
-    if(!web)return;
+    // Badge polling stays active even when sound is off.
+    if(!web||!enabled)return;
+    if(count===0){
+     // An empty baseline lets the first subsequent unread item ring.
+     previous??=notificationSnapshot(null,[]).snapshot;
+     return;
+    }
     const rows=await fetchMyNotifications("inbox",null,context,30);
     if(!live)return;
     const next=notificationSnapshot(previous,rows);
@@ -74,7 +80,7 @@ export function usePortalNotifications(userId:string|undefined,schoolId:string|u
   window.addEventListener("focus",trigger);window.addEventListener("online",trigger);window.addEventListener(READ_EVENT,trigger);
   document.addEventListener("visibilitychange",trigger);
   return()=>{live=false;refreshRef.current=()=>{};window.clearInterval(timer);window.removeEventListener("focus",trigger);window.removeEventListener("online",trigger);window.removeEventListener(READ_EVENT,trigger);document.removeEventListener("visibilitychange",trigger);};
- },[scope,userId,context,web]);
+ },[scope,userId,context,web,enabled]);
  useEffect(()=>{refreshRef.current();},[location]);
  return {unreadCount:badge?.scope===scope?badge.count:0,soundEnabled:!!enabled,toggleSound,soundAvailable:web};
 }
