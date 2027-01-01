@@ -7,7 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLocale } from "@/contexts/LocaleContext";
 import { getInstitutionLogoUrl } from "@/lib/institution-settings";
 import { SMART_PAPER_VERSION, smartPaperCopy, isSmartPaperPdf, registerPaperStudent, paperSubmissionIdFromDigest, PaperDuplicateStudentError, validPaperGuardianInvite } from "@/lib/smart-paper-registration";
-import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
+import { fetchDocumentsAccess, hasArchivedRegistration, uploadDocument } from "@/lib/documents";
 import { inviteGuardian, guardianInviteErrorMessage, GuardianInviteError, type GuardianRelationshipType } from "@/lib/guardians";
 import type { StudentFormValues } from "@/lib/students";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -93,8 +93,7 @@ export default function SmartPaperRegistration() {
     const page=pages.find(p=>paperSubmissionIdFromDigest(p.digest)===row.paper_submission_id);
     if(!page)continue;
     existing[page.page]=String(row.id);
-    const docs=await listDocumentRecords(school.id,"student",String(row.id)).catch(()=>[]);
-    if(docs.some(d=>d.category==="registration_form"&&d.notes==="QOS-PAPER-SHA256:"+page.digest&&Boolean(d.objectPath)&&(d.status==="uploaded"||d.status==="verified")))archived[page.page]=String(row.id);
+    if(await hasArchivedRegistration(school.id,String(row.id),"QOS-PAPER-SHA256:"+page.digest).catch(()=>false))archived[page.page]=String(row.id);
    }
    if(batchRef.current===batch){setExistingPages(old=>({...existing,...old}));setFinishedPages(old=>({...archived,...old}));}
   }catch{/* Recovery is advisory; the transactional RPC still prevents duplicate enrollment. */}
@@ -191,8 +190,7 @@ export default function SmartPaperRegistration() {
   try {
    const digest=scanPage.digest;
    const marker="QOS-PAPER-SHA256:"+digest;
-   const existing=await listDocumentRecords(school.id,"student",studentId);
-   const alreadyArchived=existing.some(record=>record.category==="registration_form" && record.notes===marker && Boolean(record.objectPath) && (record.status==="uploaded"||record.status==="verified"));
+   const alreadyArchived=await hasArchivedRegistration(school.id,studentId,marker);
    if(!alreadyArchived) await uploadDocument({schoolId:school.id, subjectType:"student", subjectId:studentId, category:"registration_form", file, notes:marker});
    setArchiveStatus("archived");
    setFinishedPages(old=>({...old,[scanPage.page]:studentId}));

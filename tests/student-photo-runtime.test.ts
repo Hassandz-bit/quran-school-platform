@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, test, vi } from "vitest";
-import { createStudentPhotoUrlMap } from "@/lib/students";
+import { createStudentPhotoUrlMap, optimizeStudentPhoto } from "@/lib/students";
 
 describe("student photo URL map", () => {
   test("creates temporary URLs for unique private objects and maps them to student IDs", async () => {
@@ -42,4 +42,9 @@ describe("student photo URL map", () => {
       { id: "student-1", photo_path: "school-1/student-1/profile.jpg" },
     ], client)).resolves.toEqual(new Map());
   });
+});
+
+test("small photos keep their original bytes without decoding", async () => {
+  const file = new File(["small"], "small.jpg", { type: "image/jpeg" });
+  expect(await optimizeStudentPhoto(file)).toBe(file);
 });

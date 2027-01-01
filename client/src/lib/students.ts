@@ -460,6 +460,35 @@ export function validateStudentPhoto(file: File): string | null {
   return null;
 }
 
+export async function optimizeStudentPhoto(file: File): Promise<File> {
+  if (file.size <= 60_000 || typeof createImageBitmap !== "function" || typeof document === "undefined") return file;
+  let bitmap: ImageBitmap | undefined;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const canvas = document.createElement("canvas");
+    let best = file;
+    for (const edge of [768, 512]) {
+      const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) break;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", edge === 768 ? 0.84 : 0.78));
+      if (blob && blob.type === "image/webp" && blob.size > 0 && blob.size < best.size) {
+        best = new File([blob], "profile.webp", { type: blob.type });
+      }
+      if (best.size <= 60_000) break;
+    }
+    return best;
+  } catch {
+    return file;
+  } finally {
+    bitmap?.close();
+  }
+}
+
 export async function uploadStudentPhoto(
   schoolId: string,
   studentId: string,
@@ -469,6 +498,7 @@ export async function uploadStudentPhoto(
   if (validationError) throw new Error(validationError);
 
   const client = getSupabaseClient();
+  file = await optimizeStudentPhoto(file);
   const path = `${schoolId}/${studentId}/profile-${crypto.randomUUID()}.${photoExtension(file)}`;
   const upload = await client.storage.from(STUDENT_PHOTO_BUCKET).upload(path, file, {
     cacheControl: "3600",
