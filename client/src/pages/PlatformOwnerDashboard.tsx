@@ -33,6 +33,56 @@ const inputClass = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2
 const buttonClass = "inline-flex items-center justify-center gap-2 rounded-xl bg-[#17663B] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#12532f] disabled:cursor-not-allowed disabled:opacity-50";
 const cardClass = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
 
+type ResourceSnapshot = {
+  database_bytes: number; storage_bytes: number; backup_bytes: number;
+  photo_bytes: number; file_count: number; checked_at: string;
+};
+
+function ResourcePanel() {
+  const [snapshot, setSnapshot] = useState<ResourceSnapshot | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function refresh() {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const { data, error } = await getSupabaseClient().rpc("quranos_owner_resource_snapshot");
+      if (error || !data) throw new Error("snapshot");
+      setSnapshot(data as ResourceSnapshot);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+  const mb = (bytes: number) => (bytes / 1_000_000).toFixed(2) + " MB";
+  return <section className={cardClass} aria-live="polite">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="font-bold text-[#173B2D]">استهلاك موارد QuranOS</h2>
+      <button type="button" disabled={loading} onClick={refresh} className="rounded-lg bg-[#173B2D] px-4 py-2 text-sm text-white disabled:opacity-50">
+        {loading ? "جارٍ القياس…" : snapshot ? "تحديث القياس" : "قياس الاستهلاك"}
+      </button>
+    </div>
+    {failed && <p role="alert" className="mt-2 text-red-700">تعذّر جلب قياس جديد. أعد المحاولة.</p>}
+    {snapshot && <>
+      <div className="my-4 grid gap-4 md:grid-cols-2">
+        {([["قاعدة البيانات", snapshot.database_bytes, 500], ["ملفات المشروع من حصة المؤسسة", snapshot.storage_bytes, 1000]] as const).map(([label, bytes, cap]) => {
+          const pct = bytes / (cap * 10000);
+          const warning = pct < 70 ? "" : pct < 85 ? "تنبيه مبكر" : pct < 95 ? "مرتفع" : "حرج";
+          return <div key={label}>
+            <p className="text-sm font-bold">{label} {warning && <span className="text-amber-800"> · {warning}</span>}</p>
+            <progress aria-label={label} value={Math.min(100,pct)} max={100} className={pct >= 70 ? "w-full accent-amber-600" : "w-full accent-emerald-700"} />
+            <p dir="ltr" className="text-right text-sm tabular-nums">{mb(bytes)} / {cap} MB · {pct.toFixed(2)}%</p>
+          </div>;
+        })}
+      </div>
+      <p className="text-sm">عدد الملفات {snapshot.file_count} · نسخ الاسترداد <bdi>{mb(snapshot.backup_bytes)}</bdi> · صور التلاميذ <bdi>{mb(snapshot.photo_bytes)}</bdi></p>
+      <p className="mt-2 text-xs text-slate-600">آخر قياس {new Date(snapshot.checked_at).toLocaleString("ar-DZ-u-nu-latn")} · مقارنة تقديرية بالخطة المجانية. لا تشمل ملفات المشاريع الأخرى أو نقل البيانات.</p>
+      <a href="https://supabase.com/dashboard/org/wciteayletfduimrhozd/usage" target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-800 underline">عرض استهلاك المؤسسة في Supabase</a>
+    </>}
+  </section>;
+}
+
 export default function PlatformOwnerDashboard() {
   useRememberPage();
   const { user, signOut } = useAuth();
@@ -437,6 +487,7 @@ export default function PlatformOwnerDashboard() {
           <button className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700" onClick={() => void signOut()}>تسجيل الخروج</button>
         </div>
       </header>
+      <ResourcePanel />
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[["الباقات", plans.length], ["طلبات الانضمام", requests.length], ["المدارس", subscriptions.length], ["الاشتراكات التجريبية", subscriptions.filter(item => item.status === "trial").length]].map(([label, value]) =>

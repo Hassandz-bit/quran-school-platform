@@ -260,3 +260,18 @@ export async function downloadDocument(
   if (error) throw error;
   return data;
 }
+
+// Keep the same authorization and record scope as the document list.
+export async function hasArchivedRegistration(
+  schoolId: string, studentId: string, marker: string,
+  client: SupabaseClient = getSupabaseClient()
+): Promise<boolean> {
+  const { data, error } = await client.rpc("list_document_records", {
+    target_school_id: schoolId, target_subject_type: "student",
+    target_subject_id: studentId, target_limit: 1000,
+  }).select("document_id").eq("category", "registration_form")
+    .eq("notes", marker).in("document_status", ["uploaded", "verified"])
+    .not("object_path", "is", null).neq("object_path", "").limit(1);
+  if (error) throw error;
+  return Array.isArray(data) ? data.length > 0 : Boolean(data);
+}

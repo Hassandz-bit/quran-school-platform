@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import SmartPaperRegistration from "@/pages/SmartPaperRegistration";
-import { fetchDocumentsAccess, listDocumentRecords, uploadDocument } from "@/lib/documents";
+import { fetchDocumentsAccess, hasArchivedRegistration, uploadDocument } from "@/lib/documents";
 import { inviteGuardian } from "@/lib/guardians";
 import { registerPaperStudent } from "@/lib/smart-paper-registration";
 const {branchDocumentsRights,renderPage,closeBatch,openBatch}=vi.hoisted(()=>({branchDocumentsRights:vi.fn(),renderPage:vi.fn(),closeBatch:vi.fn(),openBatch:vi.fn()}));
@@ -20,7 +20,7 @@ vi.mock("@/contexts/AuthContext",()=>({useAuth:()=>({school:{id:"s1",name:"مد�
 vi.mock("@/contexts/LocaleContext",()=>({useLocale:()=>({locale:"ar",direction:"rtl"})}));
 vi.mock("@/lib/institution-settings",()=>({getInstitutionLogoUrl:()=>null}));
 vi.mock("@/lib/documents",()=>({
- fetchDocumentsAccess:vi.fn(),listDocumentRecords:vi.fn(),uploadDocument:vi.fn()
+ fetchDocumentsAccess:vi.fn(),hasArchivedRegistration:vi.fn(),uploadDocument:vi.fn()
 }));
 vi.mock("@/lib/guardians",()=>({
  inviteGuardian:vi.fn(),guardianInviteErrorMessage:()=> "تعذر الإرسال",
@@ -57,7 +57,7 @@ beforeEach(()=>{
  vi.stubGlobal("crypto",{randomUUID:()=> "11111111-1111-4111-8111-111111111111"});
  vi.mocked(fetchDocumentsAccess).mockResolvedValue({canManage:true,canView:true});
  branchDocumentsRights.mockResolvedValue({data:true,error:null});
- vi.mocked(listDocumentRecords).mockResolvedValue([]);
+ vi.mocked(hasArchivedRegistration).mockResolvedValue(false);
  vi.mocked(uploadDocument).mockResolvedValue("document1");
  vi.mocked(inviteGuardian).mockResolvedValue();
  vi.mocked(registerPaperStudent).mockResolvedValue("student1");

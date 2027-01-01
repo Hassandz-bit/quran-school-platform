@@ -222,6 +222,22 @@ const LEGACY_EXACT_ENGLISH: Record<string, string> = {
 
 const EXACT_ENGLISH: Record<string, string> = {
   ...LEGACY_EXACT_ENGLISH,
+  "جارٍ القياس…": "Measuring…",
+  "تحديث القياس": "Refresh usage",
+  "قياس الاستهلاك": "Measure usage",
+  "قاعدة البيانات": "Database",
+  "ملفات المشروع من حصة المؤسسة": "Project files against organization quota",
+  "حرج": "Critical",
+  "مرتفع": "High",
+  "تنبيه مبكر": "Early warning",
+  "استهلاك موارد QuranOS": "QuranOS resource usage",
+  "عرض استهلاك المؤسسة في Supabase": "View organization usage in Supabase",
+  "تعذّر جلب قياس جديد. أعد المحاولة.": "Unable to refresh usage. Try again.",
+  "عدد الملفات": "File count",
+  "· نسخ الاسترداد": "· Recovery backups",
+  "· صور التلاميذ": "· Student photos",
+  "آخر قياس": "Last measured",
+  "· مقارنة تقديرية بالخطة المجانية. لا تشمل ملفات المشاريع الأخرى أو نقل البيانات.": "· Estimated against Free limits. Excludes other projects’ files and data transfer.",
   ...EXACT_UI_ENGLISH,
 };
 
