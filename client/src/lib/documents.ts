@@ -273,5 +273,5 @@ export async function hasArchivedRegistration(
     .eq("notes", marker).in("document_status", ["uploaded", "verified"])
     .not("object_path", "is", null).neq("object_path", "").limit(1);
   if (error) throw error;
-  return Boolean(data?.length);
+  return Array.isArray(data) ? data.length > 0 : Boolean(data);
 }
