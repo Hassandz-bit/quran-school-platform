@@ -68,7 +68,7 @@ function ResourcePanel() {
       <div className="my-4 grid gap-4 md:grid-cols-2">
         {([["قاعدة البيانات", snapshot.database_bytes, 500], ["ملفات المشروع من حصة المؤسسة", snapshot.storage_bytes, 1000]] as const).map(([label, bytes, cap]) => {
           const pct = bytes / (cap * 10000);
-          const warning = pct >= 95 ? "حرج" : pct >= 85 ? "مرتفع" : pct >= 70 ? "تنبيه مبكر" : "";
+          const warning = pct < 70 ? "" : pct < 85 ? "تنبيه مبكر" : pct < 95 ? "مرتفع" : "حرج";
           return <div key={label}>
             <p className="text-sm font-bold">{label} {warning && <span className="text-amber-800"> · {warning}</span>}</p>
             <progress aria-label={label} value={Math.min(100,pct)} max={100} className={pct >= 70 ? "w-full accent-amber-600" : "w-full accent-emerald-700"} />
@@ -77,7 +77,7 @@ function ResourcePanel() {
         })}
       </div>
       <p className="text-sm">عدد الملفات {snapshot.file_count} · نسخ الاسترداد <bdi>{mb(snapshot.backup_bytes)}</bdi> · صور التلاميذ <bdi>{mb(snapshot.photo_bytes)}</bdi></p>
-      <p className="mt-2 text-xs text-slate-600">آخر قياس {new Date(snapshot.checked_at).toLocaleString("ar-DZ")} · مقارنة تقديرية بالخطة المجانية. لا تشمل ملفات المشاريع الأخرى أو نقل البيانات.</p>
+      <p className="mt-2 text-xs text-slate-600">آخر قياس {new Date(snapshot.checked_at).toLocaleString("ar-DZ-u-nu-latn")} · مقارنة تقديرية بالخطة المجانية. لا تشمل ملفات المشاريع الأخرى أو نقل البيانات.</p>
       <a href="https://supabase.com/dashboard/org/wciteayletfduimrhozd/usage" target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-800 underline">عرض استهلاك المؤسسة في Supabase</a>
     </>}
   </section>;
